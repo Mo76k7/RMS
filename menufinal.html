@@ -1,0 +1,2146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>DineMaster · Table Ordering</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brandBg: '#FFF5EC',
+                        brandDark: '#1E1E1E',
+                        brandPrimary: '#E86315',
+                        brandPrimaryLight: '#FFF2E7',
+                        brandMuted: '#5C554F',
+                        brandBorder: '#EFE6DD',
+                        brandSuccess: '#10B981',
+                        brandError: '#EF4444',
+                        brandWarning: '#F59E0B',
+                        brandInfo: '#3B82F6',
+                        cardBg: '#F9EBE0',
+                    },
+                    fontFamily: {
+                        sans: ['Plus Jakarta Sans', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.3s ease-in-out',
+                        'slide-up': 'slideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                        'slide-down': 'slideDown 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                        'pulse-soft': 'pulseSoft 2s infinite',
+                        'toast-in': 'toastIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                        'toast-out': 'toastOut 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                        'scale-in': 'scaleIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                        'shimmer': 'shimmer 1.5s infinite',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            'from': { opacity: '0', transform: 'translateY(4px)' },
+                            'to': { opacity: '1', transform: 'translateY(0)' },
+                        },
+                        slideUp: {
+                            'from': { transform: 'translateY(100%)' },
+                            'to': { transform: 'translateY(0)' },
+                        },
+                        slideDown: {
+                            'from': { transform: 'translateY(0)' },
+                            'to': { transform: 'translateY(100%)' },
+                        },
+                        pulseSoft: {
+                            '0%, 100%': { opacity: '1' },
+                            '50%': { opacity: '0.5' },
+                        },
+                        toastIn: {
+                            'from': { opacity: '0', transform: 'translateY(-20px) scale(0.95)' },
+                            'to': { opacity: '1', transform: 'translateY(0) scale(1)' },
+                        },
+                        toastOut: {
+                            'from': { opacity: '1', transform: 'translateY(0) scale(1)' },
+                            'to': { opacity: '0', transform: 'translateY(-20px) scale(0.95)' },
+                        },
+                        scaleIn: {
+                            'from': { opacity: '0', transform: 'scale(0.9)' },
+                            'to': { opacity: '1', transform: 'scale(1)' },
+                        },
+                        shimmer: {
+                            '0%': { backgroundPosition: '-200% 0' },
+                            '100%': { backgroundPosition: '200% 0' },
+                        },
+                    }
+                }
+            }
+        }
+    </script>
+
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #292524;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+            overscroll-behavior: none;
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .line-clamp-1, .line-clamp-2, .line-clamp-3 {
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .line-clamp-1 { -webkit-line-clamp: 1; }
+        .line-clamp-2 { -webkit-line-clamp: 2; }
+        .line-clamp-3 { -webkit-line-clamp: 3; }
+
+        .nav-pill, .category-pill, .food-card, .touch-target, button, input, select, textarea { 
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .nav-pill { min-height: 44px; min-width: 44px; display: flex; align-items: center; justify-content: center; }
+        .nav-pill:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+            outline: 3px solid #E86315; outline-offset: 2px; border-radius: 12px;
+        }
+        .tab-content { animation: fadeIn 0.3s ease-in-out; }
+        .food-card { cursor: pointer; }
+        .food-card:active { transform: scale(0.98); }
+        .touch-target { min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; }
+        .modal-backdrop { backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+        .toast-container { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 9999; pointer-events: none; display: flex; flex-direction: column; gap: 8px; align-items: center; width: calc(100% - 32px); max-width: 400px; }
+        .toast-item { pointer-events: auto; animation: toastIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15); }
+        .toast-item.toast-exit { animation: toastOut 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+        .shimmer-text { background: linear-gradient(90deg, #5C554F 25%, #8B857F 50%, #5C554F 75%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 1.5s infinite; }
+        .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0); }
+        .custom-scroll::-webkit-scrollbar { width: 4px; height: 4px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #D6CEC8; border-radius: 4px; }
+    </style>
+</head>
+<body class="flex justify-center h-screen overflow-hidden bg-stone-900">
+
+    <!-- TOAST CONTAINER -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- MOBILE APP FRAME -->
+    <div class="w-full max-w-md h-full bg-[#FFFBF8] relative flex flex-col shadow-2xl overflow-hidden">
+
+        <!-- MAIN CONTENT AREA -->
+        <div id="app-content" class="flex-1 overflow-y-auto no-scrollbar custom-scroll pb-40" role="main" aria-live="polite"></div>
+
+        <!-- FLOATING ACTION BUTTONS -->
+        <div class="absolute right-4 z-40 flex flex-col gap-2 transition-all pointer-events-none" id="floating-actions" style="bottom: 100px;">
+            <button onclick="openCallWaiterModal()" aria-label="Call Waiter" 
+                    class="pointer-events-auto touch-target w-12 h-12 rounded-full bg-white shadow-lg border border-brandBorder text-brandDark hover:bg-brandPrimaryLight hover:text-brandPrimary transition-all active:scale-90 flex items-center justify-center">
+                <i class="ph-bold ph-bell-ringing text-xl"></i>
+            </button>
+            <button onclick="toggleLanguage()" aria-label="Switch Language" 
+                    class="pointer-events-auto touch-target w-12 h-12 rounded-full bg-white shadow-lg border border-brandBorder text-brandDark hover:bg-brandPrimaryLight hover:text-brandPrimary transition-all active:scale-90 flex items-center justify-center">
+                <i class="ph-bold ph-translate text-xl"></i>
+            </button>
+        </div>
+
+        <!-- FLOATING CART TRIGGER -->
+        <div id="floating-cart" class="absolute bottom-24 left-4 right-4 z-40 hidden transition-all">
+            <div class="bg-brandDark text-white p-3.5 px-5 rounded-[20px] shadow-[0_10px_30px_rgba(0,0,0,0.3)] flex items-center justify-between border border-white/10 backdrop-blur-md">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full bg-brandPrimary text-white flex items-center justify-center font-bold text-sm shadow-md" id="cart-count">0</div>
+                    <div>
+                        <p class="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Total in Cart</p>
+                        <p class="font-bold text-base text-white leading-tight" id="cart-total">0.00 ETB</p>
+                    </div>
+                </div>
+                <button onclick="openCartModal()" aria-label="Place Order" 
+                        class="touch-target bg-brandPrimary hover:bg-[#d9560e] active:scale-95 text-white px-6 py-3 rounded-xl text-xs font-extrabold transition-all shadow-lg flex items-center gap-2">
+                    Place Order <i class="ph-bold ph-arrow-right"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CART REVIEW DRAWER -->
+    <div id="cart-modal" class="absolute inset-0 z-50 hidden" role="dialog" aria-labelledby="cart-modal-title">
+        <div class="absolute inset-0 bg-black/60 modal-backdrop transition-opacity" onclick="closeCartModal()"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-white rounded-t-[32px] p-6 shadow-2xl border-t border-brandBorder slide-up max-h-[90vh] flex flex-col safe-bottom">
+            <div class="flex justify-between items-center mb-4 pb-3 border-b border-brandBorder">
+                <div>
+                    <h3 id="cart-modal-title" class="text-base font-black text-brandDark">Place Your Order</h3>
+                    <p class="text-[11px] font-bold text-brandMuted">Table #12 • Dine-in Session</p>
+                </div>
+                <button onclick="closeCartModal()" aria-label="Close cart review" 
+                        class="touch-target w-11 h-11 rounded-full bg-brandBg flex items-center justify-center text-brandDark hover:bg-brandBorder">
+                    <i class="ph-bold ph-x text-lg"></i>
+                </button>
+            </div>
+            <div class="flex-1 overflow-y-auto no-scrollbar custom-scroll space-y-3 mb-4 max-h-[45vh]" id="modal-cart-items"></div>
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-[11px] font-extrabold text-brandDark uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                        <i class="ph-bold ph-note-pencil text-brandPrimary"></i> Special Kitchen Instructions
+                    </label>
+                    <input type="text" id="kitchen-notes" placeholder="e.g. No jalapeños, serve everything together..."
+                           class="w-full bg-brandBg border border-brandBorder px-4 py-3 rounded-xl text-xs font-bold text-brandDark outline-none focus:border-brandPrimary placeholder:text-brandMuted" />
+                </div>
+                <div>
+                    <label class="block text-[11px] font-extrabold text-brandDark uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                        <i class="ph-bold ph-coin text-brandPrimary"></i> Tip (Optional)
+                    </label>
+                    <div class="relative">
+                        <input type="number" id="cart-tip" placeholder="0" min="0" oninput="updateCartTotalWithTip()"
+                               class="w-full bg-brandBg border border-brandBorder pl-12 pr-4 py-3 rounded-xl text-xs font-bold text-brandDark outline-none focus:border-brandPrimary placeholder:text-brandMuted" />
+                        <span class="absolute left-4 top-1/2 -translate-y-1/2 text-xs font-bold text-brandDark">ETB</span>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between text-sm mb-1">
+                    <span class="font-bold text-brandMuted text-xs uppercase tracking-wider">Order Total</span>
+                    <span class="font-mono font-black text-xl text-brandPrimary" id="modal-order-total">0.00 ETB</span>
+                </div>
+                <button onclick="confirmAndSendOrder()" 
+                        class="w-full bg-brandPrimary hover:bg-[#d9560e] active:scale-[0.99] text-white py-4 rounded-2xl font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 transition-all">
+                    <i class="ph-bold ph-cooking-pot text-base"></i> Send to Kitchen
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- FOOD DETAIL MODAL -->
+    <div id="food-detail-modal" class="absolute inset-0 z-50 hidden" role="dialog" aria-labelledby="food-detail-title">
+        <div class="absolute inset-0 bg-black/60 modal-backdrop transition-opacity" onclick="closeFoodDetailModal()"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-white rounded-t-[32px] shadow-2xl border-t border-brandBorder slide-up max-h-[85vh] flex flex-col safe-bottom overflow-hidden">
+            <div class="flex-1 overflow-y-auto no-scrollbar custom-scroll p-6 pb-2" id="food-detail-content"></div>
+            <div class="p-4 border-t border-brandBorder bg-white">
+                <button onclick="addDetailedItemToCart()" id="food-detail-add-btn" 
+                        class="w-full bg-brandPrimary hover:bg-[#d9560e] active:scale-[0.98] text-white py-4 rounded-2xl font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 transition-all">
+                    <i class="ph-bold ph-plus-circle text-base"></i> Add to Order · <span id="food-detail-price-display">0.00 ETB</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ORDER CONFIRMATION OVERLAY -->
+    <div id="order-confirmation" class="absolute inset-0 z-[60] hidden items-center justify-center bg-black/70 modal-backdrop">
+        <div class="bg-white rounded-3xl p-8 text-center shadow-2xl mx-6 animate-scale-in max-w-sm w-full">
+            <div class="w-20 h-20 rounded-full bg-emerald-50 mx-auto mb-4 flex items-center justify-center">
+                <i class="ph-bold ph-check-circle text-4xl text-emerald-500"></i>
+            </div>
+            <h2 class="text-xl font-black text-brandDark mb-1">Order Sent ✓</h2>
+            <p class="text-3xl font-mono font-black text-brandPrimary mb-3" id="confirm-order-number">#0000</p>
+            <p class="text-xs text-brandMuted font-medium mb-4">Your order has been sent to the kitchen.<br>Estimated time: <span class="font-bold text-brandDark" id="confirm-estimated-time">15-20 min</span></p>
+            <div class="flex gap-3">
+                <button onclick="closeOrderConfirmation(); switchTab('orders')" 
+                        class="flex-1 bg-brandPrimaryLight text-brandPrimary py-3 rounded-xl font-bold text-xs uppercase tracking-wide hover:bg-brandBorder transition-all">
+                    Track Order
+                </button>
+                <button onclick="closeOrderConfirmation(); switchTab('menu')" 
+                        class="flex-1 bg-brandDark text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wide hover:bg-stone-800 transition-all">
+                    Order More
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CALL WAITER MODAL -->
+    <div id="call-waiter-modal" class="absolute inset-0 z-50 hidden" role="dialog" aria-labelledby="call-waiter-title">
+        <div class="absolute inset-0 bg-black/60 modal-backdrop transition-opacity" onclick="closeCallWaiterModal()"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-white rounded-t-[32px] p-6 shadow-2xl border-t border-brandBorder slide-up safe-bottom">
+            <div class="flex justify-between items-center mb-5">
+                <div>
+                    <h3 id="call-waiter-title" class="text-base font-black text-brandDark">Call Waiter</h3>
+                    <p class="text-[11px] font-bold text-brandMuted">We'll notify the nearest staff member</p>
+                </div>
+                <button onclick="closeCallWaiterModal()" aria-label="Close call waiter" 
+                        class="touch-target w-11 h-11 rounded-full bg-brandBg flex items-center justify-center text-brandDark hover:bg-brandBorder">
+                    <i class="ph-bold ph-x text-lg"></i>
+                </button>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <button onclick="notifyWaiter('help')" class="p-4 rounded-2xl border border-brandBorder bg-white hover:border-brandPrimary hover:bg-brandPrimaryLight transition-all text-left group">
+                    <i class="ph-bold ph-question text-2xl text-brandPrimary mb-2 block"></i>
+                    <span class="font-extrabold text-xs text-brandDark block">Need Help</span>
+                    <span class="text-[10px] text-brandMuted font-medium">Questions about menu</span>
+                </button>
+                <button onclick="notifyWaiter('water')" class="p-4 rounded-2xl border border-brandBorder bg-white hover:border-brandPrimary hover:bg-brandPrimaryLight transition-all text-left group">
+                    <i class="ph-bold ph-drop text-2xl text-brandInfo mb-2 block"></i>
+                    <span class="font-extrabold text-xs text-brandDark block">Need Water</span>
+                    <span class="text-[10px] text-brandMuted font-medium">Refill or glass</span>
+                </button>
+                <button onclick="notifyWaiter('bill')" class="p-4 rounded-2xl border border-brandBorder bg-white hover:border-brandPrimary hover:bg-brandPrimaryLight transition-all text-left group">
+                    <i class="ph-bold ph-receipt text-2xl text-brandWarning mb-2 block"></i>
+                    <span class="font-extrabold text-xs text-brandDark block">Need the Bill</span>
+                    <span class="text-[10px] text-brandMuted font-medium">Request physical receipt</span>
+                </button>
+                <button onclick="notifyWaiter('service')" class="p-4 rounded-2xl border border-brandBorder bg-white hover:border-brandPrimary hover:bg-brandPrimaryLight transition-all text-left group">
+                    <i class="ph-bold ph-chat-circle-dots text-2xl text-brandSuccess mb-2 block"></i>
+                    <span class="font-extrabold text-xs text-brandDark block">Other Request</span>
+                    <span class="text-[10px] text-brandMuted font-medium">General assistance</span>
+                </button>
+            </div>
+            <button onclick="closeCallWaiterModal()" 
+                    class="w-full mt-4 py-3 bg-brandBg text-brandDark rounded-xl font-bold text-xs uppercase tracking-wide hover:bg-brandBorder transition-all">
+                Cancel
+            </button>
+        </div>
+    </div>
+
+    <!-- PAYMENT ACCOUNT DETAILS MODAL -->
+    <div id="payment-account-modal" class="absolute inset-0 z-[55] hidden" role="dialog" aria-labelledby="payment-account-title">
+        <div class="absolute inset-0 bg-black/60 modal-backdrop transition-opacity" onclick="closePaymentAccountModal()"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-white rounded-t-[32px] p-6 shadow-2xl border-t border-brandBorder slide-up safe-bottom">
+            <div class="flex justify-between items-center mb-5">
+                <h3 id="payment-account-title" class="text-base font-black text-brandDark">Payment Details</h3>
+                <button onclick="closePaymentAccountModal()" aria-label="Close" 
+                        class="touch-target w-11 h-11 rounded-full bg-brandBg flex items-center justify-center text-brandDark hover:bg-brandBorder">
+                    <i class="ph-bold ph-x text-lg"></i>
+                </button>
+            </div>
+            <div class="space-y-5" id="payment-account-content">
+                <!-- Injected -->
+            </div>
+        </div>
+    </div>
+
+    <!-- PAYMENT VERIFICATION OVERLAY -->
+    <div id="payment-verification" class="absolute inset-0 z-[60] hidden items-center justify-center bg-black/70 modal-backdrop">
+        <div class="bg-white rounded-3xl p-8 text-center shadow-2xl mx-6 animate-scale-in max-w-sm w-full">
+            <div id="payment-verification-content"></div>
+        </div>
+    </div>
+
+    <!-- RECEIPT VIEW MODAL -->
+    <div id="receipt-modal" class="absolute inset-0 z-[55] hidden" role="dialog" aria-labelledby="receipt-modal-title">
+        <div class="absolute inset-0 bg-black/60 modal-backdrop transition-opacity" onclick="closeReceiptModal()"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-white rounded-t-[32px] p-6 shadow-2xl border-t border-brandBorder slide-up max-h-[85vh] overflow-y-auto no-scrollbar custom-scroll safe-bottom" id="receipt-content"></div>
+    </div>
+
+    <!-- BOTTOM NAVIGATION -->
+    <nav class="absolute bottom-0 w-full bg-white/95 backdrop-blur-lg border-t border-brandBorder px-4 py-2.5 z-30 flex items-center justify-around shadow-[0_-10px_40px_rgba(0,0,0,0.03)] safe-bottom" role="tablist" aria-label="Main navigation">
+        <div id="nav-menu" onclick="switchTab('menu')" role="tab" aria-selected="false" aria-label="Menu tab" tabindex="0" 
+             class="nav-pill flex items-center gap-1.5 py-2.5 px-4 rounded-full cursor-pointer transition-all">
+            <i class="ph-fill ph-squares-four text-xl nav-icon"></i>
+            <span class="text-[11px] font-bold nav-text whitespace-nowrap">Menu</span>
+        </div>
+        <div id="nav-orders" onclick="switchTab('orders')" role="tab" aria-selected="false" aria-label="Orders tab" tabindex="0" 
+             class="nav-pill flex items-center gap-1.5 py-2.5 px-4 rounded-full cursor-pointer transition-all relative">
+            <div class="relative">
+                <i class="ph-fill ph-cooking-pot text-xl nav-icon"></i>
+                <span id="kitchen-badge" class="hidden absolute -top-1.5 -right-1.5 w-3 h-3 rounded-full bg-brandPrimary ring-2 ring-white animate-pulse"></span>
+            </div>
+            <span class="text-[11px] font-bold nav-text whitespace-nowrap">Cart</span>
+        </div>
+        <div id="nav-bill" onclick="switchTab('bill')" role="tab" aria-selected="false" aria-label="Bill tab" tabindex="0" 
+             class="nav-pill flex items-center gap-1.5 py-2.5 px-4 rounded-full cursor-pointer transition-all">
+            <i class="ph-fill ph-receipt text-xl nav-icon"></i>
+            <span class="text-[11px] font-bold nav-text whitespace-nowrap">Bill</span>
+        </div>
+    </nav>
+
+    <script>
+        // ============================================================
+        // TRANSLATIONS
+        // ============================================================
+        const translations = {
+            en: {
+                menu: 'Menu',
+                orders: 'Cart',
+                bill: 'Bill',
+                searchPlaceholder: 'Search dishes, Amharic, ingredients...',
+                all: 'All',
+                popular: 'Popular Picks',
+                appetizers: 'Appetizers',
+                mainCourse: 'Main Course',
+                pizza: 'Pizza',
+                burgers: 'Burgers',
+                pasta: 'Pasta',
+                drinks: 'Drinks',
+                desserts: 'Desserts',
+                noDishes: 'No Dishes Found',
+                noDishesDesc: 'Try a different search term or category.',
+                browseAll: 'Browse All Dishes',
+                allDishes: 'All Dishes',
+                popularToday: 'Popular Picks',
+                items: 'items',
+                customize: 'Customizable',
+                soldOut: 'Sold Out',
+                add: 'Add',
+                addedToCart: 'added to cart',
+                cart: 'Cart',
+                totalInCart: 'Total in Cart',
+                reviewOrder: 'Place Order',
+                specialInstructions: 'Special Kitchen Instructions',
+                orderTotal: 'Order Total',
+                confirmSend: 'Send to Kitchen',
+                addOns: 'Add-ons',
+                itemInstructions: 'Item Instructions',
+                quantity: 'Quantity',
+                addToOrder: 'Add to Order',
+                orderSent: 'Order Sent',
+                orderSentDesc: 'Your order has been sent to the kitchen.',
+                estimatedTime: 'Estimated time',
+                trackOrder: 'Track Order',
+                orderMore: 'Order More',
+                callWaiter: 'Call Waiter',
+                needHelp: 'Need Help',
+                needWater: 'Need Water',
+                needBill: 'Need the Bill',
+                otherRequest: 'Other Request',
+                helpDesc: 'Questions about menu',
+                waterDesc: 'Refill or glass',
+                billDesc: 'Request physical receipt',
+                serviceDesc: 'General assistance',
+                cancel: 'Cancel',
+                yourOrders: 'Your Orders',
+                noActiveOrders: 'No Active Orders',
+                noActiveOrdersDesc: 'Add items to your cart and send them to the kitchen to track progress here.',
+                received: 'Received',
+                preparing: 'Preparing',
+                ready: 'Ready',
+                served: 'Served',
+                delivered: 'Served',
+                eta: 'ETA',
+                readyStatus: 'Ready!',
+                activeOrders: 'Active Orders',
+                pastOrders: 'Past Orders',
+                orderNumber: 'Order #',
+                subtotal: 'Subtotal',
+                vat: 'VAT (15%)',
+                tax: 'Tax',
+                orderTotalLabel: 'Order Total',
+                totalDue: 'Total Due',
+                grandTotal: 'Grand Total',
+                selectPayment: 'Select Payment Method',
+                cbeBirr: 'CBE Birr',
+                telebirr: 'Telebirr',
+                abyssinia: 'Abyssinia',
+                cash: 'Cash',
+                transactionRef: 'Transaction Reference',
+                uploadReceipt: 'Receipt Screenshot (Optional)',
+                submitPayment: 'Submit Payment',
+                callWaiterForCash: 'Call Waiter for Cash',
+                verifyingPayment: 'Verifying Payment...',
+                verifyingPaymentDesc: 'Checking your transaction reference',
+                paymentConfirmed: 'Payment Confirmed ✓',
+                paymentConfirmedDesc: 'Thank you for dining with us!',
+                viewReceipt: 'View Receipt',
+                receipt: 'Receipt',
+                totalPaid: 'Total Paid',
+                paymentMethod: 'Payment Method',
+                closeReceipt: 'Close Receipt',
+                waiterNotified: 'Waiter notified!',
+                sessionComplete: 'Your table session is complete.',
+                thankYou: 'Thank you!',
+                noBillsYet: 'No Bills Yet',
+                noBillsDesc: 'Once you place an order, your bill will appear here.',
+                sessionClosed: 'Session Closed',
+                cannotOrder: 'You cannot place orders in a closed session.',
+                noInternet: 'No internet connection',
+                orderFailed: 'Couldn\'t send your order. Your cart is still saved.',
+                tryAgain: 'Try Again',
+                itemUnavailable: 'This item is no longer available.',
+                removeItem: 'Remove Item',
+                clearSearch: 'Clear search',
+                edit: 'Edit',
+                remove: 'Remove',
+                increase: 'Increase quantity',
+                decrease: 'Decrease quantity',
+                itemAdded: 'added to cart',
+                requestSent: 'Request sent',
+                requestActive: 'Request is active',
+                billRequested: 'Bring the bill',
+                sessionActive: 'Active Session',
+                table: 'Table',
+                branch: 'Branch',
+                restaurant: 'Restaurant',
+                session: 'Session',
+                orderHistory: 'Order History',
+                paymentPending: 'Payment Pending Verification',
+                paymentRejected: 'Payment Rejected',
+                paymentPaid: 'Payment Paid',
+                paymentStateUnpaid: 'Unpaid',
+                paymentStatePending: 'Pending',
+                paymentStatePaid: 'Paid',
+                paymentStateRejected: 'Rejected',
+                paymentStateRefunded: 'Refunded',
+                orderStateReceived: 'Received',
+                orderStatePreparing: 'Preparing',
+                orderStateReady: 'Ready',
+                orderStateServed: 'Served',
+                accountName: 'Account Name',
+                accountNumber: 'Account Number',
+                copyAccountNumber: 'Copy Account Number',
+                copied: 'Copied',
+                couldNotCopy: 'Couldn’t copy. Please copy the number manually.',
+                addTip: 'Add a Tip',
+                optional: 'Optional',
+                noTip: 'No Tip',
+                customAmount: 'Enter custom amount...',
+                billTip: 'Bill Tip'
+            },
+            am: {
+                menu: 'ምናሌ',
+                orders: 'ጋሪ',
+                bill: 'ሒሳብ',
+                searchPlaceholder: 'ምግቦችን፣ አማርኛን፣ ንጥረ ነገሮችን ይፈልጉ...',
+                all: 'ሁሉም',
+                popular: 'ተወዳጅ',
+                appetizers: 'መግቢያ ምግቦች',
+                mainCourse: 'ዋና ምግብ',
+                pizza: 'ፒዛ',
+                burgers: 'በርገር',
+                pasta: 'ፓስታ',
+                drinks: 'መጠጦች',
+                desserts: 'ጣፋጮች',
+                noDishes: 'ምንም ምግብ አልተገኘም',
+                noDishesDesc: 'ሌላ የፍለጋ ቃል ወይም ምድብ ይሞክሩ።',
+                browseAll: 'ሁሉንም ምግቦች ይመልከቱ',
+                allDishes: 'ሁሉም ምግቦች',
+                popularToday: 'ተወዳጅ',
+                items: 'እቃዎች',
+                customize: 'ማበጀት',
+                soldOut: 'ተሸጧል',
+                add: 'ጨምር',
+                addedToCart: 'ወደ ጋሪ ተጨምሯል',
+                cart: 'ጋሪ',
+                totalInCart: 'በጋሪ ውስጥ ጠቅላላ',
+                reviewOrder: 'ትዕዛዝ ይገምግሙ',
+                specialInstructions: 'ልዩ የኩሽና መመሪያዎች',
+                orderTotal: 'የትዕዛዝ ጠቅላላ',
+                confirmSend: 'አረጋግጥ እና ወደ ኩሽና ላክ',
+                addOns: 'ተጨማሪዎች',
+                itemInstructions: 'የእቃ መመሪያዎች',
+                quantity: 'ብዛት',
+                addToOrder: 'ወደ ትዕዛዝ ጨምር',
+                orderSent: 'ትዕዛዝ ተልኳል',
+                orderSentDesc: 'ትዕዛዝዎ ወደ ኩሽና ተልኳል።',
+                estimatedTime: 'የሚገመት ጊዜ',
+                trackOrder: 'ትዕዛዝ ይከታተሉ',
+                orderMore: 'ተጨማሪ ያዝዙ',
+                callWaiter: 'አስተናጋጅ ጥራ',
+                needHelp: 'እርዳታ ያስፈልገኛል',
+                needWater: 'ውሃ ያስፈልገኛል',
+                needBill: 'ሂሳቡን አምጡልኝ',
+                otherRequest: 'ሌላ ጥያቄ',
+                helpDesc: 'ስለ ምናሌ ጥያቄዎች',
+                waterDesc: 'መሙላት ወይም ብርጭቆ',
+                billDesc: 'አካላዊ ደረሰኝ ይጠይቁ',
+                serviceDesc: 'አጠቃላይ እርዳታ',
+                cancel: 'ሰርዝ',
+                yourOrders: 'የእርስዎ ትዕዛዞች',
+                noActiveOrders: 'ምንም ንቁ ትዕዛዞች የሉም',
+                noActiveOrdersDesc: 'እቃዎችን ወደ ጋሪዎ ይጨምሩ እና እድገትን ለመከታተል ወደ ኩሽና ይላኩ።',
+                received: 'ተቀብሏል',
+                preparing: 'በመዘጋጀት ላይ',
+                ready: 'ዝግጁ',
+                served: 'ቀርቧል',
+                delivered: 'ቀርቧል',
+                eta: 'ግምታዊ ጊዜ',
+                readyStatus: 'ዝግጁ!',
+                activeOrders: 'ንቁ ትዕዛዞች',
+                pastOrders: 'ያለፉ ትዕዛዞች',
+                orderNumber: 'ትዕዛዝ #',
+                subtotal: 'ንዑስ ድምር',
+                vat: 'ተ.እ.ታ (15%)',
+                tax: 'ግብር',
+                orderTotalLabel: 'የትዕዛዝ ጠቅላላ',
+                totalDue: 'ጠቅላላ ዕዳ',
+                grandTotal: 'አጠቃላይ ድምር',
+                selectPayment: 'የክፍያ ዘዴ ይምረጡ',
+                cbeBirr: 'ሲቢኢ ብር',
+                telebirr: 'ቴሌብር',
+                abyssinia: 'አቢሲኒያ',
+                cash: 'በጥሬ ገንዘብ',
+                transactionRef: 'የግብይት ማጣቀሻ',
+                uploadReceipt: 'የደረሰኝ ቅጽ (አማራጭ)',
+                submitPayment: 'ክፍያ ያስገቡ',
+                callWaiterForCash: 'በጥሬ ገንዘብ አስተናጋጅ ይደውሉ',
+                verifyingPayment: 'ክፍያን በማረጋገጥ ላይ...',
+                verifyingPaymentDesc: 'የግብይት ማጣቀሻዎን በመፈተሽ ላይ',
+                paymentConfirmed: 'ክፍያ ተረጋግጧል ✓',
+                paymentConfirmedDesc: 'ከእኛ ጋር ስለመመገብ እናመሰግናለን!',
+                viewReceipt: 'ደረሰኝ ይመልከቱ',
+                receipt: 'ደረሰኝ',
+                totalPaid: 'ጠቅላላ የተከፈለ',
+                paymentMethod: 'የክፍያ ዘዴ',
+                closeReceipt: 'ደረሰኝ ዝጋ',
+                waiterNotified: 'አስተናጋጅ ተጠቁሟል!',
+                sessionComplete: 'የጠረጴዛዎ ክፍለ ጊዜ ተጠናቋል።',
+                thankYou: 'እናመሰግናለን!',
+                noBillsYet: 'እስካሁን ምንም ሂሳብ የለም',
+                noBillsDesc: 'ትዕዛዝ ካስገቡ በኋላ ሂሳብዎ እዚህ ይታያል።',
+                sessionClosed: 'ክፍለ ጊዜ ተዘግቷል',
+                cannotOrder: 'በተዘጋ ክፍለ ጊዜ ውስጥ ትዕዛዝ ማስገባት አይችሉም።',
+                noInternet: 'የበይነመረብ ግንኙነት የለም',
+                orderFailed: 'ትዕዛዝዎን መላክ አልተቻለም። ጋሪዎ አሁንም ተቀምጧል።',
+                tryAgain: 'እንደገና ይሞክሩ',
+                itemUnavailable: 'ይህ እቃ ከአሁን በኋላ አይገኝም።',
+                removeItem: 'እቃ ያስወግዱ',
+                clearSearch: 'ፍለጋን አጽዳ',
+                edit: 'አርትዕ',
+                remove: 'አስወግድ',
+                increase: 'ብዛት ጨምር',
+                decrease: 'ብዛት ቀንስ',
+                itemAdded: 'ወደ ጋሪ ተጨምሯል',
+                requestSent: 'ጥያቄ ተልኳል',
+                requestActive: 'ጥያቄ ንቁ ነው',
+                billRequested: 'ሂሳቡን አምጡልኝ',
+                sessionActive: 'ንቁ ክፍለ ጊዜ',
+                table: 'ጠረጴዛ',
+                branch: 'ቅርንጫፍ',
+                restaurant: 'ምግብ ቤት',
+                session: 'ክፍለ ጊዜ',
+                orderHistory: 'የትዕዛዝ ታሪክ',
+                paymentPending: 'ክፍያ በማረጋገጥ ላይ',
+                paymentRejected: 'ክፍያ ውድቅ ተደርጓል',
+                paymentPaid: 'ክፍያ ተከፍሏል',
+                paymentStateUnpaid: 'ያልተከፈለ',
+                paymentStatePending: 'በመጠባበቅ ላይ',
+                paymentStatePaid: 'ተከፍሏል',
+                paymentStateRejected: 'ውድቅ ተደርጓል',
+                paymentStateRefunded: 'ተመላሽ ተደርጓል',
+                orderStateReceived: 'ተቀብሏል',
+                orderStatePreparing: 'በመዘጋጀት ላይ',
+                orderStateReady: 'ዝግጁ',
+                orderStateServed: 'ቀርቧል',
+                accountName: 'የመለያ ስም',
+                accountNumber: 'የመለያ ቁጥር',
+                copyAccountNumber: 'የመለያ ቁጥር ቅዳ',
+                copied: 'ተቀድቷል',
+                couldNotCopy: 'መቅዳት አልተቻለም። እባክዎ ቁጥሩን በእጅ ይቅዱ።',
+                addTip: 'ጉርሻ ይጨምሩ',
+                optional: 'አማራጭ',
+                noTip: 'ጉርሻ የለም',
+                customAmount: 'የጉርሻ መጠን ያስገቡ...',
+                billTip: 'የሂሳብ ጉርሻ'
+            }
+        };
+
+        // ============================================================
+        // STATE
+        // ============================================================
+        const state = {
+            language: 'en',
+            activeTab: 'menu',
+            selectedCategory: 'all',
+            searchQuery: '',
+            cart: [],
+            orders: [],
+            nextOrderNumber: 1001,
+            nextOrderId: 1,
+            session: {
+                id: 'session_' + Date.now(),
+                restaurantId: 'grand-bistro',
+                restaurantName: 'The Grand Bistro',
+                branchId: 'bole',
+                branchName: 'Bole Road',
+                tableId: '12',
+                tableNumber: '12',
+                status: 'active',
+                startedAt: new Date(),
+                endedAt: null,
+            },
+            kitchenStatusMap: {},
+            kitchenNotes: '',
+            payment: {
+                method: null,
+                status: 'unpaid',
+                reference: '',
+                uploadedReceiptName: null,
+                verificationAttempts: 0,
+                tip: 0 // Track the bill-level tip here
+            },
+            waiterRequests: [],
+            foodDetail: {
+                item: null,
+                quantity: 1,
+                options: { addOns: [], notes: '' },
+                editCartLineKey: null,
+            },
+            toastId: 0,
+            isSubmittingOrder: false,
+        };
+
+        // ============================================================
+        // MENU DATA
+        // ============================================================
+        const menuItems = [
+            // Appetizers
+            { id: 1, nameEn: 'Avocado Salad', nameAm: 'አቮካዶ ሰላጣ', price: 180, desc: 'Fresh local avocados, tomatoes, and red onions with house vinaigrette.', img: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=500&q=80', category: 'appetizers', isPopular: true, isAvailable: true, estimatedTime: 8, addOns: [{ id: 'extra_dressing', name: 'Extra Dressing', price: 15 }, { id: 'add_chicken', name: 'Add Grilled Chicken', price: 80 }] },
+            { id: 2, nameEn: 'Tomato Salad', nameAm: 'የቲማቲም ሰላጣ', price: 100, desc: 'Fresh tomatoes, red onions, jalapeños, and lime dressing.', img: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=500&q=80', category: 'appetizers', isPopular: false, isAvailable: true, estimatedTime: 5, addOns: [{ id: 'add_feta', name: 'Add Feta Cheese', price: 25 }, { id: 'extra_lime', name: 'Extra Lime', price: 5 }] },
+            { id: 3, nameEn: 'Fruit Salad', nameAm: 'የፍራፍሬ ሰላጣ', price: 150, desc: 'Seasonal mixed fruits with honey and fresh mint.', img: 'https://images.unsplash.com/photo-1568158879083-c42860933ed7?w=500&q=80', category: 'appetizers', isPopular: false, isAvailable: true, estimatedTime: 5, addOns: [{ id: 'add_yogurt', name: 'Add Yogurt', price: 20 }, { id: 'extra_honey', name: 'Extra Honey', price: 10 }] },
+            { id: 4, nameEn: 'Stuffed Mushrooms', nameAm: 'የተሞሉ እንጉዳዮች', price: 200, desc: 'Mushrooms stuffed with cheese and herbs, baked to perfection.', img: 'https://images.unsplash.com/photo-1567375728349-953b0a7c3b61?w=500&q=80', category: 'appetizers', isPopular: false, isAvailable: true, estimatedTime: 10, addOns: [{ id: 'add_garlic', name: 'Extra Garlic', price: 10 }] },
+
+            // Main Course
+            { id: 5, nameEn: 'Special Tibs', nameAm: 'ልዩ ጥብስ', price: 450, desc: 'Sizzling prime beef with rosemary and jalapeños. Served with injera.', img: 'https://images.unsplash.com/photo-1544025162-d76694265947?w=500&q=80', category: 'main_course', isPopular: true, isAvailable: true, estimatedTime: 15, addOns: [{ id: 'extra_cheese', name: 'Extra Cheese', price: 50 }, { id: 'extra_injera', name: 'Extra Injera', price: 20 }, { id: 'extra_veg', name: 'Extra Vegetables', price: 35 }] },
+            { id: 6, nameEn: 'Doro Wat', nameAm: 'ዶሮ ወጥ', price: 380, desc: 'Traditional Ethiopian chicken stew with berbere spice and boiled egg.', img: 'https://images.unsplash.com/photo-1569058242253-92a9c755a0ec?w=500&q=80', category: 'main_course', isPopular: true, isAvailable: true, estimatedTime: 25, addOns: [{ id: 'extra_egg', name: 'Extra Egg', price: 25 }, { id: 'extra_injera', name: 'Extra Injera', price: 20 }, { id: 'add_cheese', name: 'Add Ayib Cheese', price: 40 }] },
+            { id: 7, nameEn: 'Kitfo', nameAm: 'ክትፎ', price: 400, desc: 'Minced beef seasoned with mitmita and spiced butter. Served rare.', img: 'https://images.unsplash.com/photo-1544025162-d76694265947?w=500&q=80', category: 'main_course', isPopular: true, isAvailable: true, estimatedTime: 15, addOns: [{ id: 'extra_kitfo', name: 'Extra Portion', price: 100 }, { id: 'add_cheese', name: 'Add Ayib Cheese', price: 40 }, { id: 'add_gomen', name: 'Add Gomen (Collard)', price: 30 }] },
+            { id: 8, nameEn: 'Shiro', nameAm: 'ሽሮ', price: 180, desc: 'Smooth chickpea stew with berbere, garlic, and traditional spices.', img: 'https://images.unsplash.com/photo-1565958011703-44f9829ba187?w=500&q=80', category: 'main_course', isPopular: false, isAvailable: true, estimatedTime: 12, addOns: [{ id: 'extra_shiro', name: 'Extra Portion', price: 50 }, { id: 'add_egg', name: 'Add Boiled Egg', price: 20 }] },
+            { id: 9, nameEn: 'Fish Dulet', nameAm: 'የዓሳ ዱለት', price: 350, desc: 'Spiced fish tripe with onion, tomato, and traditional seasonings.', img: 'https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?w=500&q=80', category: 'main_course', isPopular: false, isAvailable: false, estimatedTime: 18, addOns: [{ id: 'extra_fish', name: 'Extra Fish', price: 60 }, { id: 'add_lemon', name: 'Extra Lemon', price: 5 }] },
+
+            // Pizza
+            { id: 10, nameEn: 'BBQ Chicken Pizza', nameAm: 'ቢቢኪው ዶሮ ፒዛ', price: 470, desc: 'Smoky BBQ sauce, chicken, onions, cheese.', img: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=500&q=80', category: 'pizza', isPopular: true, isAvailable: true, estimatedTime: 14, addOns: [{ id: 'extra_chicken', name: 'Extra Chicken', price: 40 }, { id: 'add_jalapeno', name: 'Add Jalapeños', price: 15 }] },
+            { id: 11, nameEn: 'Margherita Pizza', nameAm: 'ማርጋሪታ ፒዛ', price: 280, desc: 'Classic tomato, mozzarella, and fresh basil.', img: 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?w=500&q=80', category: 'pizza', isPopular: false, isAvailable: true, estimatedTime: 12, addOns: [{ id: 'extra_cheese', name: 'Extra Cheese', price: 30 }, { id: 'add_pepperoni', name: 'Add Pepperoni', price: 50 }] },
+
+            // Burgers
+            { id: 12, nameEn: 'Cheese Burger', nameAm: 'የበሬ በርገር', price: 440, desc: 'Beef patty, cheese, lettuce, tomato, special sauce.', img: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=500&q=80', category: 'burgers', isPopular: true, isAvailable: true, estimatedTime: 10, addOns: [{ id: 'add_cheese', name: 'Add Cheese', price: 20 }, { id: 'add_bacon', name: 'Add Bacon', price: 35 }] },
+            { id: 13, nameEn: 'Chicken Burger', nameAm: 'የዶሮ በርገር', price: 280, desc: 'Crispy chicken fillet with coleslaw and pickles.', img: 'https://images.unsplash.com/photo-1606755962773-d324e0a13086?w=500&q=80', category: 'burgers', isPopular: false, isAvailable: true, estimatedTime: 10, addOns: [{ id: 'add_cheese', name: 'Add Cheese', price: 20 }, { id: 'extra_sauce', name: 'Extra Sauce', price: 10 }] },
+
+            // Pasta
+            { id: 14, nameEn: 'Spaghetti Bolognese', nameAm: 'ስፓጌቲ ቦሎኔዝ', price: 260, desc: 'Traditional meat sauce over al dente spaghetti.', img: 'https://images.unsplash.com/photo-1621996346565-e3dbc646d9a9?w=500&q=80', category: 'pasta', isPopular: true, isAvailable: true, estimatedTime: 15, addOns: [{ id: 'extra_cheese', name: 'Extra Parmesan', price: 25 }, { id: 'add_mushroom', name: 'Add Mushrooms', price: 20 }] },
+            { id: 15, nameEn: 'Creamy Alfredo', nameAm: 'ክሬሚ አልፍሬዶ', price: 270, desc: 'Fettuccine in rich cream sauce with garlic and parmesan.', img: 'https://images.unsplash.com/photo-1645112411341-6c4fd023882c?w=500&q=80', category: 'pasta', isPopular: false, isAvailable: true, estimatedTime: 14, addOns: [{ id: 'add_chicken', name: 'Add Chicken', price: 45 }, { id: 'add_broccoli', name: 'Add Broccoli', price: 15 }] },
+
+            // Drinks
+            { id: 16, nameEn: 'Mango Smoothie', nameAm: 'ማንጎ ጁስ', price: 250, desc: 'Fresh mango blended to perfection.', img: 'https://images.unsplash.com/photo-1625557451000-84511ce39967?w=500&q=80', category: 'drinks', isPopular: true, isAvailable: true, estimatedTime: 5, addOns: [{ id: 'add_mint', name: 'Add Fresh Mint', price: 10 }, { id: 'extra_large', name: 'Upgrade to Large', price: 30 }] },
+            { id: 17, nameEn: 'Avocado Juice', nameAm: 'የአቮካዶ ጁስ', price: 100, desc: 'Creamy blended avocado with milk and honey.', img: 'https://images.unsplash.com/photo-1610970881699-44a5587cabec?w=500&q=80', category: 'drinks', isPopular: false, isAvailable: true, estimatedTime: 5, addOns: [{ id: 'extra_honey', name: 'Extra Honey', price: 10 }, { id: 'extra_milk', name: 'Extra Milk', price: 15 }] },
+            { id: 18, nameEn: 'Tej', nameAm: 'ጠጅ', price: 250, desc: 'Traditional Ethiopian honey wine served in a traditional beaker.', img: 'https://images.unsplash.com/photo-1510812431401-41d2bd2722f3?w=500&q=80', category: 'drinks', isPopular: false, isAvailable: true, estimatedTime: 3, addOns: [] },
+            { id: 19, nameEn: 'Coffee Ceremony', nameAm: 'ቡና', price: 80, desc: 'Traditional Ethiopian coffee ceremony with roasted beans.', img: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=500&q=80', category: 'drinks', isPopular: false, isAvailable: true, estimatedTime: 10, addOns: [{ id: 'extra_coffee', name: 'Extra Cup', price: 30 }, { id: 'add_popcorn', name: 'Add Popcorn', price: 20 }] },
+
+            // Desserts
+            { id: 20, nameEn: 'Baklava', nameAm: 'ባክላቫ', price: 150, desc: 'Sweet pastry with layers of nuts and honey syrup.', img: 'https://images.unsplash.com/photo-1598110750624-207050c4f28c?w=500&q=80', category: 'desserts', isPopular: false, isAvailable: true, estimatedTime: 3, addOns: [{ id: 'add_icecream', name: 'Add Vanilla Ice Cream', price: 30 }, { id: 'extra_honey', name: 'Extra Honey', price: 10 }] },
+            { id: 21, nameEn: 'Honey Bread', nameAm: 'የማር ዳቦ', price: 120, desc: 'Sweet bread soaked in honey with hints of cardamom.', img: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=500&q=80', category: 'desserts', isPopular: false, isAvailable: true, estimatedTime: 5, addOns: [{ id: 'extra_honey', name: 'Extra Honey', price: 10 }, { id: 'add_nuts', name: 'Add Crushed Nuts', price: 15 }] },
+            { id: 22, nameEn: 'Chocolate Cake', nameAm: 'ቸኮሌት ኬክ', price: 200, desc: 'Rich dark chocolate cake with vanilla cream filling.', img: 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=500&q=80', category: 'desserts', isPopular: false, isAvailable: true, estimatedTime: 3, addOns: [{ id: 'add_icecream', name: 'Add Ice Cream', price: 30 }, { id: 'extra_sauce', name: 'Extra Chocolate Sauce', price: 15 }] },
+        ];
+
+        // Categories
+        const categories = [
+            { id: 'all', labelKey: 'all', icon: 'ph-squares-four' },
+            { id: 'popular', labelKey: 'popular', icon: 'ph-star' },
+            { id: 'appetizers', labelKey: 'appetizers', icon: 'ph-leaf' },
+            { id: 'main_course', labelKey: 'mainCourse', icon: 'ph-cooking-pot' },
+            { id: 'pizza', labelKey: 'pizza', icon: 'ph-pizza' },
+            { id: 'burgers', labelKey: 'burgers', icon: 'ph-hamburger' },
+            { id: 'pasta', labelKey: 'pasta', icon: 'ph-fork-knife' },
+            { id: 'drinks', labelKey: 'drinks', icon: 'ph-cup' },
+            { id: 'desserts', labelKey: 'desserts', icon: 'ph-cake' },
+        ];
+
+        // ============================================================
+        // PAYMENT METHODS DATA
+        // ============================================================
+        const paymentMethods = [
+            { id: 'telebirr', nameKey: 'telebirr', icon: 'ph-device-mobile', color: 'green', accountName: 'Example Restaurant', accountNumber: '0912345678', instructions: 'Send to Telebirr account' },
+            { id: 'cbe', nameKey: 'cbeBirr', icon: 'ph-bank', color: 'blue', accountName: 'Example Restaurant', accountNumber: '1000123456789', instructions: 'Transfer to CBE Birr account' },
+            { id: 'abyssinia', nameKey: 'abyssinia', icon: 'ph-credit-card', color: 'purple', accountName: 'Example Restaurant', accountNumber: '1234567890', instructions: 'Bank transfer to Abyssinia account' },
+        ];
+
+        // ============================================================
+        // TRANSLATION HELPER
+        // ============================================================
+        function t(key) {
+            return translations[state.language]?.[key] || translations.en[key] || key;
+        }
+
+        function toggleLanguage() {
+            state.language = state.language === 'en' ? 'am' : 'en';
+            renderApp();
+            showToast(state.language === 'en' ? 'Language switched to English' : 'ቋንቋ ወደ አማርኛ ተቀይሯል', 'info', 2000);
+        }
+
+        // ============================================================
+        // HELPERS
+        // ============================================================
+        function getMenuItemById(id) {
+            return menuItems.find(item => item.id === id);
+        }
+
+        function getTotalDue() {
+            const ordersTotal = state.orders.reduce((sum, order) => sum + order.total, 0);
+            return ordersTotal + (state.payment.tip || 0);
+        }
+
+        // ============================================================
+        // FILTERING & SEARCHING
+        // ============================================================
+        function getFilteredMenuItems() {
+            let items = [...menuItems];
+            if (state.selectedCategory === 'popular') {
+                items = items.filter(i => i.isPopular);
+            } else if (state.selectedCategory !== 'all') {
+                items = items.filter(i => i.category === state.selectedCategory);
+            }
+            if (state.searchQuery.trim()) {
+                const query = state.searchQuery.trim().toLowerCase();
+                items = items.filter(i =>
+                    i.nameEn.toLowerCase().includes(query) ||
+                    i.nameAm.includes(query) ||
+                    i.desc.toLowerCase().includes(query) ||
+                    i.category.toLowerCase().includes(query)
+                );
+            }
+            return items;
+        }
+
+        // ============================================================
+        // TOAST SYSTEM
+        // ============================================================
+        function showToast(message, type = 'info', duration = 3500) {
+            const container = document.getElementById('toast-container');
+            const toastId = `toast-${state.toastId++}`;
+            const icons = { success: 'ph-check-circle', error: 'ph-x-circle', warning: 'ph-warning-circle', info: 'ph-info' };
+            const colors = { success: 'bg-emerald-500', error: 'bg-red-500', warning: 'bg-amber-500', info: 'bg-brandPrimary' };
+            const toastEl = document.createElement('div');
+            toastEl.id = toastId;
+            toastEl.className = `toast-item ${colors[type]} text-white px-5 py-3.5 rounded-2xl flex items-center gap-3 shadow-lg w-full`;
+            toastEl.setAttribute('role', 'alert');
+            toastEl.innerHTML = `
+                <i class="ph-bold ${icons[type]} text-xl flex-shrink-0"></i>
+                <span class="text-xs font-bold flex-1">${message}</span>
+                <button onclick="dismissToast('${toastId}')" aria-label="Dismiss notification" class="touch-target w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center flex-shrink-0">
+                    <i class="ph-bold ph-x text-sm"></i>
+                </button>
+            `;
+            container.appendChild(toastEl);
+            setTimeout(() => dismissToast(toastId), duration);
+        }
+
+        function dismissToast(toastId) {
+            const el = document.getElementById(toastId);
+            if (el) {
+                el.classList.add('toast-exit');
+                setTimeout(() => el.remove(), 400);
+            }
+        }
+
+        // ============================================================
+        // RENDER APP
+        // ============================================================
+        function renderApp() {
+            updateNavUI();
+            const container = document.getElementById('app-content');
+            switch (state.activeTab) {
+                case 'menu': container.innerHTML = getMenuHTML(); break;
+                case 'orders': container.innerHTML = getOrdersHTML(); break;
+                case 'bill': container.innerHTML = getBillHTML(); break;
+                default: container.innerHTML = getMenuHTML();
+            }
+            updateCartUI();
+        }
+
+        function scrollToTop() {
+            const contentEl = document.getElementById('app-content');
+            if (contentEl) contentEl.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // ============================================================
+        // HEADER COMPONENT
+        // ============================================================
+        function getHeaderHTML() {
+            const sessionStatus = state.session.status;
+            return `
+                <div class="px-5 pt-4 pb-2 flex justify-between items-center">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 bg-brandDark rounded-2xl flex items-center justify-center shadow-md">
+                            <i class="ph-bold ph-fork-knife text-lg text-brandPrimary"></i>
+                        </div>
+                        <div>
+                            <h1 class="font-black text-sm text-brandDark leading-tight">${state.session.restaurantName}</h1>
+                            <p class="text-[10px] font-bold text-brandMuted">${state.session.branchName}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        ${sessionStatus === 'active' ? `
+                            <span class="text-[10px] font-extrabold text-brandPrimary bg-brandPrimaryLight px-3.5 py-2 rounded-full uppercase tracking-widest border border-brandBorder flex items-center gap-1.5">
+                                <i class="ph-bold ph-chair text-sm"></i> ${t('table')} ${state.session.tableNumber}
+                            </span>
+                        ` : `
+                            <span class="text-[10px] font-extrabold text-red-600 bg-red-50 px-3.5 py-2 rounded-full uppercase tracking-widest border border-red-200 flex items-center gap-1.5">
+                                <i class="ph-bold ph-lock text-sm"></i> ${t('sessionClosed')}
+                            </span>
+                        `}
+                    </div>
+                </div>
+            `;
+        }
+
+        // ============================================================
+        // MENU TAB
+        // ============================================================
+        function getMenuHTML() {
+            const filteredItems = getFilteredMenuItems();
+            const hasResults = filteredItems.length > 0;
+
+            return `
+                <div class="tab-content flex flex-col h-full">
+                    ${getHeaderHTML()}
+                    <div class="px-5 mt-3 mb-3">
+                        <div class="bg-white rounded-2xl flex items-center px-4 py-3 shadow-sm border border-brandBorder focus-within:border-brandPrimary focus-within:ring-2 focus-within:ring-brandPrimaryLight transition-all">
+                            <i class="ph-bold ph-magnifying-glass text-brandMuted text-lg flex-shrink-0"></i>
+                            <input type="text" placeholder="${t('searchPlaceholder')}" 
+                                   value="${state.searchQuery}" 
+                                   oninput="handleSearchInput(this.value)" 
+                                   aria-label="${t('searchPlaceholder')}" 
+                                   class="flex-1 bg-transparent outline-none px-3 text-xs font-semibold placeholder:text-brandMuted text-brandDark min-h-[32px]" />
+                            ${state.searchQuery ? `
+                                <button onclick="clearSearch()" aria-label="${t('clearSearch')}" class="touch-target w-8 h-8 rounded-full bg-brandBg flex items-center justify-center text-brandMuted hover:text-brandDark">
+                                    <i class="ph-bold ph-x text-sm"></i>
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>
+                    
+                    <!-- CATEGORIES COMPONENT -->
+                    <div class="px-5 mb-6">
+                        <div class="flex space-x-2 overflow-x-auto no-scrollbar bg-white py-1.5 px-1.5 rounded-[30px] shadow-sm border border-brandBorder items-center">
+                            ${categories.map(cat => {
+                                const isActive = state.selectedCategory === cat.id;
+                                const label = t(cat.labelKey);
+                                return `
+                                    <button onclick="selectCategory('${cat.id}')" 
+                                            role="tab" aria-selected="${isActive}" 
+                                            aria-label="${label}" 
+                                            class="whitespace-nowrap px-4 py-1.5 rounded-full text-xs font-bold transition-all duration-200 flex flex-shrink-0 items-center ${isActive ? 'bg-brandDark text-white shadow-sm' : 'text-brandMuted hover:bg-brandBg'}">
+                                        <i class="ph-bold ${cat.icon} text-sm mr-1.5"></i>
+                                        ${label}
+                                    </button>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+
+                    <div class="px-5 flex-1 pb-8">
+                        ${!hasResults ? `
+                            <div class="text-center py-12">
+                                <div class="w-20 h-20 rounded-full bg-white shadow-sm flex items-center justify-center mx-auto mb-4">
+                                    <i class="ph-bold ph-magnifying-glass text-3xl text-brandMuted"></i>
+                                </div>
+                                <h3 class="text-base font-extrabold text-brandDark">${t('noDishes')}</h3>
+                                <p class="text-xs text-brandMuted font-medium mt-2">${t('noDishesDesc')}</p>
+                                <button onclick="clearSearch(); selectCategory('all')" 
+                                        class="mt-4 bg-brandPrimary text-white px-6 py-2.5 rounded-full text-xs font-extrabold hover:bg-[#d9560e] transition-all">
+                                    ${t('browseAll')}
+                                </button>
+                            </div>
+                        ` : `
+                            <!-- Menu List Header -->
+                            <div class="mb-4">
+                                <h2 class="text-[17px] font-bold text-black tracking-tight">
+                                    ${state.selectedCategory === 'popular' ? t('popularToday') : t(categories.find(c => c.id === state.selectedCategory)?.labelKey || 'allDishes')}
+                                </h2>
+                            </div>
+                            <div class="flex flex-col">
+                                ${filteredItems.map(item => getFoodCardHTML(item)).join('')}
+                            </div>
+                        `}
+                    </div>
+                </div>
+            `;
+        }
+
+        // Redesigned card
+        function getFoodCardHTML(item) {
+            if (!item.isAvailable) {
+                return `
+                    <div class="bg-gray-100 p-2.5 rounded-[28px] flex gap-4 relative opacity-60 pointer-events-none select-none mb-4">
+                        <div class="w-[116px] h-[116px] rounded-[22px] overflow-hidden shrink-0 bg-gray-200 relative">
+                            <img src="${item.img}" class="w-full h-full object-cover grayscale" alt="${item.nameEn}" />
+                            <div class="absolute inset-0 bg-black/30 flex items-center justify-center">
+                                <span class="text-white text-[10px] font-black uppercase tracking-wider bg-red-500 px-3 py-1.5 rounded-full">${t('soldOut')}</span>
+                            </div>
+                        </div>
+                        <div class="flex-1 py-1.5 pr-3 flex flex-col min-w-0">
+                            <h3 class="font-bold text-[15px] text-gray-500 leading-tight mb-1 truncate">${state.language === 'en' ? item.nameEn : item.nameAm}</h3>
+                            <div class="flex items-center justify-between mt-auto">
+                                <span class="font-bold text-sm text-gray-400">ETB ${item.price.toFixed(0)}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            const inCartQty = state.cart.filter(line => line.itemId === item.id).reduce((sum, l) => sum + l.quantity, 0);
+
+            return `
+                <div class="food-card bg-cardBg p-2.5 rounded-[28px] flex gap-4 relative transition-all mb-4" 
+                     onclick="openFoodDetailModal(${item.id})" 
+                     role="button" tabindex="0" aria-label="View ${state.language === 'en' ? item.nameEn : item.nameAm} details" 
+                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openFoodDetailModal(${item.id})}">
+                    
+                    <div class="w-[116px] h-[116px] rounded-[22px] overflow-hidden shrink-0 shadow-sm bg-white">
+                        <img src="${item.img}" class="w-full h-full object-cover" alt="${state.language === 'en' ? item.nameEn : item.nameAm}" loading="lazy" />
+                    </div>
+                    
+                    <div class="flex-1 py-1.5 pr-3 flex flex-col min-w-0">
+                        <h3 class="font-bold text-[15px] text-black leading-tight mb-1 truncate">${state.language === 'en' ? item.nameEn : item.nameAm}</h3>
+                        <p class="text-xs text-gray-700 line-clamp-2 leading-snug font-medium mb-auto">${item.desc}</p>
+                        
+                        <div class="flex items-center justify-between mt-3">
+                            <span class="font-bold text-[15px] text-black">ETB ${item.price.toFixed(0)}</span>
+                            
+                            ${inCartQty === 0 ? `
+                                <button onclick="event.stopPropagation(); openFoodDetailModal(${item.id})" 
+                                        aria-label="Add ${state.language === 'en' ? item.nameEn : item.nameAm}" 
+                                        class="w-[34px] h-[34px] rounded-full bg-[#E5601F] text-white flex items-center justify-center hover:bg-[#d9560e] transition-all shadow-sm shrink-0">
+                                    <i class="ph-bold ph-plus text-sm"></i>
+                                </button>
+                            ` : `
+                                <div class="bg-white rounded-full p-0.5 flex items-center gap-2.5 shadow-sm shrink-0 border border-brandBorder">
+                                    <button onclick="event.stopPropagation(); decrementAnyCartLine(${item.id})" 
+                                            class="w-[28px] h-[28px] rounded-full bg-cardBg text-brandDark flex items-center justify-center transition-all">
+                                        <i class="ph-bold ph-minus text-xs"></i>
+                                    </button>
+                                    <span class="text-black font-bold text-sm">${inCartQty}</span>
+                                    <button onclick="event.stopPropagation(); openFoodDetailModal(${item.id})" 
+                                            class="w-[28px] h-[28px] rounded-full bg-[#E5601F] text-white flex items-center justify-center transition-all">
+                                        <i class="ph-bold ph-plus text-xs"></i>
+                                    </button>
+                                </div>
+                            `}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function decrementAnyCartLine(itemId) {
+            const line = state.cart.find(l => l.itemId === itemId);
+            if (line) {
+                updateCartLineQuantity(line.key, -1);
+            }
+        }
+
+        // ============================================================
+        // SEARCH & CATEGORY HANDLERS
+        // ============================================================
+        function handleSearchInput(value) {
+            state.searchQuery = value;
+            renderApp();
+        }
+
+        function clearSearch() {
+            state.searchQuery = '';
+            renderApp();
+        }
+
+        function selectCategory(categoryId) {
+            state.selectedCategory = categoryId;
+            renderApp();
+        }
+
+        // ============================================================
+        // FOOD DETAIL MODAL
+        // ============================================================
+        function openFoodDetailModal(itemId, editCartLineKey = null) {
+            const item = getMenuItemById(itemId);
+            if (!item || !item.isAvailable) {
+                showToast(t('itemUnavailable'), 'error');
+                return;
+            }
+            state.foodDetail.item = item;
+            state.foodDetail.quantity = 1;
+            state.foodDetail.options = { addOns: [], notes: '' };
+            state.foodDetail.editCartLineKey = editCartLineKey;
+            updateFoodDetailModal();
+            document.getElementById('food-detail-modal').classList.remove('hidden');
+        }
+
+        function closeFoodDetailModal() {
+            document.getElementById('food-detail-modal').classList.add('hidden');
+            state.foodDetail.item = null;
+            state.foodDetail.editCartLineKey = null;
+        }
+
+        function updateFoodDetailModal() {
+            const item = state.foodDetail.item;
+            if (!item) return;
+
+            const addOnsTotal = (state.foodDetail.options.addOns || []).reduce((sum, addOnId) => {
+                const addOn = item.addOns?.find(a => a.id === addOnId);
+                return sum + (addOn ? addOn.price : 0);
+            }, 0);
+            const unitPrice = item.price + addOnsTotal;
+            const totalPrice = unitPrice * state.foodDetail.quantity;
+
+            const container = document.getElementById('food-detail-content');
+            container.innerHTML = `
+                <div class="flex items-start gap-4 mb-4">
+                    <div class="w-24 h-24 rounded-2xl overflow-hidden shrink-0 shadow-md">
+                        <img src="${item.img}" class="w-full h-full object-cover" alt="${state.language === 'en' ? item.nameEn : item.nameAm}" />
+                    </div>
+                    <div class="flex-1">
+                        <h2 class="text-lg font-black text-brandDark leading-tight">${state.language === 'en' ? item.nameEn : item.nameAm}</h2>
+                        <p class="text-sm font-bold text-brandPrimary">${state.language === 'en' ? item.nameAm : item.nameEn}</p>
+                        <p class="text-xs text-brandMuted font-medium mt-1">${item.desc}</p>
+                        <div class="flex items-center gap-2 mt-2">
+                            <span class="font-mono font-black text-xl text-brandDark">${item.price.toFixed(2)} ETB</span>
+                            <span class="text-[10px] font-bold text-brandMuted flex items-center gap-0.5">
+                                <i class="ph-bold ph-clock"></i>${item.estimatedTime} min
+                            </span>
+                        </div>
+                    </div>
+                    <button onclick="closeFoodDetailModal()" aria-label="Close details" 
+                            class="touch-target w-10 h-10 rounded-full bg-brandBg flex items-center justify-center text-brandDark hover:bg-brandBorder flex-shrink-0">
+                        <i class="ph-bold ph-x"></i>
+                    </button>
+                </div>
+
+                ${item.addOns && item.addOns.length > 0 ? `
+                    <div class="mb-4">
+                        <label class="block text-[11px] font-extrabold text-brandDark uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                            <i class="ph-bold ph-plus-circle text-brandPrimary"></i> ${t('addOns')}
+                        </label>
+                        <div class="space-y-2">
+                            ${item.addOns.map(addOn => {
+                                const isSelected = (state.foodDetail.options.addOns || []).includes(addOn.id);
+                                return `
+                                    <button onclick="toggleAddOn('${addOn.id}')" 
+                                            class="w-full flex items-center justify-between p-3 rounded-xl border transition-all ${isSelected ? 'border-brandPrimary bg-brandPrimaryLight' : 'border-brandBorder bg-white'}">
+                                        <span class="flex items-center gap-2">
+                                            <div class="w-5 h-5 rounded-md border-2 flex items-center justify-center ${isSelected ? 'border-brandPrimary bg-brandPrimary' : 'border-brandBorder'}">
+                                                ${isSelected ? '<i class="ph-bold ph-check text-white text-xs"></i>' : ''}
+                                            </div>
+                                            <span class="text-xs font-bold text-brandDark">${addOn.name}</span>
+                                        </span>
+                                        <span class="font-mono font-bold text-xs ${isSelected ? 'text-brandPrimary' : 'text-brandMuted'}">+${addOn.price.toFixed(2)}</span>
+                                    </button>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                ` : ''}
+
+                <div class="mb-4">
+                    <label class="block text-[11px] font-extrabold text-brandDark uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                        <i class="ph-bold ph-note-pencil text-brandPrimary"></i> ${t('itemInstructions')}
+                    </label>
+                    <input type="text" placeholder="e.g. No jalapeños, extra crispy..." 
+                           value="${state.foodDetail.options.notes || ''}" 
+                           oninput="state.foodDetail.options.notes = this.value" 
+                           class="w-full bg-brandBg border border-brandBorder px-4 py-3 rounded-xl text-xs font-bold text-brandDark outline-none focus:border-brandPrimary placeholder:text-brandMuted" />
+                </div>
+
+                <div class="flex items-center justify-between py-3 border-t border-brandBorder">
+                    <span class="text-xs font-extrabold text-brandMuted uppercase">${t('quantity')}</span>
+                    <div class="flex items-center gap-3 bg-brandBg rounded-full p-1.5 border border-brandBorder">
+                        <button onclick="updateFoodDetailQty(-1)" aria-label="${t('decrease')}" 
+                                class="touch-target w-9 h-9 rounded-full bg-white text-brandDark hover:bg-brandPrimary hover:text-white flex items-center justify-center transition-all shadow-sm">
+                            <i class="ph-bold ph-minus text-sm"></i>
+                        </button>
+                        <span class="font-mono font-black text-lg text-brandDark w-8 text-center">${state.foodDetail.quantity}</span>
+                        <button onclick="updateFoodDetailQty(1)" aria-label="${t('increase')}" 
+                                class="touch-target w-9 h-9 rounded-full bg-white text-brandDark hover:bg-brandPrimary hover:text-white flex items-center justify-center transition-all shadow-sm">
+                            <i class="ph-bold ph-plus text-sm"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('food-detail-price-display').textContent = `${totalPrice.toFixed(2)} ETB`;
+        }
+
+        function toggleAddOn(addOnId) {
+            if (!state.foodDetail.options.addOns) state.foodDetail.options.addOns = [];
+            const idx = state.foodDetail.options.addOns.indexOf(addOnId);
+            if (idx >= 0) state.foodDetail.options.addOns.splice(idx, 1);
+            else state.foodDetail.options.addOns.push(addOnId);
+            updateFoodDetailModal();
+        }
+
+        function updateFoodDetailQty(delta) {
+            const next = state.foodDetail.quantity + delta;
+            if (next >= 1 && next <= 20) {
+                state.foodDetail.quantity = next;
+                updateFoodDetailModal();
+            }
+        }
+
+        function addDetailedItemToCart() {
+            const item = state.foodDetail.item;
+            if (!item) return;
+            const qty = state.foodDetail.quantity;
+            const options = {
+                addOns: state.foodDetail.options.addOns || [],
+                notes: state.foodDetail.options.notes || '',
+            };
+            addToCart(item.id, qty, options);
+            closeFoodDetailModal();
+        }
+
+        // ============================================================
+        // CART UTILITIES
+        // ============================================================
+        function generateCartLineKey(itemId, options) {
+            const addOnsSorted = options.addOns ? [...options.addOns].sort() : [];
+            return `${itemId}|${addOnsSorted.join(',')}|${options.notes || ''}`;
+        }
+
+        function findCartLineIndex(key) {
+            return state.cart.findIndex(line => line.key === key);
+        }
+
+        function addToCart(itemId, quantity, options = {}) {
+            const item = getMenuItemById(itemId);
+            if (!item || !item.isAvailable) {
+                showToast(t('itemUnavailable'), 'error');
+                return;
+            }
+            const key = generateCartLineKey(itemId, options);
+            const existingIndex = findCartLineIndex(key);
+            if (existingIndex >= 0) {
+                state.cart[existingIndex].quantity += quantity;
+            } else {
+                state.cart.push({
+                    key,
+                    itemId,
+                    quantity,
+                    options: { ...options, addOns: options.addOns ? [...options.addOns] : [] },
+                    unitPrice: calculateUnitPrice(item, options),
+                });
+            }
+            renderApp();
+            const itemName = state.language === 'en' ? item.nameEn : item.nameAm;
+            showToast(`${itemName} ${t('itemAdded')} (${quantity}x)`, 'success');
+        }
+
+        function calculateUnitPrice(item, options) {
+            let price = item.price;
+            if (options.addOns && options.addOns.length > 0) {
+                options.addOns.forEach(addOnId => {
+                    const addOn = item.addOns?.find(a => a.id === addOnId);
+                    if (addOn) price += addOn.price;
+                });
+            }
+            return price;
+        }
+
+        function updateCartLineQuantity(key, delta) {
+            const index = findCartLineIndex(key);
+            if (index === -1) return;
+            const newQty = state.cart[index].quantity + delta;
+            if (newQty <= 0) {
+                state.cart.splice(index, 1);
+            } else {
+                state.cart[index].quantity = newQty;
+            }
+            renderApp();
+        }
+
+        function editCartLine(key) {
+            const line = state.cart.find(l => l.key === key);
+            if (!line) return;
+            const item = getMenuItemById(line.itemId);
+            if (!item) return;
+            state.foodDetail.item = item;
+            state.foodDetail.quantity = line.quantity;
+            state.foodDetail.options = {
+                addOns: line.options.addOns ? [...line.options.addOns] : [],
+                notes: line.options.notes || '',
+            };
+            state.foodDetail.editCartLineKey = key;
+            state.cart = state.cart.filter(l => l.key !== key);
+            renderApp();
+            openFoodDetailModal(item.id);
+            updateFoodDetailModal();
+        }
+
+        function removeCartLine(key) {
+            state.cart = state.cart.filter(l => l.key !== key);
+            renderApp();
+        }
+
+        // ============================================================
+        // CART MODAL
+        // ============================================================
+        function updateCartTotalWithTip() {
+            let total = 0;
+            state.cart.forEach(line => {
+                total += line.unitPrice * line.quantity;
+            });
+            const tipVal = parseFloat(document.getElementById('cart-tip')?.value) || 0;
+            total += tipVal;
+            document.getElementById('modal-order-total').textContent = total.toFixed(2) + ' ETB';
+        }
+
+        function openCartModal() {
+            const listContainer = document.getElementById('modal-cart-items');
+            let html = '';
+
+            if (state.cart.length === 0) {
+                html = `
+                    <div class="text-center py-8">
+                        <i class="ph-bold ph-cart text-4xl text-brandMuted mb-2"></i>
+                        <p class="text-xs font-bold text-brandMuted">${t('cart')} ${t('noDishes')}</p>
+                    </div>
+                `;
+            } else {
+                state.cart.forEach(line => {
+                    const item = getMenuItemById(line.itemId);
+                    if (!item) return;
+
+                    html += `
+                        <div class="flex items-center justify-between bg-brandBg p-3 rounded-2xl border border-brandBorder">
+                            <div class="flex items-center gap-3 flex-1 min-w-0">
+                                <img src="${item.img}" class="w-12 h-12 rounded-xl object-cover flex-shrink-0" alt="${item.nameEn}" />
+                                <div class="min-w-0 flex-1">
+                                    <h4 class="font-extrabold text-xs text-brandDark truncate">${state.language === 'en' ? item.nameEn : item.nameAm}</h4>
+                                    ${line.options.addOns && line.options.addOns.length > 0 ? 
+                                        `<p class="text-[10px] font-bold text-brandInfo">+${line.options.addOns.length} ${t('addOns')}</p>` : ''}
+                                    ${line.options.notes ? `<p class="text-[10px] font-medium text-brandMuted line-clamp-1">${line.options.notes}</p>` : ''}
+                                    <p class="text-[11px] font-mono font-bold text-brandPrimary">${(line.unitPrice * line.quantity).toFixed(2)} ETB</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center space-x-1 flex-shrink-0 ml-2">
+                                <button onclick="updateCartLineQuantity('${line.key}', -1); openCartModal();" 
+                                        aria-label="${t('decrease')}" 
+                                        class="touch-target w-8 h-8 rounded-full bg-white text-brandDark flex items-center justify-center font-bold text-sm hover:bg-brandBorder">-</button>
+                                <span class="text-xs font-black text-brandDark w-5 text-center font-mono">${line.quantity}</span>
+                                <button onclick="updateCartLineQuantity('${line.key}', 1); openCartModal();" 
+                                        aria-label="${t('increase')}" 
+                                        class="touch-target w-8 h-8 rounded-full bg-brandPrimary text-white flex items-center justify-center font-bold text-sm hover:bg-[#d9560e]">+</button>
+                                <button onclick="editCartLine('${line.key}')" 
+                                        aria-label="${t('edit')}" 
+                                        class="touch-target w-8 h-8 rounded-full bg-white text-brandMuted flex items-center justify-center hover:bg-brandBorder">
+                                    <i class="ph-bold ph-pencil-simple text-sm"></i>
+                                </button>
+                                <button onclick="removeCartLine('${line.key}'); openCartModal();" 
+                                        aria-label="${t('remove')}" 
+                                        class="touch-target w-8 h-8 rounded-full bg-white text-red-500 flex items-center justify-center hover:bg-red-50">
+                                    <i class="ph-bold ph-trash text-sm"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                });
+            }
+
+            listContainer.innerHTML = html;
+            const tipEl = document.getElementById('cart-tip');
+            if (tipEl) tipEl.value = '';
+            
+            updateCartTotalWithTip();
+            document.getElementById('cart-modal').classList.remove('hidden');
+        }
+
+        function closeCartModal() {
+            document.getElementById('cart-modal').classList.add('hidden');
+        }
+
+        function confirmAndSendOrder() {
+            if (state.isSubmittingOrder) return;
+            if (state.cart.length === 0) {
+                showToast('Your cart is empty', 'warning');
+                return;
+            }
+            if (state.session.status !== 'active') {
+                showToast(t('cannotOrder'), 'error');
+                return;
+            }
+
+            state.isSubmittingOrder = true;
+            const submitBtn = document.querySelector('#cart-modal button[onclick="confirmAndSendOrder()"]');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<i class="ph-bold ph-circle-notch ph-spin text-base"></i> Sending...';
+            }
+
+            setTimeout(() => {
+                const unavailableItems = [];
+                state.cart.forEach(line => {
+                    const item = getMenuItemById(line.itemId);
+                    if (!item || !item.isAvailable) unavailableItems.push(line);
+                });
+
+                if (unavailableItems.length > 0) {
+                    unavailableItems.forEach(line => removeCartLine(line.key));
+                    state.isSubmittingOrder = false;
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = '<i class="ph-bold ph-cooking-pot text-base"></i> Send to Kitchen';
+                    }
+                    showToast(t('itemUnavailable'), 'error', 5000);
+                    openCartModal();
+                    return;
+                }
+
+                const orderId = state.nextOrderId++;
+                const orderNumber = state.nextOrderNumber++;
+                const orderItems = state.cart.map(line => {
+                    const item = getMenuItemById(line.itemId);
+                    return {
+                        itemId: item.id,
+                        nameEn: item.nameEn,
+                        nameAm: item.nameAm,
+                        qty: line.quantity,
+                        unitPrice: line.unitPrice,
+                        lineTotal: line.unitPrice * line.quantity,
+                        options: { ...line.options },
+                        img: item.img,
+                    };
+                });
+                
+                const tipAmount = parseFloat(document.getElementById('cart-tip')?.value) || 0;
+                const subtotal = orderItems.reduce((sum, oi) => sum + oi.lineTotal, 0);
+                const taxRate = 0.15;
+                const tax = subtotal * taxRate;
+                const total = subtotal + tax + tipAmount;
+                const kitchenNotes = document.getElementById('kitchen-notes')?.value || '';
+                const estimatedTime = Math.max(...orderItems.map(oi => getMenuItemById(oi.itemId)?.estimatedTime || 15));
+
+                const newOrder = {
+                    id: orderId,
+                    orderNumber,
+                    sessionId: state.session.id,
+                    items: orderItems,
+                    subtotal,
+                    tax,
+                    tip: tipAmount,
+                    total,
+                    status: 0,
+                    notes: kitchenNotes,
+                    timestamp: new Date(),
+                    estimatedTime,
+                };
+
+                state.orders.unshift(newOrder);
+                state.kitchenStatusMap[orderId] = 0;
+                state.cart = [];
+                state.isSubmittingOrder = false;
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = '<i class="ph-bold ph-cooking-pot text-base"></i> Send to Kitchen';
+                }
+
+                closeCartModal();
+                renderApp();
+
+                document.getElementById('confirm-order-number').textContent = `#${orderNumber}`;
+                document.getElementById('confirm-estimated-time').textContent = `${estimatedTime}-${estimatedTime + 5} min`;
+                document.getElementById('order-confirmation').classList.remove('hidden');
+                document.getElementById('order-confirmation').classList.add('flex');
+
+                showToast(`Order #${orderNumber} sent to kitchen!`, 'success', 4000);
+                simulateKitchenForOrder(orderId);
+            }, 800);
+        }
+
+        function closeOrderConfirmation() {
+            document.getElementById('order-confirmation').classList.add('hidden');
+            document.getElementById('order-confirmation').classList.remove('flex');
+        }
+
+        function simulateKitchenForOrder(orderId) {
+            setTimeout(() => {
+                if (state.kitchenStatusMap[orderId] !== undefined) {
+                    state.kitchenStatusMap[orderId] = 1;
+                    renderApp();
+                }
+            }, 8000);
+            setTimeout(() => {
+                if (state.kitchenStatusMap[orderId] !== undefined) {
+                    state.kitchenStatusMap[orderId] = 2;
+                    renderApp();
+                    showToast('Order is ready to be served!', 'success');
+                }
+            }, 18000);
+            setTimeout(() => {
+                if (state.kitchenStatusMap[orderId] !== undefined) {
+                    state.kitchenStatusMap[orderId] = 3;
+                    renderApp();
+                }
+            }, 28000);
+        }
+
+        // ============================================================
+        // ORDERS TAB
+        // ============================================================
+        function getOrdersHTML() {
+            const orders = state.orders;
+            const statusLabels = ['received', 'preparing', 'ready', 'served'];
+            const statusColors = [
+                'bg-blue-50 text-blue-600 border-blue-200',
+                'bg-amber-50 text-amber-600 border-amber-200',
+                'bg-emerald-50 text-emerald-600 border-emerald-200',
+                'bg-gray-50 text-gray-600 border-gray-200',
+            ];
+            const activeOrders = orders.filter(o => state.kitchenStatusMap[o.id] !== undefined && state.kitchenStatusMap[o.id] < 3);
+            const pastOrders = orders.filter(o => state.kitchenStatusMap[o.id] === 3);
+
+            if (orders.length === 0) {
+                return `
+                    <div class="tab-content flex flex-col items-center justify-center h-full text-center px-6 mt-16">
+                        <div class="w-24 h-24 rounded-full bg-white shadow-sm flex items-center justify-center text-brandBorder mb-4">
+                            <i class="ph-fill ph-cooking-pot text-5xl text-brandMuted"></i>
+                        </div>
+                        <h3 class="text-lg font-extrabold text-brandDark">${t('noActiveOrders')}</h3>
+                        <p class="text-xs text-brandMuted font-medium mt-2 leading-relaxed max-w-xs">
+                            ${t('noActiveOrdersDesc')}
+                        </p>
+                        <button onclick="switchTab('menu')" 
+                                class="mt-5 bg-brandPrimary text-white px-6 py-3 rounded-full text-xs font-extrabold hover:bg-[#d9560e] transition-all flex items-center gap-2">
+                            <i class="ph-bold ph-squares-four"></i> ${t('browseAll')}
+                        </button>
+                    </div>
+                `;
+            }
+
+            return `
+                <div class="tab-content px-5 pt-5 space-y-4 pb-8">
+                    ${getHeaderHTML()}
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-lg font-black text-brandDark">${t('yourOrders')}</h2>
+                        <button onclick="switchTab('menu')" 
+                                class="bg-brandPrimaryLight text-brandPrimary px-4 py-2 rounded-full text-xs font-extrabold hover:bg-brandPrimary hover:text-white transition-all flex items-center gap-1.5">
+                            <i class="ph-bold ph-plus"></i> ${t('orderMore')}
+                        </button>
+                    </div>
+
+                    ${activeOrders.length > 0 ? `
+                        <h3 class="text-sm font-extrabold text-brandMuted uppercase tracking-wider">${t('activeOrders')}</h3>
+                        ${activeOrders.map(order => renderOrderCard(order, statusLabels, statusColors)).join('')}
+                    ` : ''}
+
+                    ${pastOrders.length > 0 ? `
+                        <h3 class="text-sm font-extrabold text-brandMuted uppercase tracking-wider mt-6">${t('pastOrders')}</h3>
+                        ${pastOrders.map(order => renderOrderCard(order, statusLabels, statusColors)).join('')}
+                    ` : ''}
+                </div>
+            `;
+        }
+
+        function renderOrderCard(order, statusLabels, statusColors) {
+            const status = state.kitchenStatusMap[order.id] ?? order.status;
+            const statusLabel = t(statusLabels[status]);
+            const statusColor = statusColors[status];
+            const isReady = status === 2;
+            const isServed = status === 3;
+
+            return `
+                <div class="bg-white rounded-3xl border border-brandBorder shadow-sm overflow-hidden mt-3">
+                    <div class="p-5 border-b border-brandBorder flex items-center justify-between">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="font-mono font-black text-base text-brandDark">#${order.orderNumber}</span>
+                                <span class="px-3 py-1 rounded-full border text-[10px] font-bold ${statusColor}">${statusLabel}</span>
+                            </div>
+                            <p class="text-[10px] font-bold text-brandMuted mt-1">
+                                ${new Date(order.timestamp).toLocaleTimeString(state.language === 'en' ? 'en-US' : 'am-ET', { hour: '2-digit', minute: '2-digit' })} • 
+                                ${order.items.length} ${t('items')} • 
+                                ${order.total.toFixed(2)} ETB
+                            </p>
+                            ${order.notes ? `<p class="text-[10px] font-bold text-brandPrimary mt-1">Note: "${order.notes}"</p>` : ''}
+                        </div>
+                        ${isReady ? `
+                            <div class="flex flex-col items-center gap-1">
+                                <span class="status-dot bg-emerald-500 animate-pulse"></span>
+                                <span class="text-[9px] font-black text-emerald-600 uppercase">${t('readyStatus')}</span>
+                            </div>
+                        ` : isServed ? `
+                            <div class="flex flex-col items-center gap-1">
+                                <i class="ph-fill ph-check-circle text-2xl text-emerald-500"></i>
+                                <span class="text-[9px] font-black text-emerald-600 uppercase">${t('served')}</span>
+                            </div>
+                        ` : `
+                            <div class="text-center">
+                                <span class="text-[10px] font-bold text-brandMuted">${t('eta')}</span>
+                                <p class="font-mono font-black text-brandPrimary text-sm">${order.estimatedTime}-${order.estimatedTime + 5}m</p>
+                            </div>
+                        `}
+                    </div>
+                    <div class="p-4">
+                        <div class="grid grid-cols-4 gap-2 text-center relative">
+                            <div class="absolute top-4 left-8 right-8 h-0.5 bg-brandBorder" style="top: 16px;"></div>
+                            ${statusLabels.map((label, idx) => {
+                                const isDone = idx <= status;
+                                const isCurrent = idx === status;
+                                return `
+                                    <div class="flex flex-col items-center z-10">
+                                        <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold mb-1.5 transition-all ${
+                                            isCurrent ? 'bg-brandPrimary text-white ring-4 ring-brandPrimaryLight shadow-md' : 
+                                            isDone ? 'bg-emerald-500 text-white' : 
+                                            'bg-brandBg text-brandMuted border border-brandBorder'
+                                        }">
+                                            ${isDone && !isCurrent ? '<i class="ph-bold ph-check"></i>' : idx + 1}
+                                        </div>
+                                        <span class="text-[8px] font-bold uppercase tracking-wider ${isCurrent ? 'text-brandPrimary' : isDone ? 'text-emerald-600' : 'text-brandMuted'}">${t(label)}</span>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                    <div class="px-5 pb-4 space-y-2">
+                        ${order.items.map(oi => `
+                            <div class="flex items-center justify-between text-xs">
+                                <div class="flex items-center gap-2">
+                                    <img src="${oi.img}" class="w-7 h-7 rounded-lg object-cover" alt="${oi.nameEn}" />
+                                    <div>
+                                        <span class="font-extrabold text-brandDark">${state.language === 'en' ? oi.nameEn : oi.nameAm}</span>
+                                        ${oi.options?.notes ? `<span class="text-[9px] text-brandMuted"> • ${oi.options.notes}</span>` : ''}
+                                    </div>
+                                </div>
+                                <span class="font-mono font-bold text-brandMuted">${oi.qty}x · ${oi.lineTotal.toFixed(2)}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        // ============================================================
+        // BILL TAB 
+        // ============================================================
+        function setBillTip(amount) {
+            state.payment.tip = parseFloat(amount) || 0;
+            renderApp();
+        }
+
+        function getBillHTML() {
+            if (state.orders.length === 0) {
+                return `
+                    <div class="tab-content flex flex-col items-center justify-center h-full text-center px-6 mt-16">
+                        <div class="w-24 h-24 rounded-full bg-white shadow-sm flex items-center justify-center text-brandBorder mb-4">
+                            <i class="ph-fill ph-receipt text-5xl text-brandMuted"></i>
+                        </div>
+                        <h3 class="text-lg font-extrabold text-brandDark">${t('noBillsYet')}</h3>
+                        <p class="text-xs text-brandMuted font-medium mt-2 leading-relaxed max-w-xs">
+                            ${t('noBillsDesc')}
+                        </p>
+                        <button onclick="switchTab('menu')" 
+                                class="mt-5 bg-brandPrimary text-white px-6 py-3 rounded-full text-xs font-extrabold hover:bg-[#d9560e] transition-all flex items-center gap-2">
+                            <i class="ph-bold ph-squares-four"></i> ${t('browseAll')}
+                        </button>
+                    </div>
+                `;
+            }
+
+            const activeOrders = state.orders.filter(o => state.kitchenStatusMap[o.id] !== undefined && state.kitchenStatusMap[o.id] < 3);
+            const servedOrders = state.orders.filter(o => state.kitchenStatusMap[o.id] === 3);
+            
+            let totalSubtotal = 0, totalTax = 0, totalOrderTips = 0, ordersTotal = 0;
+            state.orders.forEach(o => { 
+                totalSubtotal += o.subtotal; 
+                totalTax += o.tax; 
+                totalOrderTips += (o.tip || 0);
+                ordersTotal += o.total; 
+            });
+
+            // Bill level tip
+            const billTip = state.payment.tip || 0;
+            const grandTotalDue = ordersTotal + billTip;
+
+            const isPaid = state.payment.status === 'paid';
+            const isPending = state.payment.status === 'pending';
+            const hasPaymentMethod = state.payment.method !== null;
+
+            return `
+                <div class="tab-content px-5 pt-5 space-y-4 pb-8">
+                    ${getHeaderHTML()}
+                    <h2 class="text-lg font-black text-brandDark">${t('bill')}</h2>
+
+                    <div class="space-y-2">
+                        ${state.orders.map(order => {
+                            const status = state.kitchenStatusMap[order.id] ?? order.status;
+                            return `
+                                <div class="bg-white rounded-2xl p-4 shadow-sm border border-brandBorder">
+                                    <div class="flex justify-between items-center pb-2 border-b border-brandBorder">
+                                        <span class="font-mono font-black text-sm text-brandDark">${t('orderNumber')}${order.orderNumber}</span>
+                                        <span class="text-[10px] font-bold text-brandMuted">${new Date(order.timestamp).toLocaleTimeString(state.language === 'en' ? 'en-US' : 'am-ET', { hour: '2-digit', minute: '2-digit' })}</span>
+                                    </div>
+                                    <div class="py-2 space-y-1">
+                                        ${order.items.map(oi => `
+                                            <div class="flex justify-between text-xs">
+                                                <span class="font-extrabold text-brandDark">${state.language === 'en' ? oi.nameEn : oi.nameAm} × ${oi.qty}</span>
+                                                <span class="font-mono font-bold">${oi.lineTotal.toFixed(2)}</span>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                    <div class="pt-2 border-t border-dashed border-brandBorder text-xs">
+                                        <div class="flex justify-between text-brandMuted"><span>${t('subtotal')}</span><span class="font-mono">${order.subtotal.toFixed(2)}</span></div>
+                                        <div class="flex justify-between text-brandMuted"><span>${t('vat')}</span><span class="font-mono">${order.tax.toFixed(2)}</span></div>
+                                        ${order.tip > 0 ? `<div class="flex justify-between text-brandMuted"><span>Order Tip</span><span class="font-mono">${order.tip.toFixed(2)}</span></div>` : ''}
+                                        <div class="flex justify-between font-black mt-1 pt-1 border-t border-brandBorder"><span>${t('orderTotalLabel')}</span><span class="font-mono text-brandPrimary">${order.total.toFixed(2)} ETB</span></div>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+
+                    <div class="bg-brandDark rounded-3xl p-5 shadow-lg">
+                        <div class="flex justify-between items-baseline">
+                            <span class="text-white font-black uppercase tracking-wide text-sm">${t('totalDue')}</span>
+                            <span class="font-mono font-black text-2xl text-brandPrimary">${grandTotalDue.toFixed(2)} ETB</span>
+                        </div>
+                        <div class="flex justify-between text-gray-400 text-[10px] font-bold mt-2">
+                            <span>${t('subtotal')}: ${totalSubtotal.toFixed(2)}</span>
+                            <span>${t('vat')}: ${totalTax.toFixed(2)}</span>
+                            ${totalOrderTips > 0 ? `<span>Order Tips: ${totalOrderTips.toFixed(2)}</span>` : ''}
+                            ${billTip > 0 ? `<span>${t('billTip')}: ${billTip.toFixed(2)}</span>` : ''}
+                        </div>
+                    </div>
+
+                    ${!isPaid ? `
+                        
+                        <!-- ADD TIP SECTION (BILL LEVEL) -->
+                        <div class="bg-white rounded-3xl p-5 shadow-sm border border-brandBorder">
+                            <div class="flex items-center justify-between mb-3">
+                                <h3 class="text-[11px] font-extrabold uppercase tracking-widest text-brandMuted flex items-center gap-1.5"><i class="ph-bold ph-coin text-brandPrimary text-sm"></i> ${t('addTip')}</h3>
+                                <span class="text-[10px] font-bold text-brandMuted">${t('optional')}</span>
+                            </div>
+                            <div class="grid grid-cols-4 gap-2 mb-3">
+                                ${[10, 15, 20].map(pct => {
+                                    const amt = Math.round(totalSubtotal * (pct / 100));
+                                    const isSelected = state.payment.tip === amt;
+                                    return `<button onclick="setBillTip(${amt})" class="py-2.5 rounded-xl border ${isSelected ? 'border-brandPrimary bg-brandPrimary text-white shadow-md' : 'border-brandBorder bg-brandBg text-brandDark hover:border-brandPrimary'} font-extrabold text-xs transition-all">${pct}%</button>`;
+                                }).join('')}
+                                <button onclick="setBillTip(0)" class="py-2.5 rounded-xl border ${state.payment.tip === 0 ? 'border-brandMuted bg-brandMuted text-white' : 'border-brandBorder bg-brandBg text-brandDark hover:border-brandMuted'} font-extrabold text-[11px] transition-all tracking-tight">${t('noTip')}</button>
+                            </div>
+                            <div class="relative">
+                                <input type="number" id="custom-bill-tip" placeholder="${t('customAmount')}" value="${state.payment.tip || ''}" onchange="setBillTip(this.value)" class="w-full bg-brandBg border border-brandBorder pl-4 pr-12 py-3 rounded-xl text-xs font-bold text-brandDark outline-none focus:border-brandPrimary" />
+                                <span class="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-brandMuted">ETB</span>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-3xl p-5 shadow-sm border border-brandBorder">
+                            <h3 class="text-[11px] font-extrabold uppercase tracking-widest text-brandMuted mb-3">${t('selectPayment')}</h3>
+                            <div class="grid grid-cols-2 gap-3 mb-4">
+                                ${renderPayBtn('cbe', t('cbeBirr'), 'ph-bank', 'blue')}
+                                ${renderPayBtn('telebirr', t('telebirr'), 'ph-device-mobile', 'green')}
+                                ${renderPayBtn('abyssinia', t('abyssinia'), 'ph-credit-card', 'purple')}
+                                ${renderPayBtn('cash', t('cash'), 'ph-money', 'amber')}
+                            </div>
+
+                            ${hasPaymentMethod && state.payment.method !== 'cash' ? `
+                                <div class="bg-brandBg p-4 rounded-2xl border border-brandBorder space-y-3">
+                                    <div>
+                                        <label class="text-[10px] font-bold text-brandMuted uppercase block mb-1.5">${t('transactionRef')}</label>
+                                        <input type="text" placeholder="e.g. FT2938XYZ..." 
+                                               value="${state.payment.reference}" 
+                                               oninput="state.payment.reference = this.value" 
+                                               class="w-full bg-white border border-brandBorder px-4 py-3 rounded-xl text-xs font-bold font-mono outline-none focus:border-brandPrimary placeholder:text-brandMuted" />
+                                    </div>
+                                    <div>
+                                        <label class="text-[10px] font-bold text-brandMuted uppercase block mb-1.5">${t('uploadReceipt')}</label>
+                                        <label class="w-full border-2 border-dashed border-brandBorder hover:border-brandPrimary bg-white py-4 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer">
+                                            <i class="ph-bold ph-upload-simple text-brandMuted mb-1 text-xl"></i>
+                                            <span class="text-[10px] font-extrabold text-brandDark uppercase" id="upload-label-text">
+                                                ${state.payment.uploadedReceiptName || t('uploadReceipt')}
+                                            </span>
+                                            <input type="file" accept="image/*" class="hidden" onchange="handleReceiptUpload(event)" aria-label="${t('uploadReceipt')}" />
+                                        </label>
+                                    </div>
+                                </div>
+                            ` : ''}
+
+                            <button onclick="${state.payment.method === 'cash' ? 'handleCashPayment()' : 'handleDigitalPayment()'}" 
+                                    class="w-full mt-4 py-4 rounded-2xl font-black text-xs uppercase tracking-wide active:scale-[0.98] transition-all shadow-lg flex items-center justify-center gap-2 ${
+                                        state.payment.method === 'cash' ? 'bg-brandDark text-white hover:bg-stone-800' : 
+                                        hasPaymentMethod ? 'bg-brandPrimary text-white hover:bg-[#d9560e]' : 'bg-gray-200 text-gray-500'
+                                    }" ${!hasPaymentMethod && state.payment.method !== 'cash' ? 'disabled' : ''}>
+                                ${state.payment.method === 'cash' ? '<i class="ph-bold ph-money"></i> ' + t('callWaiterForCash') : 
+                                  hasPaymentMethod ? '<i class="ph-bold ph-check-circle"></i> ' + t('submitPayment') : 
+                                  '<i class="ph-bold ph-credit-card"></i> ' + t('selectPayment')}
+                            </button>
+                        </div>
+                    ` : `
+                        <div class="bg-emerald-50 rounded-3xl p-6 text-center border border-emerald-200">
+                            <div class="w-16 h-16 rounded-full bg-emerald-100 mx-auto mb-3 flex items-center justify-center">
+                                <i class="ph-fill ph-check-circle text-3xl text-emerald-500"></i>
+                            </div>
+                            <h3 class="text-base font-black text-emerald-700">${t('paymentConfirmed')}</h3>
+                            <p class="text-xs text-emerald-600 font-medium mt-1">${t('paymentConfirmedDesc')}</p>
+                            <button onclick="openReceiptModal()" 
+                                    class="mt-4 bg-emerald-500 text-white px-6 py-2.5 rounded-full text-xs font-extrabold hover:bg-emerald-600 transition-all flex items-center gap-1.5 mx-auto">
+                                <i class="ph-bold ph-receipt"></i> ${t('viewReceipt')}
+                            </button>
+                        </div>
+                    `}
+                </div>
+            `;
+        }
+
+        function renderPayBtn(id, name, icon, color) {
+            const isActive = state.payment.method === id;
+            const colorMap = {
+                blue: 'text-blue-500 bg-blue-50 border-blue-200',
+                green: 'text-green-500 bg-green-50 border-green-200',
+                purple: 'text-purple-500 bg-purple-50 border-purple-200',
+                amber: 'text-amber-500 bg-amber-50 border-amber-200',
+            };
+            const activeColor = colorMap[color] || 'text-brandPrimary bg-brandPrimaryLight border-brandPrimary';
+            return `
+                <button onclick="selectPayment('${id}')" 
+                        class="p-4 rounded-2xl border text-left transition-all relative ${isActive ? activeColor + ' ring-2' : 'border-brandBorder bg-white hover:border-brandPrimary'}">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-extrabold text-xs text-brandDark">${name}</span>
+                        <i class="ph-fill ${icon} ${isActive ? 'text-brandPrimary' : 'text-brandMuted'} text-lg"></i>
+                    </div>
+                    ${isActive ? '<div class="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-brandPrimary animate-pulse-soft"></div>' : ''}
+                </button>
+            `;
+        }
+
+        function selectPayment(method) {
+            state.payment.method = method;
+            state.payment.status = 'unpaid';
+            renderApp();
+
+            if (method !== 'cash') {
+                openPaymentAccountModal(method);
+            }
+        }
+
+        // ============================================================
+        // PAYMENT ACCOUNT DETAILS MODAL
+        // ============================================================
+        function openPaymentAccountModal(methodId) {
+            const method = paymentMethods.find(m => m.id === methodId);
+            if (!method) return;
+
+            const content = document.getElementById('payment-account-content');
+            content.innerHTML = `
+                <div class="text-center mb-4">
+                    <div class="w-16 h-16 rounded-full bg-brandPrimaryLight mx-auto flex items-center justify-center">
+                        <i class="ph-fill ${method.icon} text-3xl text-brandPrimary"></i>
+                    </div>
+                    <h3 class="text-xl font-black text-brandDark mt-3">${t(method.nameKey)}</h3>
+                </div>
+                <div class="bg-brandBg rounded-2xl p-4 mb-3">
+                    <label class="block text-[10px] font-extrabold text-brandMuted uppercase tracking-wider mb-1">${t('accountName')}</label>
+                    <p class="font-bold text-sm text-brandDark">${method.accountName}</p>
+                </div>
+                <div class="bg-brandBg rounded-2xl p-4 mb-5">
+                    <label class="block text-[10px] font-extrabold text-brandMuted uppercase tracking-wider mb-1">${t('accountNumber')}</label>
+                    <p class="font-mono font-black text-lg text-brandDark">${method.accountNumber}</p>
+                </div>
+                <button onclick="copyAccountNumber('${method.accountNumber}')" 
+                        id="copy-account-btn"
+                        class="w-full bg-brandPrimary hover:bg-[#d9560e] active:scale-[0.99] text-white py-4 rounded-2xl font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 transition-all">
+                    <i class="ph-bold ph-copy text-base"></i> ${t('copyAccountNumber')}
+                </button>
+                <button onclick="closePaymentAccountModal()" 
+                        class="w-full mt-3 py-3 bg-brandBg text-brandDark rounded-xl font-bold text-xs uppercase tracking-wide hover:bg-brandBorder transition-all">
+                    ${t('cancel')}
+                </button>
+            `;
+            document.getElementById('payment-account-modal').classList.remove('hidden');
+        }
+
+        function closePaymentAccountModal() {
+            document.getElementById('payment-account-modal').classList.add('hidden');
+        }
+
+        async function copyAccountNumber(number) {
+            const btn = document.getElementById('copy-account-btn');
+            try {
+                await navigator.clipboard.writeText(number);
+                if (btn) {
+                    const originalText = t('copyAccountNumber');
+                    btn.innerHTML = `<i class="ph-bold ph-check text-base"></i> ${t('copied')}`;
+                    btn.classList.add('bg-emerald-500');
+                    setTimeout(() => {
+                        btn.innerHTML = `<i class="ph-bold ph-copy text-base"></i> ${originalText}`;
+                        btn.classList.remove('bg-emerald-500');
+                        closePaymentAccountModal();
+                    }, 1000);
+                }
+            } catch (err) {
+                showToast(t('couldNotCopy'), 'error');
+            }
+        }
+
+        function handleReceiptUpload(e) {
+            const file = e.target.files[0];
+            if (file) {
+                state.payment.uploadedReceiptName = file.name;
+                const label = document.getElementById('upload-label-text');
+                if (label) label.innerText = file.name;
+                showToast('Receipt uploaded', 'success');
+            }
+        }
+
+        function handleDigitalPayment() {
+            if (!state.payment.method || state.payment.method === 'cash') {
+                showToast('Select a payment method', 'warning');
+                return;
+            }
+            if (!state.payment.reference.trim()) {
+                showToast('Please enter transaction reference', 'warning');
+                return;
+            }
+
+            state.payment.status = 'pending';
+            showPaymentVerification('verifying');
+
+            setTimeout(() => {
+                state.payment.status = 'paid';
+                showPaymentVerification('success');
+                renderApp();
+                showToast('Payment verified!', 'success', 4000);
+            }, 2500);
+        }
+
+        function handleCashPayment() {
+            showPaymentVerification('cash');
+            setTimeout(() => {
+                closePaymentVerification();
+                showToast('Waiter notified for cash payment', 'info', 4000);
+            }, 1500);
+        }
+
+        function showPaymentVerification(type) {
+            const overlay = document.getElementById('payment-verification');
+            const content = document.getElementById('payment-verification-content');
+
+            if (type === 'verifying') {
+                content.innerHTML = `
+                    <div class="w-16 h-16 rounded-full bg-brandPrimaryLight mx-auto mb-4 flex items-center justify-center">
+                        <div class="w-8 h-8 border-4 border-brandPrimary border-t-transparent rounded-full animate-spin"></div>
+                    </div>
+                    <h3 class="text-lg font-black text-brandDark">${t('verifyingPayment')}</h3>
+                    <p class="text-xs text-brandMuted font-medium mt-2">${t('verifyingPaymentDesc')}</p>
+                    <p class="text-xs font-mono font-bold text-brandPrimary mt-2">${state.payment.reference || ''}</p>
+                `;
+            } else if (type === 'success') {
+                content.innerHTML = `
+                    <div class="w-20 h-20 rounded-full bg-emerald-50 mx-auto mb-4 flex items-center justify-center">
+                        <i class="ph-bold ph-check-circle text-4xl text-emerald-500"></i>
+                    </div>
+                    <h3 class="text-lg font-black text-emerald-700">${t('paymentConfirmed')}</h3>
+                    <p class="text-xs text-brandMuted font-medium mt-1">${state.payment.reference}</p>
+                    <p class="text-2xl font-mono font-black text-brandPrimary mt-2">${getTotalDue().toFixed(2)} ETB</p>
+                    <button onclick="closePaymentVerification(); openReceiptModal()" 
+                            class="mt-4 bg-brandPrimary text-white px-6 py-3 rounded-full text-xs font-extrabold hover:bg-[#d9560e] transition-all">
+                        ${t('viewReceipt')}
+                    </button>
+                `;
+            } else if (type === 'cash') {
+                content.innerHTML = `
+                    <div class="w-20 h-20 rounded-full bg-amber-50 mx-auto mb-4 flex items-center justify-center">
+                        <i class="ph-bold ph-money text-4xl text-amber-500"></i>
+                    </div>
+                    <h3 class="text-lg font-black text-brandDark">${t('callWaiterForCash')}</h3>
+                    <p class="text-xs text-brandMuted font-medium mt-1">A staff member will bring your bill shortly.</p>
+                    <button onclick="closePaymentVerification()" 
+                            class="mt-4 bg-brandDark text-white px-6 py-3 rounded-full text-xs font-extrabold hover:bg-stone-800 transition-all">
+                        ${t('cancel')}
+                    </button>
+                `;
+            }
+
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+        }
+
+        function closePaymentVerification() {
+            const overlay = document.getElementById('payment-verification');
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
+
+        // ============================================================
+        // RECEIPT MODAL
+        // ============================================================
+        function openReceiptModal() {
+            if (state.payment.status !== 'paid') {
+                showToast('Payment not confirmed yet', 'warning');
+                return;
+            }
+            const receiptContent = document.getElementById('receipt-content');
+            let html = `
+                <div class="text-center pb-4 border-b border-brandBorder mb-4">
+                    <h2 class="text-lg font-black uppercase tracking-tight text-brandDark">${state.session.restaurantName}</h2>
+                    <p class="text-[10px] font-bold text-brandMuted mt-1 uppercase tracking-widest">${state.session.branchName} • ${t('table')} ${state.session.tableNumber}</p>
+                    <p class="text-[10px] font-mono font-bold text-brandMuted mt-1">${new Date().toLocaleDateString(state.language === 'en' ? 'en-US' : 'am-ET', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
+                </div>
+            `;
+
+            state.orders.forEach(order => {
+                html += `
+                    <div class="mb-4">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="font-mono font-black text-sm text-brandDark">${t('orderNumber')}${order.orderNumber}</span>
+                            <span class="text-[10px] font-bold text-brandMuted">${new Date(order.timestamp).toLocaleTimeString(state.language === 'en' ? 'en-US' : 'am-ET', { hour: '2-digit', minute: '2-digit' })}</span>
+                        </div>
+                        ${order.items.map(oi => `
+                            <div class="flex justify-between items-start text-xs py-1.5 border-b border-dashed border-brandBorder">
+                                <div>
+                                    <span class="font-mono font-bold text-brandMuted">${oi.qty}x</span>
+                                    <span class="font-extrabold text-brandDark ml-1">${state.language === 'en' ? oi.nameEn : oi.nameAm}</span>
+                                    ${oi.options?.notes ? `<span class="text-[9px] text-brandMuted block">Note: ${oi.options.notes}</span>` : ''}
+                                </div>
+                                <span class="font-mono font-bold text-brandDark">${oi.lineTotal.toFixed(2)}</span>
+                            </div>
+                        `).join('')}
+                        <div class="flex justify-between text-xs font-bold mt-2">
+                            <span class="text-brandMuted">${t('subtotal')}</span>
+                            <span class="font-mono">${order.subtotal.toFixed(2)}</span>
+                        </div>
+                        <div class="flex justify-between text-xs font-bold">
+                            <span class="text-brandMuted">${t('vat')}</span>
+                            <span class="font-mono">${order.tax.toFixed(2)}</span>
+                        </div>
+                        ${order.tip > 0 ? `<div class="flex justify-between text-xs font-bold"><span class="text-brandMuted">Order Tip</span><span class="font-mono">${order.tip.toFixed(2)}</span></div>` : ''}
+                        <div class="flex justify-between text-sm font-black mt-1 pt-1 border-t border-brandBorder">
+                            <span class="text-brandDark">${t('orderTotalLabel')}</span>
+                            <span class="font-mono text-brandPrimary">${order.total.toFixed(2)} ETB</span>
+                        </div>
+                    </div>
+                `;
+            });
+
+            // Bill specific tip
+            if (state.payment.tip > 0) {
+                html += `
+                    <div class="flex justify-between text-xs font-bold mt-2 mb-2">
+                        <span class="text-brandDark">${t('billTip')}</span>
+                        <span class="font-mono text-brandPrimary">${state.payment.tip.toFixed(2)} ETB</span>
+                    </div>
+                `;
+            }
+
+            const grandTotal = getTotalDue();
+            html += `
+                <div class="bg-brandDark rounded-2xl p-4 mt-2 text-center">
+                    <span class="text-white text-[10px] font-bold uppercase tracking-wider">${t('totalPaid')}</span>
+                    <p class="font-mono font-black text-2xl text-brandPrimary">${grandTotal.toFixed(2)} ETB</p>
+                    <p class="text-[10px] text-gray-400 font-medium mt-1">${t('paymentMethod')}: ${state.payment.method ? state.payment.method.toUpperCase() : 'N/A'}</p>
+                    ${state.payment.reference ? `<p class="text-[10px] font-mono text-gray-400">Ref: ${state.payment.reference}</p>` : ''}
+                </div>
+                <div class="text-center mt-4">
+                    <p class="text-[10px] text-brandMuted font-medium">${t('thankYou')}</p>
+                    <button onclick="closeReceiptModal()" 
+                            class="mt-3 bg-brandPrimary text-white px-6 py-2.5 rounded-full text-xs font-extrabold hover:bg-[#d9560e] transition-all">
+                        ${t('closeReceipt')}
+                    </button>
+                </div>
+            `;
+
+            receiptContent.innerHTML = html;
+            document.getElementById('receipt-modal').classList.remove('hidden');
+        }
+
+        function closeReceiptModal() {
+            document.getElementById('receipt-modal').classList.add('hidden');
+        }
+
+        // ============================================================
+        // CALL WAITER
+        // ============================================================
+        function openCallWaiterModal() {
+            if (state.session.status !== 'active') {
+                showToast(t('cannotOrder'), 'error');
+                return;
+            }
+            document.getElementById('call-waiter-modal').classList.remove('hidden');
+        }
+
+        function closeCallWaiterModal() {
+            document.getElementById('call-waiter-modal').classList.add('hidden');
+        }
+
+        function notifyWaiter(type) {
+            const existingActive = state.waiterRequests.find(r => r.type === type && r.status !== 'resolved');
+            if (existingActive) {
+                showToast(t('requestActive'), 'info', 2000);
+                closeCallWaiterModal();
+                return;
+            }
+
+            const newRequest = {
+                id: 'req_' + Date.now(),
+                type,
+                status: 'requested',
+                timestamp: new Date(),
+            };
+            state.waiterRequests.unshift(newRequest);
+            closeCallWaiterModal();
+            renderApp();
+
+            const messageMap = {
+                help: 'A staff member is coming to help you.',
+                water: 'Water is on the way!',
+                bill: 'Your bill is being prepared.',
+                service: 'A staff member will be with you shortly.',
+            };
+            showToast(messageMap[type] || t('waiterNotified'), 'success', 3000);
+
+            setTimeout(() => {
+                newRequest.status = 'acknowledged';
+                renderApp();
+                showToast('Waiter acknowledged your request', 'info', 2000);
+            }, 5000);
+        }
+
+        // ============================================================
+        // TAB SWITCHING
+        // ============================================================
+        function switchTab(tab) {
+            if (state.session.status === 'closed' && tab !== 'bill') {
+                showToast(t('cannotOrder'), 'error');
+                return;
+            }
+            state.activeTab = tab;
+            renderApp();
+        }
+
+        // ============================================================
+        // NAVIGATION UI
+        // ============================================================
+        function updateNavUI() {
+            const tabMap = { menu: 'menu', orders: 'orders', bill: 'bill' };
+            Object.entries(tabMap).forEach(([tabKey, navId]) => {
+                const el = document.getElementById(`nav-${navId}`);
+                if (!el) return;
+                const icon = el.querySelector('.nav-icon');
+                const text = el.querySelector('.nav-text');
+                const isActive = state.activeTab === tabKey;
+                if (isActive) {
+                    el.classList.add('bg-brandPrimaryLight', 'text-brandPrimary');
+                    el.classList.remove('text-brandMuted');
+                    icon?.classList.add('text-brandPrimary');
+                    text?.classList.remove('text-brandMuted'); text?.classList.add('text-brandPrimary');
+                    el.setAttribute('aria-selected', 'true');
+                } else {
+                    el.classList.remove('bg-brandPrimaryLight', 'text-brandPrimary');
+                    el.classList.add('text-brandMuted');
+                    icon?.classList.remove('text-brandPrimary');
+                    text?.classList.add('text-brandMuted'); text?.classList.remove('text-brandPrimary');
+                    el.setAttribute('aria-selected', 'false');
+                }
+            });
+
+            const kitchenBadge = document.getElementById('kitchen-badge');
+            if (kitchenBadge) {
+                const hasActiveOrder = state.orders.some(o => state.kitchenStatusMap[o.id] !== undefined && state.kitchenStatusMap[o.id] < 3);
+                kitchenBadge.classList.toggle('hidden', !hasActiveOrder);
+            }
+        }
+
+        function updateCartUI() {
+            const cartDiv = document.getElementById('floating-cart');
+            const floatingActions = document.getElementById('floating-actions');
+            let count = 0, total = 0;
+            state.cart.forEach(line => {
+                count += line.quantity;
+                total += line.unitPrice * line.quantity;
+            });
+            document.getElementById('cart-count').innerText = count;
+            document.getElementById('cart-total').innerText = total.toFixed(2) + ' ETB';
+            cartDiv.classList.toggle('hidden', !(count > 0 && state.activeTab === 'menu'));
+            floatingActions.style.bottom = count > 0 && state.activeTab === 'menu' ? '120px' : '100px';
+        }
+
+        // ============================================================
+        // KEYBOARD SHORTCUTS
+        // ============================================================
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeCartModal(); closeFoodDetailModal(); closeCallWaiterModal(); closeOrderConfirmation(); closePaymentVerification(); closeReceiptModal(); closePaymentAccountModal();
+            }
+            if (e.key === '1') switchTab('menu');
+            if (e.key === '2') switchTab('orders');
+            if (e.key === '3') switchTab('bill');
+        });
+
+        // ============================================================
+        // INITIALIZATION
+        // ============================================================
+        window.onload = function() {
+            renderApp();
+            showToast(`${t('restaurant')}: ${state.session.restaurantName}, ${t('table')} ${state.session.tableNumber}`, 'info', 3000);
+        };
+    </script>
+</body>
+</html>

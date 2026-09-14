@@ -1,0 +1,47 @@
+﻿        )}e flex items-center justify-center font-bold text-sm">+</button>
+                          <button onClick={() => editCartLine(line.key)} className="w-8 h-8 rounded-full bg-white text-gray-500 flex items-center justify-center shadow-sm ml-1"><Pencil className="w-3.5 h-3.5" /></button>
+                          <button onClick={() => removeCartLine(line.key)} className="w-8 h-8 rounded-full bg-white text-red-500 flex items-center justify-center shadow-sm"><Trash2 className="w-3.5 h-3.5" /></button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-[11px] font-extrabold text-[#1E1E1E] uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                    <Edit3 className="w-3.5 h-3.5" style={{ color: primaryColor }} /> {t('specialInstructions')}
+                  </label>
+                  <input
+                    type="text"
+                    value={kitchenNotes}
+                    onChange={(e) => setKitchenNotes(e.target.value)}
+                    className="w-full bg-[#FFF9F5] border border-[#E8DCD2] px-4 py-3 rounded-xl text-xs font-bold text-[#1E1E1E] outline-none focus:border-[#E86315]"
+                  />
+                </div>
+                <div className="flex justify-between items-center text-sm mb-1">
+                  <span className="font-bold text-gray-500 text-xs uppercase tracking-wider">{t('orderTotal')}</span>
+                  <span className="font-mono font-black text-xl" style={{ color: primaryColor }}>
+                    {cartTotal.toFixed(2)} ETB
+                  </span>
+                </div>
+                <button
+                  onClick={confirmAndSendOrder}
+                  disabled={isSubmittingOrder || cart.length === 0}
+                  style={{ backgroundColor: primaryColor }}
+                  className="w-full hover:opacity-90 text-white py-4 rounded-2xl font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                  {isSubmittingOrder ? <><Loader2 className="w-4 h-4 animate-spin" /> Sending...</> : <><ChefHat className="w-4 h-4" /> {t('confirmSend')}</>}
+                </button>
+                <button
+                  onClick={closeCartModal}
+                  className="w-full mt-2 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-xl text-xs uppercase tracking-wider transition-all"
+                >
+                  {t('cancel')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+

@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Waiter POS · Pro</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <style>
+    @keyframes pulse-glow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.25); }
+      50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.05); }
+    }
+    .pulse-ready { animation: pulse-glow 3s ease-in-out infinite; }
+    @keyframes pulse-call {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+    .pulse-call { animation: pulse-call 2s ease-in-out infinite; }
+    .scrollbar-hide::-webkit-scrollbar { display: none; }
+    .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+    .pin-btn { transition: all 0.1s; }
+    .pin-btn:active { transform: scale(0.92); }
+    .order-item-enter { animation: slideUp 0.2s ease-out; }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .toast-enter { animation: toastIn 0.25s ease-out; }
+    @keyframes toastIn { from { opacity: 0; transform: scale(0.92) translateY(12px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+    .modal-overlay { background: rgba(0,0,0,0.45); backdrop-filter: blur(4px); }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<!-- React + ReactDOM + Babel -->
+<script crossorigin src="https://unpkg.com/react@18.2.0/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.23.0/babel.min.js"></script>
+
+<script type="text/babel">
+  const { useState, useEffect, useRef, useMemo } = React;
+
+  // ---- MOCK DATA ----
+  const RESTAURANT = {
+    id: 'mock-rest',
+    name: 'Cafe Delight',
+    logo_url: null,
+    enable_tax: true,
+    tax_rate: 5,
+    service_charge: 3,
+  };
+
+  const STAFF_LIST = [
+    { id: 's1', name: 'Amanuel', pin: '1111' },
+    { id: 's2', name: 'Hana', pin: '1111' },
+    { id: 's3', name: 'Dawit', pin: '1111' },
+    { id: 's4', name: 'Selam', pin: '1111' },
+  ];
+
+  const CATEGORIES = [
+    { id: 'cat1', name_en: 'Breakfast', name_am: 'ቁርስ' },
+    { id: 'cat2', name_en: 'Lunch', name_am: 'ምሳ' },
+    { id: 'cat3', name_en: 'Drinks', name_am: 'መጠጥ' },
+  ];
+
+  const MENU_ITEMS = [
+    { id: 'm1', name_en: 'Ful', name_am: 'ፉል', price: 150, category_id: 'cat1', image_url: null, is_available: true },
+    { id: 'm2', name_en: 'Cheese Omelette', name_am: 'ኦሜሌት', price: 180, category_id: 'cat1', image_url: null, is_available: true },
+    { id: 'm3', name_en: 'Burger', name_am: 'በርገር', price: 220, category_id: 'cat2', image_url: null, is_available: true },
+    { id: 'm4', name_en: 'Pasta', name_am: 'ፓስታ', price: 250, category_id: 'cat2', image_url: null, is_available: true },
+    { id: 'm5', name_en: 'Orange Juice', name_am: 'ብርቱካን ጭማቂ', price: 80, category_id: 'cat3', image_url: null, is_available: true },
+    { id: 'm6', name_en: 'Coffee', name_am: 'ቡና', price: 50, category_id: 'cat3', image_url: null, is_available: true },
+    { id: 'm7', name_en: 'Tea', name_am: 'ሻይ', price: 40, category_id: 'cat3', image_url: null, is_available: true },
+    { id: 'm8', name_en: 'Pancake', name_am: 'ፓንኬክ', price: 160, category_id: 'cat1', image_url: null, is_available: true },
+  ];
+
+  let ORDERS_MOCK = [
+    { id: 'ord1', restaurant_id: 'mock-rest', table_number: '3', status: 'ready', payment_status: 'unpaid', order_type: 'dine_in', waiter_name: 'Amanuel', waiter_id: 's1', source: 'waiter', notes: '', subtotal: 300, tax_amount: 15, service_charge: 9, total_amount: 324, items: [{ id: 'm1', name: 'Ful', price: 150, quantity: 2, notes: '' }], created_at: new Date(Date.now() - 1200000).toISOString() },
+    { id: 'ord2', restaurant_id: 'mock-rest', table_number: '7', status: 'pending', payment_status: 'unpaid', order_type: 'dine_in', waiter_name: 'Amanuel', waiter_id: 's1', source: 'customer_qr', notes: '', subtotal: 220, tax_amount: 11, service_charge: 6.6, total_amount: 237.6, items: [{ id: 'm3', name: 'Burger', price: 220, quantity: 1, notes: '' }], created_at: new Date(Date.now() - 300000).toISOString() },
+  ];
+
+  let CALLS_MOCK = [
+    { id: 'call1', restaurant_id: 'mock-rest', table_number: '4', status: 'pending', type: 'help', created_at: new Date(Date.now() - 90000).toISOString() },
+  ];
+
+  // ---- HELPERS ----
+  function timeAgo(dateString, lang) {
+    if (!dateString) return '';
+    const diffMs = new Date() - new Date(dateString);
+    const diffMins = Math.floor(diffMs / 60000);
+    if (diffMins < 1) return lang === 'am' ? 'አሁን' : 'just now';
+    if (diffMins < 60) return lang === 'am' ? `${diffMins} ደቂቃ በፊት` : `${diffMins}m ago`;
+    const diffHrs = Math.floor(diffMins / 60);
+    if (diffHrs < 24) return lang === 'am' ? `${diffHrs} ሰዓት በፊት` : `${diffHrs}h ago`;
+    const diffDays = Math.floor(diffHrs / 24);
+    return lang === 'am' ? `${diffDays} ቀን በፊት` : `${diffDays}d ago`;
+  }
+
+  function getCallTypeLabel(type, lang) {
+    const map = { help: { en: 'Need Help', am: 'እርዳታ ያስፈልጋል' }, bill: { en: 'Request Bill', am: 'ሂሳብ ይፈልጋል' }, water: { en: 'Need Water', am: 'ውሃ ይፈልጋል' }, more: { en: 'Order More', am: 'ተጨማሪ ማዘዝ' }, other: { en: 'Other', am: 'ሌላ' } };
+    return map[type] ? map[type][lang] : type;
+  }
+
+  function getCallIcon(type) {
+    const map = { help: 'fa-circle-question', bill: 'fa-receipt', water: 'fa-glass-water', more: 'fa-plus-circle', other: 'fa-ellipsis' };
+    return map[type] || 'fa-bell';
+  }
+
+  // ---- MAIN APP ----
+  function Waiter() {
+    const [lang, setLang] = useState('en');
+    const [staff, setStaff] = useState(null);
+    const [activeTab, setActiveTab] = useState('order');
+    const [posTableNo, setPosTableNo] = useState('');
+    const [orders, setOrders] = useState(ORDERS_MOCK);
+    const [calls, setCalls] = useState(CALLS_MOCK);
+    const [billFilter, setBillFilter] = useState('unpaid');
+    const [readyFilter, setReadyFilter] = useState('ready');
+    const [tick, setTick] = useState(0);
+
+    // Payment modal state
+    const [showPaymentModal, setShowPaymentModal] = useState(false);
+    const [selectedOrderId, setSelectedOrderId] = useState(null);
+    const [paymentMethod, setPaymentMethod] = useState('cash'); // 'cash', 'telebirr', 'cbe'
+    const [paymentReference, setPaymentReference] = useState('');
+    const [receiptFile, setReceiptFile] = useState(null);
+
+    // Confirmation Modals State
+    const [confirmAction, setConfirmAction] = useState(null); // { type: 'serve' | 'pay' | 'call', payload: any }
+
+    // Home summary counts
+    const pendingCalls = calls.filter(c => c.status === 'pending');
+    const readyOrders = orders.filter(o => o.status === 'ready');
+    const unpaidBills = orders.filter(o => o.payment_status === 'unpaid' || o.payment_status === 'requested');
+
+    useEffect(() => {
+      const timer = setInterval(() => setTick(t => t + 1), 60000);
+      return () => clearInterval(timer);
+    }, []);
+
+    if (!staff) return <WaiterLogin restaurant={RESTAURANT} onLogin={setStaff} lang={lang} setLang={setLang} />;
+
+    const requestMarkServed = (id) => {
+      setConfirmAction({ type: 'serve', payload: id });
+    };
+
+    const executeMarkServed = () => {
+      const id = confirmAction.payload;
+      setOrders(prev => prev.map(o => o.id === id ? { ...o, status: 'served' } : o));
+      setConfirmAction(null);
+    };
+
+    const requestAcknowledgeCall = (id) => {
+      setConfirmAction({ type: 'call', payload: id });
+    };
+
+    const executeAcknowledgeCall = () => {
+      const id = confirmAction.payload;
+      setCalls(prev => prev.filter(c => c.id !== id));
+      setConfirmAction(null);
+    };
+
+    const handleOpenPaymentModal = (orderId) => {
+      setSelectedOrderId(orderId);
+      setPaymentMethod('cash');
+      setPaymentReference('');
+      setReceiptFile(null);
+      setShowPaymentModal(true);
+    };
+
+    const requestPaymentSubmit = () => {
+      if (paymentMethod !== 'cash' && !paymentReference.trim() && !receiptFile) {
+        alert(lang === 'am' ? 'እባክዎ የክፍያ መታወቂያ ወይም ደረሰኝ ያስገቡ' : 'Please enter payment reference or attach receipt');
+        return;
+      }
+      setConfirmAction({ type: 'pay' });
+    };
+
+    const executePaymentSubmit = () => {
+      if (!selectedOrderId) return;
+      
+      setOrders(prev => prev.map(o =>
+        o.id === selectedOrderId ? { 
+          ...o, 
+          payment_status: 'paid', 
+          payment_method: paymentMethod, 
+          payment_reference: paymentMethod !== 'cash' ? paymentReference.trim() : undefined 
+        } : o
+      ));
+      
+      setConfirmAction(null);
+      setShowPaymentModal(false);
+      setSelectedOrderId(null);
+      setPaymentReference('');
+      setReceiptFile(null);
+    };
+
+    const handleAddMore = (table) => {
+      setPosTableNo(table);
+      setActiveTab('order');
+    };
+
+    const activeBills = orders.filter(o => billFilter === 'unpaid' ? (o.payment_status === 'unpaid' || o.payment_status === 'requested') : (o.payment_status === 'paid'));
+    const filteredReady = orders.filter(o => o.status === readyFilter);
+    const getEmptyState = (message) => (
+      <div className="flex flex-col items-center justify-center py-20 text-gray-400">
+        <i className="fas fa-utensils text-3xl mb-4 opacity-20"></i><p className="font-bold">{message}</p>
+      </div>
+    );
+
+    return (
+      <div className="min-h-screen bg-[#FFF5EC] flex flex-col font-sans pb-20">
+        <header className="bg-white border-b border-gray-200 sticky top-0 z-30 shadow-sm">
+          <div className="p-4 flex items-center justify-between w-full md:max-w-5xl lg:max-w-7xl mx-auto">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-[#E86315] rounded-full flex items-center justify-center text-white shadow-sm"><i className="fas fa-utensils"></i></div>
+              <div>
+                <h1 className="text-lg font-extrabold text-gray-800 leading-tight">{lang === 'am' ? 'አስተናጋጅ ፖስ' : 'Waiter POS'}</h1>
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  <div className="w-1.5 h-1.5 rounded-full bg-[#10B981]"></div>
+                  <span className="text-xs font-bold text-gray-500">{lang === 'am' ? 'ሰራተኛ' : 'Staff'}: {staff?.name || ''}</span>
+                </div>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button onClick={() => setLang(lang === 'en' ? 'am' : 'en')} className="px-3 h-10 bg-white border border-gray-200 text-gray-800 hover:bg-gray-50 rounded-xl font-bold text-sm shadow-sm flex items-center justify-center">{lang === 'en' ? 'አማ' : 'EN'}</button>
+              <button onClick={() => setStaff(null)} className="w-10 h-10 bg-white border border-gray-200 text-gray-800 hover:bg-red-50 hover:text-red-600 rounded-xl transition shadow-sm flex items-center justify-center"><i className="fas fa-lock"></i></button>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 overflow-y-auto">
+          {activeTab === 'order' && <WaiterPOS restaurant={RESTAURANT} lang={lang} staff={staff} tableNo={posTableNo} setTableNo={setPosTableNo} orders={orders} setOrders={setOrders} />}
+          {activeTab === 'bills' && (
+            <div className="p-4 space-y-4 w-full md:max-w-5xl lg:max-w-7xl mx-auto pb-24">
+              <div className="flex bg-gray-100 p-1 rounded-[14px]">
+                <button onClick={() => setBillFilter('unpaid')} className={`flex-1 py-2 text-sm font-bold rounded-[10px] transition ${billFilter === 'unpaid' ? 'bg-white shadow text-gray-800' : 'text-gray-500'}`}>{lang === 'am' ? 'ያልተከፈሉ' : 'Unpaid'}</button>
+                <button onClick={() => setBillFilter('settled')} className={`flex-1 py-2 text-sm font-bold rounded-[10px] transition ${billFilter === 'settled' ? 'bg-white shadow text-gray-800' : 'text-gray-500'}`}>{lang === 'am' ? 'የተከፈሉ' : 'Settled'}</button>
+              </div>
+              {activeBills.length === 0 ? getEmptyState(lang === 'am' ? 'ምንም ሂሳብ የለም' : 'No bills found') : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {activeBills.map(order => <BillCard key={order.id} order={order} lang={lang} onAddMore={handleAddMore} onHandleBill={handleOpenPaymentModal} />)}
+                </div>
+              )}
+            </div>
+          )}
+          {activeTab === 'ready' && (
+            <div className="p-4 space-y-4 w-full md:max-w-5xl lg:max-w-7xl mx-auto pb-24">
+              <div className="flex bg-gray-100 p-1 rounded-[14px]">
+                <button onClick={() => setReadyFilter('ready')} className={`flex-1 py-2 text-sm font-bold rounded-[10px] transition ${readyFilter === 'ready' ? 'bg-white shadow text-gray-800' : 'text-gray-500'}`}>{lang === 'am' ? 'ዝግጁ' : 'Ready'}</button>
+                <button onClick={() => setReadyFilter('served')} className={`flex-1 py-2 text-sm font-bold rounded-[10px] transition ${readyFilter === 'served' ? 'bg-white shadow text-gray-800' : 'text-gray-500'}`}>{lang === 'am' ? 'የተስተናገዱ' : 'Served'}</button>
+              </div>
+              {filteredReady.length === 0 ? getEmptyState(lang === 'am' ? 'ምንም ትዕዛዝ የለም' : 'No orders found') : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {filteredReady.map(order => <ReadyCard key={order.id} order={order} lang={lang} onMarkServed={requestMarkServed} timeAgo={timeAgo} />)}
+                </div>
+              )}
+            </div>
+          )}
+          {activeTab === 'calls' && (
+            <div className="p-4 space-y-4 max-w-lg mx-auto pb-24">
+              <h2 className="text-xl font-extrabold text-gray-800 mb-2 px-1">{lang === 'am' ? 'የደንበኛ ጥሪዎች' : 'Table Calls'}</h2>
+              {pendingCalls.length === 0 ? getEmptyState(lang === 'am' ? 'አሁን ፀጥታ ነው' : 'Quiet right now') : pendingCalls.map(call => <CallCard key={call.id} call={call} lang={lang} onHandled={requestAcknowledgeCall} timeAgo={timeAgo} />)}
+            </div>
+          )}
+        </main>
+
+        <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 pb-safe z-40 shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
+          <div className="flex justify-around items-center p-2 w-full md:max-w-5xl lg:max-w-7xl mx-auto">
+            <DockButton id="order" icon="fa-clipboard-list" label={lang === 'am' ? 'ትዕዛዝ' : 'Order'} active={activeTab === 'order'} onClick={() => setActiveTab('order')} />
+            <DockButton id="bills" icon="fa-receipt" label={lang === 'am' ? 'ሂሳብ' : 'Bills'} active={activeTab === 'bills'} onClick={() => setActiveTab('bills')} badge={unpaidBills.length} badgeColor="bg-[#E86315]" />
+            <DockButton id="ready" icon="fa-check-circle" label={lang === 'am' ? 'ዝግጁ' : 'Ready'} active={activeTab === 'ready'} onClick={() => setActiveTab('ready')} badge={readyOrders.length} badgeColor="bg-[#10B981]" />
+            <DockButton id="calls" icon="fa-bell" label={lang === 'am' ? 'ጥሪ' : 'Calls'} active={activeTab === 'calls'} onClick={() => setActiveTab('calls')} badge={pendingCalls.length} badgeColor="bg-red-500" />
+          </div>
+        </nav>
+
+        {showPaymentModal && (
+          <PaymentModal
+            lang={lang}
+            order={orders.find(o => o.id === selectedOrderId)}
+            paymentMethod={paymentMethod}
+            setPaymentMethod={setPaymentMethod}
+            paymentReference={paymentReference}
+            setPaymentReference={setPaymentReference}
+            receiptFile={receiptFile}
+            setReceiptFile={setReceiptFile}
+            onConfirm={requestPaymentSubmit}
+            onCancel={() => { setShowPaymentModal(false); setSelectedOrderId(null); setPaymentReference(''); setReceiptFile(null); }}
+          />
+        )}
+
+        {/* Global Action Confirmation Modal */}
+        {confirmAction && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 modal-overlay toast-enter" onClick={() => setConfirmAction(null)}>
+             <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl text-center" onClick={e => e.stopPropagation()}>
+               <div className={`w-16 h-16 rounded-full mx-auto flex items-center justify-center mb-4 ${
+                 confirmAction.type === 'serve' ? 'bg-[#10B981]/10 text-[#10B981]' : 
+                 confirmAction.type === 'call' ? 'bg-blue-100 text-blue-600' : 
+                 'bg-[#E86315]/10 text-[#E86315]'
+               }`}>
+                  <i className={`fas ${
+                    confirmAction.type === 'serve' ? 'fa-check-double' : 
+                    confirmAction.type === 'call' ? 'fa-bell-slash' : 
+                    'fa-hand-holding-usd'
+                  } text-3xl`}></i>
+               </div>
+               <h3 className="text-xl font-extrabold text-gray-800 mb-2">
+                 {lang === 'am' ? 'እርግጠኛ ነዎት?' : 'Are you sure?'}
+               </h3>
+               <p className="text-sm text-gray-500 font-medium mb-6">
+                 {confirmAction.type === 'serve' 
+                    ? (lang === 'am' ? 'ይህ ትዕዛዝ መስተናገዱን ያረጋግጡ።' : 'Confirm this order has been served to the table.')
+                    : confirmAction.type === 'call'
+                    ? (lang === 'am' ? 'ይህ ጥሪ መስተናገዱን ያረጋግጡ።' : 'Confirm this call has been handled.')
+                    : (lang === 'am' ? 'ይህንን ክፍያ ማረጋገጥ ይፈልጋሉ?' : 'Do you want to confirm and finalize this payment?')}
+               </p>
+               <div className="flex gap-3">
+                 <button onClick={() => setConfirmAction(null)} className="flex-1 py-3 bg-gray-100 text-gray-700 font-bold rounded-xl hover:bg-gray-200 transition">
+                   {lang === 'am' ? 'አይ ተመለስ' : 'No, Cancel'}
+                 </button>
+                 <button onClick={
+                    confirmAction.type === 'serve' ? executeMarkServed : 
+                    confirmAction.type === 'call' ? executeAcknowledgeCall : 
+                    executePaymentSubmit
+                 } className={`flex-1 py-3 text-white font-bold rounded-xl transition ${
+                    confirmAction.type === 'serve' ? 'bg-[#10B981] hover:bg-green-600' : 
+                    confirmAction.type === 'call' ? 'bg-blue-600 hover:bg-blue-700' : 
+                    'bg-[#E86315] hover:bg-orange-700'
+                 }`}>
+                   {lang === 'am' ? 'አዎ አረጋግጥ' : 'Yes, Confirm'}
+                 </button>
+               </div>
+             </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ---- DOCK BUTTON ----
+  function DockButton({ id, icon, label, active, onClick, badge, badgeColor }) {
+    return (
+      <button onClick={onClick} className={`relative flex flex-col items-center justify-center w-16 h-14 transition ${active ? 'text-[#E86315]' : 'text-gray-400 hover:text-gray-600'}`}>
+        <i className={`fas ${icon} text-xl mb-1 ${active ? 'text-[#E86315]' : ''}`}></i>
+        <span className="text-[10px] font-bold">{label}</span>
+        {badge > 0 && <span className={`absolute top-0 right-2 w-5 h-5 flex items-center justify-center rounded-full text-[10px] font-bold text-white shadow-sm ${badgeColor}`}>{badge}</span>}
+      </button>
+    );
+  }
+
+  // ---- PAYMENT MODAL ----
+  function PaymentModal({ lang, order, paymentMethod, setPaymentMethod, paymentReference, setPaymentReference, receiptFile, setReceiptFile, onConfirm, onCancel }) {
+    const copyToClipboard = (text) => {
+      navigator.clipboard.writeText(text).then(() => {
+        alert(lang === 'am' ? 'ተቀድቷል!' : 'Copied!');
+      });
+    };
+
+    const accountDetails = {
+      telebirr: { acc: '0911234567', name: 'Cafe Delight' },
+      cbe: { acc: '1000123456789', name: 'Cafe Delight' }
+    };
+
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay" onClick={onCancel}>
+        <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+          <h3 className="text-2xl font-extrabold text-gray-800 mb-4">{lang === 'am' ? 'ክፍያ አስተናግድ' : 'Handle Payment'}</h3>
+          <p className="text-sm text-gray-500 mb-4">
+            {lang === 'am' ? 'ጠረጴዛ' : 'Table'} <span className="font-bold text-[#E86315]">T{order?.table_number}</span> · {lang === 'am' ? 'ድምር' : 'Total'} <span className="font-bold">{Number(order?.total_amount || 0).toFixed(2)} Br</span>
+          </p>
+
+          <div className="mb-4">
+            <label className="block text-sm font-bold text-gray-700 mb-2">{lang === 'am' ? 'የክፍያ ዘዴ' : 'Payment Method'}</label>
+            <div className="flex gap-2">
+              <button onClick={() => setPaymentMethod('cash')} className={`flex-1 py-2 rounded-xl border font-bold text-sm transition ${paymentMethod === 'cash' ? 'border-[#E86315] bg-[#FFF5EC] text-[#E86315]' : 'border-gray-200 text-gray-500 hover:bg-gray-50'}`}>
+                <i className="fas fa-money-bill-wave mb-1 block text-lg"></i> {lang === 'am' ? 'ጥሬ ገንዘብ' : 'Cash'}
+              </button>
+              <button onClick={() => setPaymentMethod('telebirr')} className={`flex-1 py-2 rounded-xl border font-bold text-sm transition ${paymentMethod === 'telebirr' ? 'border-[#E86315] bg-[#FFF5EC] text-[#E86315]' : 'border-gray-200 text-gray-500 hover:bg-gray-50'}`}>
+                <i className="fas fa-mobile-alt mb-1 block text-lg"></i> {lang === 'am' ? 'ቴሌብር' : 'Telebirr'}
+              </button>
+              <button onClick={() => setPaymentMethod('cbe')} className={`flex-1 py-2 rounded-xl border font-bold text-sm transition ${paymentMethod === 'cbe' ? 'border-[#E86315] bg-[#FFF5EC] text-[#E86315]' : 'border-gray-200 text-gray-500 hover:bg-gray-50'}`}>
+                <i className="fas fa-building-columns mb-1 block text-lg"></i> CBE
+              </button>
+            </div>
+          </div>
+
+          {paymentMethod !== 'cash' && (
+            <div className="space-y-4 mb-5">
+              <div className="bg-[#FFF5EC] p-4 rounded-2xl border border-[#E86315]/20 flex justify-between items-center">
+                <div>
+                  <p className="text-xs text-gray-500 font-bold uppercase tracking-wide mb-1">{lang === 'am' ? 'የሂሳብ ቁጥር' : 'Account Info'}</p>
+                  <p className="text-xl font-extrabold text-gray-800">{accountDetails[paymentMethod].acc}</p>
+                  <p className="text-sm font-medium text-gray-600">{accountDetails[paymentMethod].name}</p>
+                </div>
+                <button onClick={() => copyToClipboard(accountDetails[paymentMethod].acc)} className="bg-white border border-[#E86315] text-[#E86315] px-3 py-2 rounded-lg font-bold text-xs shadow-sm hover:bg-orange-50 active:scale-95 transition">
+                  <i className="fas fa-copy"></i> {lang === 'am' ? 'ቅዳ' : 'Copy'}
+                </button>
+              </div>
+
+              <div className="bg-gray-50 p-4 rounded-2xl border border-gray-100">
+                <div className="mb-3">
+                  <label className="block text-sm font-bold text-gray-700 mb-1">{lang === 'am' ? 'የክፍያ መታወቂያ' : 'Reference Number'}</label>
+                  <input type="text" value={paymentReference} onChange={e => setPaymentReference(e.target.value)} placeholder={lang === 'am' ? 'የተላለፈ ኮድ ያስገቡ' : 'Enter Ref No.'} className="w-full p-3 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#E86315] outline-none bg-white" />
+                </div>
+                <div className="flex items-center gap-2 my-3">
+                   <div className="h-px bg-gray-200 flex-1"></div>
+                   <span className="text-xs text-gray-400 font-bold uppercase">{lang === 'am' ? 'ወይም' : 'OR'}</span>
+                   <div className="h-px bg-gray-200 flex-1"></div>
+                </div>
+                <div>
+                  <label className="block text-sm font-bold text-gray-700 mb-1">{lang === 'am' ? 'ደረሰኝ አባሪ/ፎቶ' : 'Upload or Take Photo of Receipt'}</label>
+                  <div className="relative">
+                    <input type="file" accept="image/*" onChange={e => setReceiptFile(e.target.files?.[0] || null)} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+                    <div className="w-full p-4 border-2 border-dashed border-gray-300 rounded-xl text-sm text-center flex flex-col items-center justify-center gap-2 bg-white hover:bg-gray-50 transition text-gray-500">
+                      <div className="flex gap-3 text-2xl text-[#E86315]">
+                        <i className="fas fa-camera"></i>
+                        <i className="fas fa-image"></i>
+                      </div>
+                      <span className="font-semibold">{receiptFile ? receiptFile.name : (lang === 'am' ? 'ፎቶ ለማንሳት ወይም ፋይል ለመምረጥ ይጫኑ' : 'Tap to scan or select file')}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="flex gap-3">
+            <button onClick={onCancel} className="flex-1 py-3 bg-gray-100 text-gray-700 font-bold rounded-xl hover:bg-gray-200 transition">{lang === 'am' ? 'ተመልስ' : 'Cancel'}</button>
+            <button onClick={onConfirm} className="flex-1 py-3 bg-[#E86315] text-white font-bold rounded-xl hover:bg-orange-700 transition flex items-center justify-center gap-2"><i className="fas fa-check"></i> {lang === 'am' ? 'ክፍያ ያረጋግጡ' : 'Process Payment'}</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ---- BILL CARD ----
+  function BillCard({ order, lang, onAddMore, onHandleBill }) {
+    const [showBreakdown, setShowBreakdown] = useState(false);
+    const isUnpaid = order.payment_status === 'unpaid' || order.payment_status === 'requested';
+    const isPaid = order.payment_status === 'paid';
+
+    return (
+      <>
+        <div className="bg-white p-5 rounded-[24px] shadow-sm border border-gray-200">
+          <div className="flex justify-between items-center mb-4">
+            <h3 className="font-extrabold text-xl text-gray-800">{lang === 'am' ? 'ጠረጴዛ' : 'Table'} {order.table_number}</h3>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-gray-400">#{order.id.toString().slice(0,4)}</span>
+              <span className={`px-2 py-1 text-[10px] font-bold rounded-lg uppercase tracking-wider ${isPaid ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'}`}>{isPaid ? 'Paid' : 'Unpaid'}</span>
+            </div>
+          </div>
+          <div className="space-y-2 mb-5 max-h-40 overflow-y-auto">
+            {order.items?.map((item, idx) => (
+              <div key={idx} className="flex justify-between text-sm">
+                <span className="text-gray-500"><span className="font-bold text-gray-800 mr-1">{item.quantity}x</span> {item.name}</span>
+                <span className="font-bold text-gray-800">{item.price * item.quantity} Br</span>
+              </div>
+            ))}
+          </div>
+          <div className="flex justify-between items-center py-3 border-t border-gray-200 mb-4">
+            <span className="font-bold text-gray-500">{lang === 'am' ? 'ድምር' : 'Total'}</span>
+            <button onClick={() => setShowBreakdown(true)} className="font-extrabold text-[#E86315] text-lg hover:underline flex items-center gap-1">
+              {Number(order.total_amount || 0).toFixed(2)} Br <i className="fas fa-chevron-down text-xs"></i>
+            </button>
+          </div>
+          {isUnpaid && (
+            <div className="grid grid-cols-2 gap-3">
+              <button onClick={() => onAddMore(order.table_number)} className="py-3 bg-gray-50 text-gray-800 font-bold rounded-[14px] border border-gray-200 hover:bg-gray-100 transition flex items-center justify-center gap-2 text-sm">
+                <i className="fas fa-plus-circle"></i> {lang === 'am' ? 'ተጨማሪ' : 'Add Items'}
+              </button>
+              <button onClick={() => onHandleBill(order.id)} className="py-3 bg-[#E86315] text-white font-bold rounded-[14px] shadow-sm hover:bg-orange-700 transition flex items-center justify-center gap-2 text-sm">
+                <i className="fas fa-hand-holding-usd"></i> {lang === 'am' ? 'ክፍያ አስተናግድ' : 'Handle Bill'}
+              </button>
+            </div>
+          )}
+        </div>
+        {showBreakdown && <BillBreakdownModal order={order} lang={lang} onClose={() => setShowBreakdown(false)} />}
+      </>
+    );
+  }
+
+  // ---- BILL BREAKDOWN MODAL ----
+  function BillBreakdownModal({ order, lang, onClose }) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay" onClick={onClose}>
+        <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl" onClick={e => e.stopPropagation()}>
+          <h3 className="text-xl font-extrabold text-gray-800 mb-4">{lang === 'am' ? 'ሂሳብ ዝርዝር' : 'Bill Breakdown'}</h3>
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between"><span className="text-gray-500">{lang === 'am' ? 'ንዑስ ድምር' : 'Subtotal'}</span><span className="font-bold">{Number(order.subtotal || 0).toFixed(2)} Br</span></div>
+            <div className="flex justify-between"><span className="text-gray-500">{lang === 'am' ? 'ግብር' : 'Tax'}</span><span className="font-bold">{Number(order.tax_amount || 0).toFixed(2)} Br</span></div>
+            <div className="flex justify-between"><span className="text-gray-500">{lang === 'am' ? 'አገልግሎት' : 'Service'}</span><span className="font-bold">{Number(order.service_charge || 0).toFixed(2)} Br</span></div>
+            <div className="border-t border-gray-200 pt-2 flex justify-between font-extrabold text-lg"><span>{lang === 'am' ? 'ጠቅላላ' : 'Total'}</span><span className="text-[#E86315]">{Number(order.total_amount || 0).toFixed(2)} Br</span></div>
+          </div>
+          <button onClick={onClose} className="mt-6 w-full py-3 bg-gray-100 text-gray-700 font-bold rounded-xl hover:bg-gray-200 transition">Close</button>
+        </div>
+      </div>
+    );
+  }
+
+  // ---- READY CARD ----
+  function ReadyCard({ order, lang, onMarkServed, timeAgo }) {
+    return (
+      <div className={`bg-white p-5 rounded-[24px] shadow-sm border ${order.status === 'ready' ? 'border-[#10B981] pulse-ready' : 'border-gray-200'}`}>
+        <div className="flex justify-between items-center mb-4">
+          <h3 className="font-extrabold text-xl text-gray-800">{lang === 'am' ? 'ጠረጴዛ' : 'Table'} {order.table_number}</h3>
+          <div className="flex items-center gap-2 text-sm text-gray-500 font-bold"><i className="fas fa-clock"></i> {timeAgo(order.created_at, lang)}</div>
+        </div>
+        <div className="space-y-2 mb-5">
+          {order.items?.map((item, idx) => (
+            <div key={idx} className="flex text-sm"><span className="font-bold text-[#E86315] w-6">{item.quantity}x</span><span className="text-gray-800 font-medium">{item.name}</span></div>
+          ))}
+        </div>
+        {order.status === 'ready' && (
+          <button onClick={() => onMarkServed(order.id)} className="w-full py-3.5 bg-[#10B981] text-white font-bold rounded-[16px] shadow hover:bg-green-600 transition flex items-center justify-center gap-2">
+            <i className="fas fa-check-circle"></i> {lang === 'am' ? 'አቅርብ' : 'Mark as Served'}
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  // ---- CALL CARD ----
+  function CallCard({ call, lang, onHandled, timeAgo }) {
+    const label = getCallTypeLabel(call.type, lang);
+    const icon = getCallIcon(call.type);
+    return (
+      <div className="bg-white p-5 rounded-[24px] shadow-sm border border-red-200 flex justify-between items-center pulse-call">
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center"><i className={`fas ${icon}`}></i></div>
+          <div>
+            <h3 className="font-extrabold text-xl text-gray-800">{lang === 'am' ? 'ጠረጴዛ' : 'Table'} {call.table_number}</h3>
+            <p className="text-xs font-bold text-red-500 mt-1 flex items-center gap-1"><i className="fas fa-clock text-[10px]"></i> {timeAgo(call.created_at, lang)}</p>
+            <p className="text-xs text-gray-500 font-medium mt-0.5">{label}</p>
+          </div>
+        </div>
+        <button onClick={() => onHandled(call.id)} className="px-5 py-3 bg-[#10B981] text-white font-bold rounded-[16px] shadow hover:bg-green-600 transition">{lang === 'am' ? 'ተጠናቋል' : 'Handled'}</button>
+      </div>
+    );
+  }
+
+  // ---- WAITER LOGIN ----
+  function WaiterLogin({ restaurant, onLogin, lang, setLang }) {
+    const [step, setStep] = useState('select');
+    const [selectedStaff, setSelectedStaff] = useState(null);
+    const [pin, setPin] = useState('');
+    const [error, setError] = useState('');
+
+    const handleStaffSelect = (staff) => { setSelectedStaff(staff); setPin(''); setError(''); setStep('pin'); };
+    const handlePinDigit = (digit) => { if (pin.length < 4) { setPin(prev => prev + digit); setError(''); } };
+    const handlePinBackspace = () => { setPin(prev => prev.slice(0, -1)); setError(''); };
+    const handlePinSubmit = () => { if (pin === selectedStaff.pin) { onLogin(selectedStaff); } else { setError(lang === 'am' ? 'የተሳሳተ ፒን' : 'Invalid PIN'); setPin(''); } };
+
+    if (step === 'select') {
+      return (
+        <div className="min-h-screen bg-[#FFF5EC] flex flex-col font-sans">
+          <header className="p-4 flex justify-end"><button onClick={() => setLang(lang === 'en' ? 'am' : 'en')} className="px-3 h-10 bg-white border border-gray-200 text-gray-800 rounded-xl font-bold text-sm shadow-sm">{lang === 'en' ? 'አማ' : 'EN'}</button></header>
+          <div className="flex-1 flex items-center justify-center p-4 pb-32">
+            <div className="bg-white p-8 rounded-[32px] shadow-xl w-full max-w-sm border border-gray-200">
+              <div className="text-center mb-8">
+                <div className="w-16 h-16 bg-[#E86315] rounded-full mx-auto flex items-center justify-center text-white mb-4 shadow-md"><i className="fas fa-utensils text-2xl"></i></div>
+                <h1 className="text-2xl font-extrabold text-gray-800 mb-1">{restaurant?.name}</h1>
+                <p className="text-gray-500 font-bold tracking-wider uppercase text-xs">{lang === 'am' ? 'ሰራተኛ ምረጥ' : 'Select Staff'}</p>
+              </div>
+              <div className="space-y-3">
+                {STAFF_LIST.map(s => <button key={s.id} onClick={() => handleStaffSelect(s)} className="w-full py-4 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-2xl font-bold text-gray-800 transition flex items-center justify-center gap-3"><i className="fas fa-user-circle text-[#E86315]"></i> {s.name}</button>)}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className="min-h-screen bg-[#FFF5EC] flex flex-col font-sans">
+        <header className="p-4 flex justify-between items-center">
+          <button onClick={() => { setStep('select'); setSelectedStaff(null); setPin(''); setError(''); }} className="text-gray-500 font-bold text-sm flex items-center gap-1"><i className="fas fa-arrow-left"></i> {lang === 'am' ? 'ተመለስ' : 'Back'}</button>
+          <button onClick={() => setLang(lang === 'en' ? 'am' : 'en')} className="px-3 h-10 bg-white border border-gray-200 text-gray-800 rounded-xl font-bold text-sm shadow-sm">{lang === 'en' ? 'አማ' : 'EN'}</button>
+        </header>
+        <div className="flex-1 flex items-center justify-center p-4 pb-32">
+          <div className="bg-white p-8 rounded-[32px] shadow-xl w-full max-w-sm border border-gray-200">
+            <div className="text-center mb-6">
+              <div className="w-14 h-14 bg-[#E86315]/10 rounded-full mx-auto flex items-center justify-center text-[#E86315] mb-3"><i className="fas fa-user-circle text-3xl"></i></div>
+              <h2 className="text-xl font-extrabold text-gray-800">{selectedStaff?.name}</h2>
+              <p className="text-gray-400 text-xs font-bold mt-1">{lang === 'am' ? 'ፒን ያስገቡ' : 'Enter PIN'}</p>
+            </div>
+            <div className="flex justify-center gap-3 mb-6">
+              {[0,1,2,3].map(i => <div key={i} className={`w-12 h-14 rounded-xl border-2 flex items-center justify-center text-2xl font-bold transition ${pin.length > i ? 'border-[#E86315] bg-[#FFF5EC] text-gray-800' : 'border-gray-200 text-gray-300'}`}>{pin.length > i ? '●' : ''}</div>)}
+            </div>
+            {error && <p className="text-red-500 text-center font-bold text-sm mb-4">{error}</p>}
+            <div className="grid grid-cols-3 gap-3 max-w-xs mx-auto">
+              {[1,2,3,4,5,6,7,8,9].map(n => <button key={n} onClick={() => handlePinDigit(String(n))} className="pin-btn h-16 bg-gray-50 hover:bg-gray-100 rounded-2xl text-2xl font-bold text-gray-800 shadow-sm border border-gray-200">{n}</button>)}
+              <button onClick={handlePinBackspace} className="pin-btn h-16 bg-gray-100 hover:bg-gray-200 rounded-2xl text-xl font-bold text-gray-600 shadow-sm border border-gray-200 flex items-center justify-center"><i className="fas fa-delete-left"></i></button>
+              <button onClick={() => handlePinDigit('0')} className="pin-btn h-16 bg-gray-50 hover:bg-gray-100 rounded-2xl text-2xl font-bold text-gray-800 shadow-sm border border-gray-200">0</button>
+              <button onClick={handlePinSubmit} className="pin-btn h-16 bg-[#E86315] hover:bg-orange-700 rounded-2xl text-2xl font-bold text-white shadow-md flex items-center justify-center"><i className="fas fa-check"></i></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ---- WAITER POS ----
+  function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOrders }) {
+    const [categories] = useState(CATEGORIES);
+    const [menuItems] = useState(MENU_ITEMS);
+    const [activeCategory, setActiveCategory] = useState('all');
+    const [searchQuery, setSearchQuery] = useState('');
+    const [cart, setCart] = useState({});
+    const [waiterNotes, setWaiterNotes] = useState('');
+    const [showConfirmModal, setShowConfirmModal] = useState(false);
+    const [showOrderConfirmation, setShowOrderConfirmation] = useState(null);
+    const [itemNotes, setItemNotes] = useState({});
+    const tables = Array.from({ length: 20 }, (_, i) => i + 1);
+
+    const updateQuantity = (item, delta) => {
+      setCart(prev => {
+        const current = prev[item.id] || { ...item, quantity: 0 };
+        const nextQty = Math.max(0, current.quantity + delta);
+        const newCart = { ...prev };
+        if (nextQty === 0) { delete newCart[item.id]; setItemNotes(pn => { const nn = {...pn}; delete nn[item.id]; return nn; }); } 
+        else { newCart[item.id] = { ...current, quantity: nextQty }; }
+        return newCart;
+      });
+    };
+
+    const cartArray = Object.values(cart);
+    const totalCount = cartArray.reduce((sum, item) => sum + item.quantity, 0);
+    const cartSubtotal = cartArray.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+    const isTaxEnabled = Boolean(restaurant?.enable_tax);
+    const taxRate = isTaxEnabled ? (parseFloat(restaurant?.tax_rate) || 0) : 0;
+    const serviceRate = parseFloat(restaurant?.service_charge) || 0;
+    const taxAmount = (cartSubtotal * taxRate) / 100;
+    const serviceAmount = (cartSubtotal * serviceRate) / 100;
+    const cartTotal = cartSubtotal + taxAmount + serviceAmount;
+
+    const handleSendOrder = () => {
+      if (!tableNo) return alert(lang === 'am' ? 'እባክዎ ጠረጴዛ ይምረጡ' : 'Select a table first');
+      if (cartArray.length === 0) return;
+      setShowConfirmModal(true);
+    };
+
+    const confirmSendOrder = () => {
+      const itemsWithNotes = cartArray.map(i => ({ id: i.id, name: i.name_en, price: i.price, quantity: i.quantity, notes: itemNotes[i.id] || '' }));
+      
+      let finalOrderId = 'ord' + Date.now();
+      let finalTotal = cartTotal;
+      const orderDate = new Date().toISOString();
+
+      setOrders(prev => {
+        const existingIdx = prev.findIndex(o => o.table_number === tableNo && (o.payment_status === 'unpaid' || o.payment_status === 'requested'));
+        if (existingIdx !== -1) {
+          const existing = prev[existingIdx];
+          finalOrderId = existing.id;
+          finalTotal = existing.total_amount + cartTotal;
+          
+          const updated = {
+            ...existing,
+            items: [...existing.items, ...itemsWithNotes],
+            subtotal: existing.subtotal + cartSubtotal,
+            tax_amount: existing.tax_amount + taxAmount,
+            service_charge: existing.service_charge + serviceAmount,
+            total_amount: finalTotal,
+            status: 'pending',
+            created_at: orderDate
+          };
+          const copy = [...prev];
+          copy[existingIdx] = updated;
+          return copy;
+        } else {
+          const newOrder = {
+            id: finalOrderId, restaurant_id: restaurant.id, table_number: tableNo, status: 'pending', payment_status: 'unpaid',
+            order_type: 'dine_in', waiter_name: staff.name, waiter_id: staff.id, source: 'waiter', notes: waiterNotes.trim() || null,
+            subtotal: cartSubtotal, tax_amount: taxAmount, service_charge: serviceAmount, total_amount: cartTotal, items: itemsWithNotes, created_at: orderDate
+          };
+          return [newOrder, ...prev];
+        }
+      });
+
+      const time = new Date().toLocaleTimeString(lang === 'am' ? 'am-ET' : 'en-US', { hour: '2-digit', minute: '2-digit' });
+      setCart({}); setWaiterNotes(''); setItemNotes({}); setShowConfirmModal(false);
+      setShowOrderConfirmation({ table: tableNo, orderId: finalOrderId, total: finalTotal, time });
+      setTimeout(() => setShowOrderConfirmation(null), 6000);
+    };
+
+    const filteredItems = menuItems.filter(item => {
+      const matchesCat = activeCategory === 'all' || item.category_id == activeCategory;
+      const searchLower = searchQuery.toLowerCase();
+      return matchesCat && ((item.name_en?.toLowerCase() || '').includes(searchLower) || (item.name_am?.toLowerCase() || '').includes(searchLower));
+    });
+
+    return (
+      <div className="flex flex-col pb-24 w-full md:max-w-5xl lg:max-w-7xl mx-auto">
+        <div className="px-4 pt-3 pb-2 flex items-center gap-2">
+          <input type="number" min="1" max="20" placeholder="T#" value={tableNo} onChange={e => { const v = e.target.value; setTableNo(v === '' ? '' : (!isNaN(parseInt(v)) && v >= 1 && v <= 20) ? String(parseInt(v)) : tableNo); }} className="w-16 h-12 text-center border border-gray-200 rounded-xl font-bold text-sm focus:ring-2 focus:ring-[#E86315] outline-none bg-white" />
+          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide flex-1">
+            {tables.map(t => <button key={t} onClick={() => setTableNo(t.toString())} className={`shrink-0 w-12 h-12 rounded-[14px] font-extrabold text-sm transition shadow-sm border ${tableNo === t.toString() ? 'bg-[#E86315] text-white border-[#E86315]' : 'bg-white text-gray-800 border-gray-200 hover:bg-gray-50'}`}>T{t}</button>)}
+          </div>
+        </div>
+        <div className="px-4 space-y-3 mb-4">
+          <div className="relative flex items-center">
+            <i className="fas fa-search absolute left-4 text-gray-400"></i>
+            <input type="text" placeholder={lang === 'am' ? 'ፈልግ...' : 'Search...'} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="w-full pl-11 pr-4 py-3 bg-white border border-gray-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#E86315] shadow-sm text-gray-800 text-sm font-bold" />
+          </div>
+          <div className="flex gap-2 overflow-x-auto pb-2 pt-1 scrollbar-hide">
+            <button onClick={() => setActiveCategory('all')} className={`shrink-0 px-5 py-3 min-h-[44px] rounded-full font-bold text-sm transition ${activeCategory === 'all' ? 'bg-[#E86315] text-white shadow-md' : 'bg-white text-gray-500 border border-gray-200'}`}>{lang === 'am' ? 'ሁሉም' : 'All'}</button>
+            {categories.map(cat => <button key={cat.id} onClick={() => setActiveCategory(cat.id)} className={`shrink-0 px-5 py-3 min-h-[44px] rounded-full font-bold text-sm transition ${activeCategory === cat.id ? 'bg-[#E86315] text-white shadow-md' : 'bg-white text-gray-500 border border-gray-200'}`}>{lang === 'am' && cat.name_am ? cat.name_am : cat.name_en}</button>)}
+          </div>
+        </div>
+        <div className="px-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 pb-8">
+          {filteredItems.map(item => {
+            const qty = cart[item.id]?.quantity || 0;
+            const note = itemNotes[item.id] || '';
+            return (
+              <div key={item.id} className="bg-white p-3 rounded-[20px] border border-gray-200 shadow-sm hover:shadow-md transition">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <h3 className="font-bold text-sm text-gray-800">{lang === 'am' && item.name_am ? item.name_am : item.name_en}</h3>
+                    <span className="font-extrabold text-[#E86315] text-sm">{item.price} Br</span>
+                  </div>
+                  {qty === 0 ? <button onClick={() => updateQuantity(item, 1)} className="min-w-[36px] min-h-[36px] rounded-full bg-[#E86315] text-white flex items-center justify-center font-bold hover:bg-[#d9560e] transition active:scale-90 shadow-sm"><i className="fas fa-plus"></i></button>
+                  : (
+                    <div className="flex flex-col items-end gap-1">
+                      <div className="bg-[#fef3e9] px-1.5 py-0.5 rounded-full flex items-center gap-1.5 border border-orange-100">
+                        <button onClick={() => updateQuantity(item, -1)} className="text-[#E86315] font-bold active:scale-90 min-w-[28px] min-h-[28px] flex items-center justify-center"><i className="fas fa-minus text-xs"></i></button>
+                        <span className="font-bold text-xs text-gray-800 w-5 text-center">{qty}</span>
+                        <button onClick={() => updateQuantity(item, 1)} className="rounded-full bg-[#E86315] text-white flex items-center justify-center font-bold active:scale-90 min-w-[28px] min-h-[28px]"><i className="fas fa-plus text-xs"></i></button>
+                      </div>
+                      <input type="text" placeholder={lang === 'am' ? 'ማስታወሻ...' : 'Note...'} value={note} onChange={e => setItemNotes(p => ({...p, [item.id]: e.target.value}))} className="w-full text-[10px] px-2 py-1 bg-gray-50 border border-gray-200 rounded-lg text-gray-600 focus:outline-none focus:ring-1 focus:ring-[#E86315]" />
+                    </div>
+                  )}
+                </div>
+                {qty > 0 && note && <div className="mt-1 text-[10px] text-gray-500 italic bg-gray-50 px-2 py-0.5 rounded-lg">📝 {note}</div>}
+              </div>
+            );
+          })}
+        </div>
+
+        {cartArray.length > 0 && (
+          <div className="fixed bottom-[80px] left-4 right-4 z-40 space-y-2 md:max-w-md md:left-1/2 md:-translate-x-1/2">
+            <div className="bg-white p-3 rounded-[16px] border border-gray-200 shadow-lg">
+              <label className="flex items-center gap-1.5 text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1"><i className="fas fa-comment text-[#E86315]"></i>{lang === 'am' ? 'ለማእድ ቤት መመሪያ' : 'Kitchen Notes'}</label>
+              <textarea value={waiterNotes} onChange={e => setWaiterNotes(e.target.value)} placeholder={lang === 'am' ? 'ምንም ልዩ መመሪያ ካለ ይፃፉ...' : 'e.g. No spicy, well-done...'} rows={2} className="w-full p-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-gray-800 outline-none focus:ring-2 focus:ring-[#E86315] resize-none" />
+            </div>
+            <button onClick={handleSendOrder} className="w-full bg-[#E86315] text-white py-4 rounded-[20px] shadow-[0_10px_25px_rgba(232,99,21,0.35)] font-extrabold text-lg flex items-center justify-center gap-3 hover:bg-orange-700 transition active:scale-95">
+              <span>{lang === 'am' ? 'ትዕዛዝ ላክ' : 'Send Order'}</span><span className="bg-white/20 px-3 py-1 rounded-full text-sm">{totalCount} {lang === 'am' ? 'እቃ' : 'items'}</span><span className="font-bold">{cartTotal.toFixed(2)} Br</span>
+            </button>
+          </div>
+        )}
+
+        {showConfirmModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay" onClick={() => setShowConfirmModal(false)}>
+            <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl" onClick={e => e.stopPropagation()}>
+              <div className="text-center mb-4">
+                <div className="w-16 h-16 bg-[#E86315]/10 rounded-full mx-auto flex items-center justify-center text-[#E86315] mb-2"><i className="fas fa-clipboard-check text-2xl"></i></div>
+                <h3 className="text-2xl font-extrabold text-gray-800">{lang === 'am' ? 'ትዕዛዝ አረጋግጥ' : 'Confirm Order'}</h3>
+                <p className="text-sm text-gray-500 font-medium">{lang === 'am' ? 'እባክዎ ትክክለኛ ጠረጴዛ መሆኑን ያረጋግጡ' : 'Verify the table before sending'}</p>
+              </div>
+              <div className="bg-[#FFF5EC] p-4 rounded-2xl border border-gray-200 mb-4">
+                <div className="flex justify-between items-center mb-3"><span className="text-sm text-gray-500 font-bold">{lang === 'am' ? 'ጠረጴዛ' : 'Table'}</span><span className="text-2xl font-extrabold text-[#E86315]">T{tableNo}</span></div>
+                <div className="space-y-1 max-h-40 overflow-y-auto">
+                  {cartArray.map(item => <div key={item.id} className="flex justify-between text-sm border-b border-gray-200/60 py-1"><span><span className="font-bold">{item.quantity}x</span> {item.name_en}</span><span className="font-bold">{(item.price * item.quantity).toFixed(0)} Br</span></div>)}
+                </div>
+                <div className="border-t border-gray-300 mt-2 pt-2 flex justify-between font-extrabold text-lg"><span>{lang === 'am' ? 'ጠቅላላ' : 'Total'}</span><span className="text-[#E86315]">{cartTotal.toFixed(2)} Br</span></div>
+              </div>
+              <div className="flex gap-3">
+                <button onClick={() => setShowConfirmModal(false)} className="flex-1 py-3 bg-gray-100 text-gray-700 font-bold rounded-xl hover:bg-gray-200 transition">{lang === 'am' ? 'ተመልስ' : 'Cancel'}</button>
+                <button onClick={confirmSendOrder} className="flex-1 py-3 bg-[#E86315] text-white font-bold rounded-xl hover:bg-orange-700 transition flex items-center justify-center gap-2"><i className="fas fa-paper-plane"></i> {lang === 'am' ? 'ላክ' : 'Send Order'}</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {showOrderConfirmation && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay" onClick={() => setShowOrderConfirmation(null)}>
+            <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl toast-enter" onClick={e => e.stopPropagation()}>
+              <div className="text-center">
+                <div className="w-20 h-20 bg-[#10B981]/10 rounded-full mx-auto flex items-center justify-center text-[#10B981] mb-4"><i className="fas fa-check-circle text-4xl"></i></div>
+                <h3 className="text-2xl font-extrabold text-gray-800">{lang === 'am' ? 'ትዕዛዝ ተልኳል' : 'Order Sent'}</h3>
+                <div className="mt-2 space-y-1 text-sm text-gray-600">
+                  <p className="font-bold text-[#E86315] text-xl">T{showOrderConfirmation.table}</p>
+                  <p className="text-gray-500">#{showOrderConfirmation.orderId.slice(0,6)}</p>
+                  <p className="text-gray-500">{lang === 'am' ? 'ወደ ማእድ ቤት ተልኳል' : 'Sent to kitchen'} · {showOrderConfirmation.time}</p>
+                  <p className="font-extrabold text-lg text-gray-800">{showOrderConfirmation.total.toFixed(2)} Br</p>
+                </div>
+                <button onClick={() => setShowOrderConfirmation(null)} className="mt-6 w-full py-3 bg-[#E86315] text-white font-bold rounded-xl hover:bg-orange-700 transition">{lang === 'am' ? 'አዲስ ትዕዛዝ ጀምር' : 'Start New Order'}</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const root = ReactDOM.createRoot(document.getElementById('root'));
+  root.render(<Waiter />);
+</script>
+</body>
+</html>

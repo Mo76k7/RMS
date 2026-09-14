@@ -1,0 +1,452 @@
+import React, { useEffect, useState, useRef } from 'react';
+import { useTenant } from '../context/TenantContext';
+import { useLanguage } from '../context/LanguageContext';
+import { supabase } from '../lib/supabase';
+import { ChefHat, CheckCircle, Clock, Volume2, VolumeX, AlertTriangle, AlertCircle, RotateCcw } from 'lucide-react';
+import StaffPinAuth from '../components/StaffPinAuth';
+
+export default function Kitchen() {
+  const { restaurant } = useTenant();
+  const { lang, setLang } = useLanguage();
+  
+  const [activeStaff, setActiveStaff] = useState(null);
+  const [orders, setOrders] = useState([]);
+  const [recentReadyOrders, setRecentReadyOrders] = useState([]);
+  const [filter, setFilter] = useState('all'); // 'all', 'pending', 'preparing', 'ready'
+  const [now, setNow] = useState(Date.now());
+  const [audioEnabled, setAudioEnabled] = useState(false);
+  const [completedItems, setCompletedItems] = useState({});
+  
+  const audioContextRef = useRef(null);
+  const audioEnabledRef = useRef(audioEnabled);
+
+  useEffect(() => {
+    audioEnabledRef.current = audioEnabled;
+  }, [audioEnabled]);
+
+  // Timer to update elapsed times every minute
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const initAudio = () => {
+    if (!audioContextRef.current) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      audioContextRef.current = new AudioContext();
+    }
+    if (audioContextRef.current.state === 'suspended') {
+      audioContextRef.current.resume();
+    }
+    setAudioEnabled(true);
+  };
+
+  const playChime = () => {
+    if (!audioEnabledRef.current || !audioContextRef.current) return;
+    try {
+      const ctx = audioContextRef.current;
+      const osc = ctx.createOscillator();
+      const gainNode = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(440, ctx.currentTime + 0.5);
+      gainNode.gain.setValueAtTime(1, ctx.currentTime);
+      gainNode.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
+      osc.connect(gainNode);
+      gainNode.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.5);
+    } catch (e) {
+      console.log('Audio playback failed', e);
+    }
+  };
+
+  const fetchKitchenOrders = async () => {
+    if (!restaurant?.id) return;
+    const [{ data: activeData, error: activeErr }, { data: readyData, error: readyErr }] = await Promise.all([
+      supabase
+        .from('orders')
+        .select('*')
+        .eq('restaurant_id', restaurant.id)
+        .in('status', ['pending', 'in_prep', 'preparing'])
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('orders')
+        .select('*')
+        .eq('restaurant_id', restaurant.id)
+        .eq('status', 'ready')
+        .order('updated_at', { ascending: false })
+        .limit(15)
+    ]);
+
+    if (!activeErr && activeData) setOrders(activeData);
+    if (!readyErr && readyData) setRecentReadyOrders(readyData);
+  };
+
+  useEffect(() => {
+    if (!restaurant?.id) return;
+
+    // 2. Realtime listener for incoming orders from waiters (subscribe FIRST)
+    const channelId = `kitchen-orders-${restaurant.id}-${crypto.randomUUID()}`;
+    const channel = supabase
+      .channel(channelId)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'orders',
+        },
+        (payload) => {
+          console.log('[KITCHEN REALTIME] orders', payload.eventType, payload.new);
+          const rid = payload.new?.restaurant_id ?? payload.old?.restaurant_id;
+          if (rid && String(rid) !== String(restaurant.id)) return;
+
+          if (payload.eventType === 'INSERT') {
+            if (['pending', 'in_prep', 'preparing'].includes(payload.new.status)) {
+              setOrders((prev) => {
+                const exists = prev.some((ord) => ord.id === payload.new.id);
+                if (exists) {
+                  return prev.map((ord) => (ord.id === payload.new.id ? payload.new : ord));
+                }
+                return [...prev, payload.new];
+              });
+              if (payload.new.status === 'pending') playChime();
+            } else if (payload.new.status === 'ready') {
+              setRecentReadyOrders((prev) => [payload.new, ...prev.filter(o => o.id !== payload.new.id)].slice(0, 15));
+            }
+          } else if (payload.eventType === 'UPDATE') {
+            const inKitchenSet = ['pending', 'in_prep', 'preparing'].includes(payload.new?.status);
+            const isReady = payload.new?.status === 'ready';
+
+            setOrders((prev) => {
+              const exists = prev.some((ord) => ord.id === payload.new.id);
+              if (inKitchenSet) {
+                return exists
+                  ? prev.map((ord) => (ord.id === payload.new.id ? payload.new : ord))
+                  : [...prev, payload.new];
+              }
+              return prev.filter((ord) => ord.id !== payload.new.id);
+            });
+
+            if (isReady) {
+              setRecentReadyOrders((prev) => [payload.new, ...prev.filter(o => o.id !== payload.new.id)].slice(0, 15));
+            } else {
+              setRecentReadyOrders((prev) => prev.filter(o => o.id !== payload.new.id));
+            }
+          } else if (payload.eventType === 'DELETE') {
+            setOrders((prev) => prev.filter((ord) => ord.id !== payload.old?.id));
+            setRecentReadyOrders((prev) => prev.filter((ord) => ord.id !== payload.old?.id));
+          }
+        }
+      )
+      .subscribe((status) => {
+        console.log(`[KITCHEN REALTIME STATUS ${Date.now()}]`, status);
+        if (status === 'SUBSCRIBED') {
+          fetchKitchenOrders();
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [restaurant?.id]);
+
+  const updateOrderStatus = async (order, newStatus) => {
+    const { data, error } = await supabase
+      .from('orders')
+      .update({
+        status: newStatus,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', order.id)
+      .select()
+      .single();
+
+    if (error) {
+      console.error('[KITCHEN] Failed to update order:', error);
+      return;
+    }
+
+    console.log('[KITCHEN] Order updated:', data);
+
+    if (data) {
+      if (newStatus === 'ready') {
+        setRecentReadyOrders((prev) => [data, ...prev.filter(o => o.id !== data.id)].slice(0, 15));
+        setOrders((prev) => prev.filter((ord) => ord.id !== data.id));
+      } else {
+        setOrders((prev) =>
+          prev.map((ord) => (ord.id === data.id ? data : ord))
+        );
+      }
+    }
+  };
+
+  const recallOrderToKitchen = async (orderId) => {
+    const { data, error } = await supabase
+      .from('orders')
+      .update({
+        status: 'preparing',
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', orderId)
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Failed to recall ticket:', error);
+      return;
+    }
+
+    if (data) {
+      setRecentReadyOrders((prev) => prev.filter((o) => o.id !== data.id));
+      setOrders((prev) => {
+        const exists = prev.some((o) => o.id === data.id);
+        return exists ? prev.map((o) => (o.id === data.id ? data : o)) : [...prev, data];
+      });
+    }
+  };
+
+  const getElapsedMinutes = (createdAt) => {
+    return Math.floor((now - new Date(createdAt).getTime()) / 60000);
+  };
+
+  const toggleItemDone = (orderId, idx) => {
+    const key = `${orderId}-${idx}`;
+    setCompletedItems(prev => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleAuthSuccess = (staff) => {
+    setActiveStaff(staff);
+    initAudio();
+  };
+
+  const displayedOrders = filter === 'ready' 
+    ? recentReadyOrders 
+    : orders.filter(o => filter === 'all' || o.status === filter);
+
+  if (!activeStaff) {
+    return <StaffPinAuth onAuthenticated={handleAuthSuccess} requiredRole="kitchen" />;
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FFF5EC] flex flex-col font-sans pb-safe">
+      {/* Header */}
+      <header className="bg-white border-b border-border-tint sticky top-0 z-30 shadow-sm">
+        <div className="p-4 flex items-center justify-between w-full md:max-w-5xl lg:max-w-7xl mx-auto">
+          <div className="flex items-center gap-3">
+          <div className="w-10 h-10 bg-brand-primary rounded-full flex items-center justify-center text-white shadow-sm">
+            <ChefHat className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-xl font-black text-text-dark leading-none tracking-tight">KDS</h1>
+            <div className="flex items-center gap-1.5 mt-1">
+              <div className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse"></div>
+              <span className="text-[11px] font-extrabold text-text-muted">
+                {lang === 'am' ? 'ንቁ' : 'Active'}: {orders.length}
+              </span>
+            </div>
+          </div>
+        </div>
+        
+        <div className="flex gap-2">
+          {/* Quick Recall button for the most recent ready ticket */}
+          <button
+            type="button"
+            onClick={() => {
+              if (recentReadyOrders.length > 0) {
+                recallOrderToKitchen(recentReadyOrders[0].id);
+              }
+            }}
+            disabled={recentReadyOrders.length === 0}
+            title={lang === 'am' ? 'የመጨረሻውን ምለስ' : 'Recall last bumped ticket'}
+            className={`w-11 h-11 rounded-2xl border flex items-center justify-center transition shadow-xs active:scale-90 ${
+              recentReadyOrders.length > 0
+                ? 'bg-[#FFF9F5] border-[#E5601F] text-[#E5601F] cursor-pointer hover:bg-orange-50'
+                : 'bg-white border-gray-200 text-gray-300 cursor-not-allowed opacity-50'
+            }`}
+          >
+            <RotateCcw className="w-5 h-5 stroke-[2.2]" />
+          </button>
+          <button 
+            onClick={() => audioEnabled ? setAudioEnabled(false) : initAudio()} 
+            className={`px-4 min-h-[44px] border text-sm rounded-xl font-bold transition shadow-sm flex items-center justify-center gap-2 ${
+              audioEnabled ? 'bg-green-50 text-green-700 border-green-200 hover:bg-green-100' : 'bg-gray-50 text-gray-500 border-border-tint hover:bg-gray-100'
+            }`}
+          >
+            {audioEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            <span className="hidden sm:inline">{lang === 'am' ? (audioEnabled ? 'ድምፅ በርቷል' : 'ድምፅ አብራ') : (audioEnabled ? 'Sound On' : 'Sound Off')}</span>
+          </button>
+          <button onClick={() => setLang(lang === 'en' ? 'am' : 'en')} className="px-4 min-h-[44px] bg-white border border-border-tint text-text-dark hover:bg-gray-50 rounded-xl font-bold text-sm transition shadow-sm flex items-center justify-center">
+            {lang === 'en' ? 'አማ' : 'EN'}
+          </button>
+        </div>
+        </div>
+      </header>
+
+      {/* Filters */}
+      <div className="p-4 flex gap-2 overflow-x-auto scrollbar-hide shrink-0 bg-[#FFF5EC] w-full md:max-w-5xl lg:max-w-7xl mx-auto">
+        <button onClick={() => setFilter('all')} className={`shrink-0 px-5 py-3 min-h-[44px] rounded-full font-bold text-sm transition ${filter === 'all' ? 'bg-brand-primary text-white shadow-md' : 'bg-white text-text-muted border border-border-tint hover:bg-gray-50'}`}>
+          {lang === 'am' ? 'ሁሉም ንቁ' : 'All Active'} ({orders.length})
+        </button>
+        <button onClick={() => setFilter('pending')} className={`shrink-0 px-5 py-3 min-h-[44px] rounded-full font-bold text-sm transition ${filter === 'pending' ? 'bg-amber-500 text-white shadow-md' : 'bg-white text-text-muted border border-border-tint hover:bg-gray-50'}`}>
+          {lang === 'am' ? 'በመጠባበቅ ላይ' : 'Pending'} ({orders.filter(o => o.status === 'pending').length})
+        </button>
+        <button onClick={() => setFilter('preparing')} className={`shrink-0 px-5 py-3 min-h-[44px] rounded-full font-bold text-sm transition ${filter === 'preparing' ? 'bg-brand-primary text-white shadow-md' : 'bg-white text-text-muted border border-border-tint hover:bg-gray-50'}`}>
+          {lang === 'am' ? 'እየተዘጋጀ ያለ' : 'In Preparation'} ({orders.filter(o => o.status === 'preparing' || o.status === 'in_prep').length})
+        </button>
+        <button onClick={() => setFilter('ready')} className={`shrink-0 px-5 py-3 min-h-[44px] rounded-full font-bold text-sm transition flex items-center gap-1.5 ${filter === 'ready' ? 'bg-emerald-600 text-white shadow-md' : 'bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-50'}`}>
+          <RotateCcw className="w-4 h-4" />
+          <span>{lang === 'am' ? 'ያለቁ / መልስ' : 'Recently Ready / Recall'}</span>
+          <span className={`text-xs px-2 py-0.5 rounded-full font-extrabold ${filter === 'ready' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
+            {recentReadyOrders.length}
+          </span>
+        </button>
+      </div>
+
+      {/* Ticket Board */}
+      <main className="flex-1 p-4 pt-0 overflow-y-auto w-full md:max-w-5xl lg:max-w-7xl mx-auto">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-start pb-8">
+          {displayedOrders.map(order => {
+            const elapsed = getElapsedMinutes(order.created_at);
+            const isWarning = elapsed >= 10 && elapsed < 20;
+            const isDanger = elapsed >= 20;
+            const isReadyCard = order.status === 'ready';
+            
+            return (
+              <div
+                key={order.id}
+                className={`bg-white rounded-[24px] shadow-sm flex flex-col transition hover:shadow-md overflow-hidden ${
+                  isReadyCard ? 'border-2 border-emerald-300 bg-emerald-50/10' :
+                  isDanger ? 'border-2 border-red-500 shadow-md' :
+                  isWarning ? 'border-2 border-amber-400' :
+                  'border border-border-tint'
+                }`}
+              >
+                {/* Card Header */}
+                <div className={`p-4 border-b border-border-tint flex justify-between items-start rounded-t-[24px] ${
+                  isReadyCard ? 'bg-emerald-50 border-t-4 border-t-emerald-500' :
+                  isDanger ? 'bg-gray-50 border-t-4 border-t-red-500' :
+                  isWarning ? 'bg-gray-50 border-t-4 border-t-amber-400' : 'bg-gray-50'
+                }`}>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-extrabold text-xl text-text-dark">T{order.table_number}</span>
+                      <span className="text-xs font-bold text-text-muted bg-gray-200 px-2 py-0.5 rounded-md">#ORD-{order.id.toString().slice(0,4)}</span>
+                    </div>
+
+                  </div>
+                  <div className={`px-2.5 py-1 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
+                    isReadyCard ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' :
+                    isDanger ? 'bg-red-100 text-red-800 animate-pulse border border-red-200' :
+                    isWarning ? 'bg-amber-100 text-amber-800 border border-amber-200' :
+                    'bg-gray-100 text-gray-600 border border-gray-200'
+                  }`}>
+                    {isReadyCard ? <CheckCircle className="w-3.5 h-3.5" /> : isDanger ? <AlertCircle className="w-3.5 h-3.5" /> : (isWarning ? <AlertTriangle className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />)}
+                    <span>{isReadyCard ? (lang === 'am' ? 'ተጠናቋል' : 'Ready') : `${elapsed}m`}</span>
+                  </div>
+                </div>
+
+                {/* Global Kitchen Notes Banner */}
+                {order.notes && (
+                  <div className="mx-4 mt-3 p-2.5 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <p className="text-xs font-black text-red-700 leading-tight">{order.notes}</p>
+                  </div>
+                )}
+
+                {/* Items List */}
+                {/* Consolidated Items List */}
+                <div className="p-4 flex-1">
+                  {(() => {
+                    // Aggregate duplicate items by item name/id
+                    const consolidated = (order.items || []).reduce((acc, item) => {
+                      const key = item.id || item.name || item.dish_name;
+                      const qty = Number(item.quantity) || 1;
+                      if (!acc[key]) {
+                        acc[key] = { ...item, quantity: qty };
+                      } else {
+                        acc[key].quantity += qty;
+                        // Merge notes if both have them
+                        if (item.notes && acc[key].notes && item.notes !== acc[key].notes) {
+                          acc[key].notes = `${acc[key].notes}; ${item.notes}`;
+                        } else if (item.notes && !acc[key].notes) {
+                          acc[key].notes = item.notes;
+                        }
+                      }
+                      return acc;
+                    }, {});
+
+                    return Object.values(consolidated).map((item, idx) => {
+                      const isStruck = completedItems[`${order.id}-${idx}`] || isReadyCard;
+                      return (
+                        <div
+                          key={idx}
+                          onClick={() => !isReadyCard && toggleItemDone(order.id, idx)}
+                          className={`flex items-center justify-between py-2 border-b border-gray-100 last:border-0 select-none transition-opacity ${
+                            isReadyCard ? 'opacity-80' : isStruck ? 'opacity-40 line-through cursor-pointer' : 'opacity-100 cursor-pointer'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <span className={`w-7 h-7 rounded-lg font-extrabold text-xs flex items-center justify-center shrink-0 border ${
+                              isStruck ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60' : 'bg-orange-50 text-orange-600 border-orange-200/60'
+                            }`}>
+                              {isStruck ? '✓' : `${item.quantity}×`}
+                            </span>
+                            <span className="text-sm font-bold text-gray-900">
+                              {item.name || item.dish_name || 'Item'}
+                            </span>
+                          </div>
+                          {item.notes && (
+                            <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
+                              {item.notes}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    });
+                  })()}
+                </div>
+
+                {/* Actions */}
+                <div className="p-4 bg-white border-t border-border-tint rounded-b-[24px]">
+                  {isReadyCard ? (
+                    <button
+                      onClick={() => recallOrderToKitchen(order.id)}
+                      className="w-full py-3.5 bg-[#FFF9F5] hover:bg-orange-100/70 text-[#E5601F] border border-[#E5601F]/40 font-extrabold rounded-[16px] transition shadow-xs active:scale-95 flex items-center justify-center gap-2"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>{lang === 'am' ? 'ወደ ዝግጅት መልስ' : 'Undo / Return to Prep'}</span>
+                    </button>
+                  ) : order.status === 'pending' ? (
+                    <button
+                      onClick={() => updateOrderStatus(order, 'preparing')}
+                      className="w-full py-3.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-[16px] transition shadow-sm active:scale-95"
+                    >
+                      {lang === 'am' ? 'ማዘጋጀት ጀምር' : 'Start Preparing'}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => updateOrderStatus(order, 'ready')}
+                      className="w-full py-3.5 bg-brand-primary hover:bg-[#d9560e] text-white font-bold rounded-[16px] transition shadow-sm active:scale-95 flex items-center justify-center gap-2"
+                    >
+                      <CheckCircle className="w-5 h-5" />
+                      <span>{lang === 'am' ? 'ዝግጁ' : 'Mark Ready'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        
+        {displayedOrders.length === 0 && (
+          <div className="h-full flex flex-col items-center justify-center text-gray-400 mt-20">
+            <ChefHat className="w-20 h-20 mb-4 text-border-tint opacity-30" />
+            <h2 className="text-xl font-bold text-text-muted">{lang === 'am' ? 'ምንም ትዕዛዝ የለም' : 'All clear!'}</h2>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
