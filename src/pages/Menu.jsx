@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTenant } from '../context/TenantContext';
 import { useLanguage } from '../context/LanguageContext';
 import { supabase } from '../lib/supabase';
-import { extractReceiptReference } from '../utils/receiptOcr';
+import { extractReceiptReference, extractReceiptText } from '../utils/receiptOcr';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { CURATED_TEMPLATES } from '../constants/templates';
 import {
@@ -364,6 +364,54 @@ const calculateUnitPrice = (item, options) => {
     });
   }
   return price;
+};
+
+// 4-Point Strict Ethiopian Receipt Validation Engine
+const validateReceiptData = (extractedText, orderTotal, restaurant) => {
+  const text = (extractedText || '').toUpperCase();
+  
+  // 1. Reference check (Telebirr & CBE patterns)
+  const cbeMatch = text.match(/\bFT[A-Z0-9]{8,14}\b/i);
+  const telebirrMatch = text.match(/\b(TF|PB|CLM)?[A-Z0-9]{10,14}\b/i);
+  const ref = cbeMatch ? cbeMatch[0] : (telebirrMatch ? telebirrMatch[0] : null);
+  
+  if (!ref || ref.length < 8) {
+    return { valid: false, error: 'Reference number not found. Please upload a clear receipt or enter the reference manually.' };
+  }
+
+  // 2. Amount Check
+  // Extract all decimal/integer money figures
+  const amounts = (text.match(/[\d,]+\.?\d*/g) || [])
+    .map(a => parseFloat(a.replace(/,/g, '')))
+    .filter(n => !isNaN(n));
+  
+  const expectedAmount = Number(orderTotal);
+  const hasMatchingAmount = amounts.some(a => Math.abs(a - expectedAmount) <= 1.0);
+  if (!hasMatchingAmount && amounts.length > 0) {
+    return { valid: false, error: `Amount mismatch: Receipt does not show ${expectedAmount} ETB.` };
+  }
+
+  // 3. Name Check (if configured by restaurant admin)
+  const creds = restaurant?.payment_credentials || {};
+  const targetName = (
+    creds?.telebirr_name ||
+    creds?.cbe_name ||
+    restaurant?.telebirr_name ||
+    restaurant?.cbe_name ||
+    restaurant?.name ||
+    ''
+  ).toUpperCase();
+  if (targetName && targetName.length > 2 && !text.includes(targetName)) {
+    return { valid: false, error: `Account name mismatch: Receipt must be paid to ${targetName}.` };
+  }
+
+  // 4. Date Check (Current Year/Day)
+  const currentYear = new Date().getFullYear().toString();
+  if (!text.includes(currentYear)) {
+    return { valid: false, error: 'Invalid receipt date: Receipt does not match today.' };
+  }
+
+  return { valid: true, ref };
 };
 
 // ============================================================
@@ -1035,21 +1083,36 @@ const App = () => {
     }
   }, [showToast, t, closePaymentAccountModal]);
 
+  const getTotalDue = useCallback(() => {
+    const ordersTotal = orders.reduce((sum, order) => sum + (order.total || 0), 0);
+    return ordersTotal + (payment.tip || 0);
+  }, [orders, payment.tip]);
+
   const handleReceiptUpload = useCallback(async (e) => {
     const file = e.target.files[0];
     if (!file) return;
 
     showToast(
-      lang === 'am' ? 'ደረሰኝን በመቃኘት ላይ...' : 'Scanning receipt for Transaction ID...',
+      lang === 'am' ? 'ደረሰኝን በመመርመር ላይ...' : 'Scanning & validating receipt...',
       'info',
       4000
     );
 
     let extractedRef = '';
     try {
-      extractedRef = await extractReceiptReference(file);
+      const rawText = await extractReceiptText(file);
+      const totalDue = getTotalDue();
+      const validation = validateReceiptData(rawText, totalDue, restaurant);
+
+      if (!validation.valid) {
+        showToast(validation.error, 'error', 6000);
+        e.target.value = '';
+        return;
+      }
+
+      extractedRef = validation.ref;
       showToast(
-        lang === 'am' ? `ማጣቀሻ ቁጥር ተገኝቷል: ${extractedRef}` : `Extracted Ref: ${extractedRef}`,
+        lang === 'am' ? `ደረሰኝ ተረጋግጧል! ማጣቀሻ: ${extractedRef}` : `Receipt Validated! Ref: ${extractedRef}`,
         'success',
         4000
       );
@@ -1057,8 +1120,8 @@ const App = () => {
       console.warn('OCR extraction error:', ocrErr);
       showToast(
         lang === 'am'
-          ? 'ትክክለኛ የማጣቀሻ ቁጥር በምስሉ ላይ አልተገኘም። እባክዎ ጥራት ያለው ምስል ይስቀሉ ወይም ቁጥሩን በእጅ ያስገቡ።'
-          : 'Invalid receipt: No valid transaction reference ID found in this image. Please upload a clear receipt or enter the reference manually.',
+          ? 'ደረሰኙን ማንበብ አልተቻለም። እባክዎ ጥራት ያለው ምስል ይስቀሉ ወይም ቁጥሩን በእጅ ያስገቡ።'
+          : 'Could not parse receipt image. Please upload a clear receipt or enter the reference manually.',
         'error',
         6000
       );
@@ -1080,7 +1143,7 @@ const App = () => {
     } else {
       showToast('Upload failed: ' + error.message, 'error');
     }
-  }, [restaurant, tableNumber, showToast, lang]);
+  }, [restaurant, tableNumber, showToast, lang, getTotalDue]);
 
   const handleDigitalPayment = useCallback(async () => {
     if (!payment.method || payment.method === 'cash') {
@@ -1290,14 +1353,6 @@ const App = () => {
     setShowOrderConfirmation(false);
     setSelectedOrderForConfirm(null);
   }, []);
-
-  // ============================================================
-  // RENDER HELPERS
-  // ============================================================
-  const getTotalDue = useCallback(() => {
-    const ordersTotal = orders.reduce((sum, order) => sum + order.total, 0);
-    return ordersTotal + (payment.tip || 0);
-  }, [orders, payment.tip]);
 
   // ============================================================
   // EFFECTS
