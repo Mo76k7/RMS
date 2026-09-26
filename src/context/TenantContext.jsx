@@ -10,8 +10,21 @@ export const TenantLayout = () => {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
+  const refreshRestaurant = async () => {
+    if (!restaurant?.id) return;
+    const { data } = await supabase
+      .from('restaurants')
+      .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, payment_methods, payment_credentials, custom_payment_methods, total_tables')
+      .eq('id', restaurant.id)
+      .single();
+    if (data) setRestaurant(data);
+  };
+
   const fetchTenant = async () => {
-    if (!slug) {
+    const pathParts = window.location.pathname.split('/').filter(Boolean);
+    const targetSlug = slug || (pathParts.length > 0 && pathParts[0] !== 'super-admin' ? pathParts[0] : null);
+
+    if (!targetSlug) {
       setNotFound(true);
       setLoading(false);
       return;
@@ -19,8 +32,8 @@ export const TenantLayout = () => {
     setLoading(true);
     const { data, error } = await supabase
       .from('restaurants')
-      .select('*')
-      .ilike('slug', slug)
+      .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, payment_methods, payment_credentials, custom_payment_methods, total_tables')
+      .ilike('slug', targetSlug)
       .single();
 
     if (error || !data) {
@@ -44,8 +57,29 @@ export const TenantLayout = () => {
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'restaurants', filter: `id=eq.${restaurant.id}` },
         (payload) => {
-          if (payload.new) {
-            setRestaurant(payload.new);
+          if (payload.new && payload.new.id === restaurant.id) {
+            setRestaurant(prev => ({
+              ...prev,
+              name: payload.new.name,
+              phone: payload.new.phone,
+              status: payload.new.status,
+              logo_url: payload.new.logo_url,
+              tagline: payload.new.tagline,
+              hero_image_url: payload.new.hero_image_url,
+              brand_colors: payload.new.brand_colors,
+              template_id: payload.new.template_id,
+              dna_config: payload.new.dna_config,
+              currency: payload.new.currency,
+              enable_tax: payload.new.enable_tax,
+              tax_rate: payload.new.tax_rate,
+              tax_mode: payload.new.tax_mode,
+              enable_service_charge: payload.new.enable_service_charge,
+              service_charge: payload.new.service_charge,
+              payment_methods: payload.new.payment_methods,
+              payment_credentials: payload.new.payment_credentials,
+              custom_payment_methods: payload.new.custom_payment_methods,
+              total_tables: payload.new.total_tables
+            }));
           }
         }
       )
@@ -77,7 +111,7 @@ export const TenantLayout = () => {
   }
 
   return (
-    <TenantContext.Provider value={{ restaurant, setRestaurant, refreshRestaurant: fetchTenant }}>
+    <TenantContext.Provider value={{ restaurant, setRestaurant, refreshRestaurant, loading }}>
       <Outlet />
     </TenantContext.Provider>
   );

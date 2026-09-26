@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '../lib/supabase';
+import { CURATED_TEMPLATES } from '../constants/templates';
 import { 
   Server, LayoutDashboard, Store, CreditCard, DollarSign, 
   Users, UserPlus, Ticket, Megaphone, Activity, LogOut,
   Menu, Bell, CheckCircle2, Hourglass, ShieldAlert, Receipt,
   Trash2, Plus, Search, X, Edit3, ExternalLink, Gift, Wallet,
   Phone, MessageCircle, StickyNote, Sparkles, Check, AlertCircle,
-  RefreshCw, Printer, Shield, ArrowRight, Eye, ChevronRight, ChevronDown,
+  RefreshCw, Printer, Shield, ArrowRight, Eye, EyeOff, ChevronRight, ChevronDown,
   Sliders, Globe, Layers, Building2, Flame, Coffee, QrCode,
   Settings, RotateCcw, AlertTriangle
 } from 'lucide-react';
@@ -1642,15 +1643,16 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
   const selectedRestaurant = restaurants.find(r => r.id === selectedTenantId) || restaurants[0];
 
   // Visual Customizer State
-  const [primaryColor, setPrimaryColor] = useState('#3b82f6');
-  const [accentColor, setAccentColor] = useState('#10b981');
+  const [primaryColor, setPrimaryColor] = useState('#143D2B');
+  const [accentColor, setAccentColor] = useState('#E8F0EA');
   const [fontChoice, setFontChoice] = useState('sans');
   const [cardRadius, setCardRadius] = useState('rounded-2xl');
   const [imageRatio, setImageRatio] = useState('aspect-square');
   const [language, setLanguage] = useState('en');
   const [ctaText, setCtaText] = useState('Add to Order');
-  const [tagline, setTagline] = useState('Craft Cocktails & Fresh Kitchen');
-  const [activeTemplate, setActiveTemplate] = useState('modern');
+  const [tagline, setTagline] = useState('Modern fresh, organic green, calm dining');
+  const [activeTemplate, setActiveTemplate] = useState('nordic_oat');
+  const [brandColors, setBrandColors] = useState(CURATED_TEMPLATES[0].colors);
   const [saving, setSaving] = useState(false);
 
   // Real Menu Items fetched from Supabase
@@ -1687,31 +1689,56 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
 
   // Sync visual state when selected tenant changes
   useEffect(() => {
-    if (selectedRestaurant?.dna_config) {
-      const dna = selectedRestaurant.dna_config;
-      if (dna.primaryColor) setPrimaryColor(dna.primaryColor);
-      if (dna.accentColor) setAccentColor(dna.accentColor);
-      if (dna.fontChoice) setFontChoice(dna.fontChoice);
-      if (dna.cardRadius) setCardRadius(dna.cardRadius);
-      if (dna.imageRatio) setImageRatio(dna.imageRatio);
-      if (dna.language) setLanguage(dna.language);
-      if (dna.ctaText) setCtaText(dna.ctaText);
-      if (dna.template) setActiveTemplate(dna.template);
-      if (dna.tagline) setTagline(dna.tagline);
-    } else if (selectedRestaurant) {
-      if (selectedRestaurant.tagline) setTagline(selectedRestaurant.tagline);
-      if (selectedRestaurant.theme_color) setPrimaryColor(selectedRestaurant.theme_color);
+    if (selectedRestaurant) {
+      const tmplId = selectedRestaurant.template_id || selectedRestaurant.dna_config?.template || 'nordic_oat';
+      const foundTmpl = CURATED_TEMPLATES.find(t => t.id === tmplId) || CURATED_TEMPLATES[0];
+      const colors = selectedRestaurant.brand_colors || foundTmpl.colors;
+
+      setActiveTemplate(foundTmpl.id);
+      setBrandColors(colors);
+      setPrimaryColor(colors.primary || foundTmpl.colors.primary);
+      setAccentColor(colors.accent || foundTmpl.colors.accent);
+
+      if (selectedRestaurant.dna_config) {
+        const dna = selectedRestaurant.dna_config;
+        if (dna.fontChoice) setFontChoice(dna.fontChoice);
+        if (dna.cardRadius) setCardRadius(dna.cardRadius);
+        if (dna.imageRatio) setImageRatio(dna.imageRatio);
+        if (dna.language) setLanguage(dna.language);
+        if (dna.ctaText) setCtaText(dna.ctaText);
+      }
+      setTagline(selectedRestaurant.tagline || foundTmpl.tagline);
     }
   }, [selectedTenantId, selectedRestaurant]);
 
   // Template Archetype clicker
-  const handleSelectTemplate = (archetype, primary, accent, font, defaultCta, defaultTagline) => {
-    setActiveTemplate(archetype);
-    setPrimaryColor(primary);
-    setAccentColor(accent);
-    setFontChoice(font);
-    if (defaultCta) setCtaText(defaultCta);
-    if (defaultTagline) setTagline(defaultTagline);
+  const handleSelectTemplate = async (tmpl) => {
+    const targetTmpl = typeof tmpl === 'string' ? (CURATED_TEMPLATES.find(t => t.id === tmpl) || CURATED_TEMPLATES[0]) : tmpl;
+    setActiveTemplate(targetTmpl.id);
+    setBrandColors(targetTmpl.colors);
+    setPrimaryColor(targetTmpl.colors.primary);
+    setAccentColor(targetTmpl.colors.accent);
+    setTagline(targetTmpl.tagline);
+
+    if (selectedRestaurant?.id) {
+      try {
+        const { error } = await supabase
+          .from('restaurants')
+          .update({
+            template_id: targetTmpl.id,
+            brand_colors: targetTmpl.colors,
+            theme_color: targetTmpl.colors.primary,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', selectedRestaurant.id);
+
+        if (!error && typeof onRefresh === 'function') {
+          onRefresh();
+        }
+      } catch (err) {
+        console.error("Template update error:", err);
+      }
+    }
   };
 
   const handleLanguageChange = (val) => {
@@ -1729,9 +1756,11 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
     if (!selectedRestaurant?.id) return;
     setSaving(true);
 
+    const activeBrand = brandColors || (CURATED_TEMPLATES.find(t => t.id === activeTemplate) || CURATED_TEMPLATES[0]).colors;
+
     const dnaPayload = {
-      primaryColor,
-      accentColor,
+      primaryColor: activeBrand.primary,
+      accentColor: activeBrand.accent,
       fontChoice,
       cardRadius,
       imageRatio,
@@ -1743,8 +1772,11 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
 
     const payload = {
       tagline: tagline.trim() || null,
-      theme_color: primaryColor,
-      dna_config: dnaPayload
+      theme_color: activeBrand.primary,
+      template_id: activeTemplate,
+      brand_colors: activeBrand,
+      dna_config: dnaPayload,
+      updated_at: new Date().toISOString()
     };
 
     try {
@@ -1755,7 +1787,7 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
 
       if (error) throw error;
       alert(`🎉 [${selectedRestaurant.name}] Restaurant DNA Profile has been deployed live!`);
-      onRefresh();
+      if (typeof onRefresh === 'function') onRefresh();
     } catch (err) {
       console.error("Save DNA Error:", err);
       alert(`Save failed: ${err.message}`);
@@ -1871,105 +1903,58 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
                 <h3 className="text-sm font-extrabold text-slate-900">1. Curated Template Blueprint</h3>
                 <p className="text-xs text-slate-500">Choose an archetype tailored to their cuisine format</p>
               </div>
-              <span className="text-[10px] text-blue-600 font-bold">6 Ready Designs</span>
+              <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">7 Ready Designs</span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
-              <button 
-                type="button" 
-                onClick={() => handleSelectTemplate('modern', '#3b82f6', '#10b981', 'sans', 'Add to Order', 'Craft Cocktails & Kitchen')}
-                className={`p-3 rounded-2xl text-left transition-all border ${
-                  activeTemplate === 'modern' 
-                    ? 'border-2 border-blue-500 bg-blue-50' 
-                    : 'border-slate-200 hover:border-slate-300 bg-slate-50'
-                }`}
-              >
-                <div className="text-xs font-bold text-slate-900 flex items-center justify-between">
-                  <span>Modern</span>
-                  <span className="w-2 h-2 rounded-full bg-blue-500"></span>
-                </div>
-                <p className="text-[10px] text-slate-500 mt-1 leading-tight">Rounded cards, clean food photography</p>
-              </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+              {CURATED_TEMPLATES.map((tmpl) => {
+                const isSelected = activeTemplate === tmpl.id;
+                return (
+                  <button
+                    key={tmpl.id}
+                    type="button"
+                    onClick={() => handleSelectTemplate(tmpl)}
+                    className={`p-3.5 rounded-2xl text-left transition-all cursor-pointer border flex flex-col justify-between relative overflow-hidden ${
+                      isSelected
+                        ? 'border-2 border-emerald-600 bg-emerald-50/50 shadow-xs ring-2 ring-emerald-600/20'
+                        : 'border-slate-200 hover:border-slate-300 bg-white'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                          <span className="text-sm">{tmpl.icon}</span>
+                          {tmpl.name}
+                        </span>
+                        {isSelected && (
+                          <span className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold">✓</span>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-slate-500 font-medium leading-tight line-clamp-2">
+                        {tmpl.tagline}
+                      </p>
+                    </div>
 
-              <button 
-                type="button" 
-                onClick={() => handleSelectTemplate('premium', '#d97706', '#92400e', 'serif', 'Experience Dining', 'Fine Dining & Private Cellar')}
-                className={`p-3 rounded-2xl text-left transition-all border ${
-                  activeTemplate === 'premium' 
-                    ? 'border-2 border-amber-500 bg-amber-50' 
-                    : 'border-slate-200 hover:border-amber-400 bg-slate-50'
-                }`}
-              >
-                <div className="text-xs font-bold text-slate-900 flex items-center justify-between">
-                  <span>Premium</span>
-                  <span className="text-[10px] text-amber-500">✨</span>
-                </div>
-                <p className="text-[10px] text-slate-500 mt-1 leading-tight">Dark luxury, serif typography, elegant gold</p>
-              </button>
-
-              <button 
-                type="button" 
-                onClick={() => handleSelectTemplate('habesha', '#b45309', '#15803d', 'serif', 'ወደ ትዕዛዝ ጨምር', 'ባህላዊ የኢትዮጵያ ምግቦች እና የጾም አማራጮች')}
-                className={`p-3 rounded-2xl text-left transition-all border ${
-                  activeTemplate === 'habesha' 
-                    ? 'border-2 border-amber-600 bg-amber-50' 
-                    : 'border-slate-200 hover:border-amber-500 bg-slate-50'
-                }`}
-              >
-                <div className="text-xs font-bold text-slate-900 flex items-center justify-between">
-                  <span>Habesha</span>
-                  <span className="text-[10px]">🇪🇹</span>
-                </div>
-                <p className="text-[10px] text-slate-500 mt-1 leading-tight">Warm cultural earth tones, fasting filters</p>
-              </button>
-
-              <button 
-                type="button" 
-                onClick={() => handleSelectTemplate('cafe', '#854d0e', '#ca8a04', 'sans', 'Order Brew', 'Specialty Pour-Overs & Fresh Bakery')}
-                className={`p-3 rounded-2xl text-left transition-all border ${
-                  activeTemplate === 'cafe' 
-                    ? 'border-2 border-amber-700 bg-amber-50' 
-                    : 'border-slate-200 hover:border-amber-600 bg-slate-50'
-                }`}
-              >
-                <div className="text-xs font-bold text-slate-900 flex items-center justify-between">
-                  <span>Café &amp; Roastery</span>
-                  <span className="text-[10px]">☕</span>
-                </div>
-                <p className="text-[10px] text-slate-500 mt-1 leading-tight">Compact drink cards, coffee roasts</p>
-              </button>
-
-              <button 
-                type="button" 
-                onClick={() => handleSelectTemplate('fastfood', '#dc2626', '#f59e0b', 'sans', 'Grab Meal', 'Handcrafted Smashburgers & Fries')}
-                className={`p-3 rounded-2xl text-left transition-all border ${
-                  activeTemplate === 'fastfood' 
-                    ? 'border-2 border-red-500 bg-red-50' 
-                    : 'border-slate-200 hover:border-red-400 bg-slate-50'
-                }`}
-              >
-                <div className="text-xs font-bold text-slate-900 flex items-center justify-between">
-                  <span>Fast Food</span>
-                  <span className="text-[10px]">🍔</span>
-                </div>
-                <p className="text-[10px] text-slate-500 mt-1 leading-tight">Vibrant red &amp; gold, combos, large images</p>
-              </button>
-
-              <button 
-                type="button" 
-                onClick={() => handleSelectTemplate('minimal', '#0f172a', '#64748b', 'sans', 'Select Item', 'Curated Seasonal Menu')}
-                className={`p-3 rounded-2xl text-left transition-all border ${
-                  activeTemplate === 'minimal' 
-                    ? 'border-2 border-slate-500 bg-slate-100' 
-                    : 'border-slate-200 hover:border-slate-400 bg-slate-50'
-                }`}
-              >
-                <div className="text-xs font-bold text-slate-900 flex items-center justify-between">
-                  <span>Minimalist</span>
-                  <span className="text-[10px]">⚡</span>
-                </div>
-                <p className="text-[10px] text-slate-500 mt-1 leading-tight">Ultra-clean, lightning load times</p>
-              </button>
+                    <div className="flex items-center gap-1.5 mt-3 pt-2 border-t border-slate-100">
+                      <span
+                        className="w-4 h-4 rounded-full border border-black/10 shrink-0 shadow-2xs"
+                        style={{ backgroundColor: tmpl.colors.primary }}
+                        title={`Primary: ${tmpl.colors.primary}`}
+                      />
+                      <span
+                        className="w-4 h-4 rounded-full border border-black/10 shrink-0 shadow-2xs"
+                        style={{ backgroundColor: tmpl.colors.surface }}
+                        title={`Surface: ${tmpl.colors.surface}`}
+                      />
+                      <span
+                        className="w-4 h-4 rounded-full border border-black/10 shrink-0 shadow-2xs"
+                        style={{ backgroundColor: tmpl.colors.accent }}
+                        title={`Accent: ${tmpl.colors.accent}`}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -2141,157 +2126,195 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
             </div>
 
             {/* Phone Screen Simulator - Pixel-Accurate to Menu.jsx */}
-            <div className="mx-auto w-[300px] sm:w-[310px] h-[580px] bg-white rounded-[44px] border-[7px] border-slate-900 shadow-2xl overflow-hidden relative flex flex-col">
-              {/* Speaker notch */}
-              <div className="w-28 h-4 bg-slate-900 rounded-b-xl mx-auto z-20 shrink-0"></div>
+            {(() => {
+              const activeTmpl = CURATED_TEMPLATES.find(t => t.id === activeTemplate) || CURATED_TEMPLATES[0];
+              const activeBrand = brandColors || activeTmpl.colors;
 
-              {/* Simulated Mobile Menu Body */}
-              <div 
-                className={`flex-1 overflow-y-auto bg-[#FFFBF8] text-[#1A1A1A] p-3 space-y-3 ${
-                  fontChoice === 'serif' ? 'font-serif' : fontChoice === 'luxury' ? 'font-serif tracking-wide' : 'font-sans'
-                }`}
-              >
-                {/* Top Header */}
-                <div className="flex items-center justify-between pb-2 border-b border-[#EFE6DD]/80">
-                  <div>
-                    <h1 className="font-serif font-black text-sm text-[#1E1E1E] uppercase tracking-tight truncate max-w-[140px]">
-                      {selectedRestaurant?.name || 'Restaurant'}
-                    </h1>
-                    <p className="text-[9px] text-gray-500 font-semibold italic truncate max-w-[140px]">
-                      {tagline || 'Taste At Its Best'}
-                    </p>
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
-                      <span className="text-[9px] font-bold text-gray-500">Open</span>
-                      <span className="bg-[#F7ECE1] text-[#E5601F] px-1.5 py-0.2 rounded-full text-[9px] font-bold border border-[#E8DCD2] inline-flex items-center gap-0.5">
-                        👥 1
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="bg-white border border-[#E8DCD2] px-2 py-0.5 rounded-full text-[9px] font-bold text-[#1E1E1E]">
-                      {language === 'am' ? 'አማ' : language === 'both' ? 'EN | አማ' : 'EN'}
-                    </span>
-                    <div className="w-6 h-6 rounded-full bg-white border border-[#E8DCD2] flex items-center justify-center text-[#1E1E1E]">
-                      <Bell className="w-3 h-3 text-slate-700" />
-                    </div>
-                  </div>
-                </div>
+              return (
+                <div
+                  className="mx-auto w-[300px] sm:w-[310px] h-[580px] rounded-[44px] border-[7px] border-slate-900 shadow-2xl overflow-hidden relative flex flex-col transition-colors duration-300"
+                  style={{ backgroundColor: activeBrand.surface || '#F8FAF7', color: activeBrand.text || '#111827' }}
+                >
+                  {/* Speaker notch */}
+                  <div className="w-28 h-4 bg-slate-900 rounded-b-xl mx-auto z-20 shrink-0" />
 
-                {/* Search Bar Simulation */}
-                <div className="bg-white rounded-xl flex items-center px-2.5 py-1.5 border border-[#EFE6DD] shadow-2xs">
-                  <Search className="w-3 h-3 text-gray-400 shrink-0" />
-                  <span className="text-[9px] text-gray-400 font-semibold ml-2">Search dishes...</span>
-                </div>
-
-                {/* Category Pill Bar */}
-                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
-                  <button 
-                    className="px-3 py-1 rounded-full text-white text-[10px] font-bold shadow-xs shrink-0"
-                    style={{ backgroundColor: primaryColor }}
+                  {/* Simulated Mobile Menu Body */}
+                  <div
+                    className={`flex-1 overflow-y-auto p-3 space-y-3 ${
+                      fontChoice === 'serif' ? 'font-serif' : fontChoice === 'luxury' ? 'font-serif tracking-wide' : 'font-sans'
+                    }`}
                   >
-                    All
-                  </button>
-                  <button className="px-3 py-1 rounded-full bg-white text-gray-600 border border-[#EFE6DD] text-[10px] font-bold shrink-0">
-                    Popular
-                  </button>
-                  <button className="px-3 py-1 rounded-full bg-white text-gray-600 border border-[#EFE6DD] text-[10px] font-bold shrink-0">
-                    Drinks
-                  </button>
-                </div>
-
-                {/* Section Header */}
-                <h2 className="font-extrabold text-xs text-[#1E1E1E] px-0.5">All</h2>
-
-                {/* Real Dish Cards Styled Exactly Like Menu.jsx */}
-                <div className="space-y-2.5">
-                  {tenantMenuItems.length > 0 ? (
-                    tenantMenuItems.map((item) => {
-                      const dishName = language === 'am' && item.name_am ? item.name_am : (item.name_en || item.name_am || 'Dish Item');
-                      return (
-                        <div 
-                          key={item.id} 
-                          className={`bg-[#F7ECE1] p-2.5 flex items-stretch justify-between gap-2.5 border border-[#EFE6DD]/60 shadow-2xs ${cardRadius}`}
+                    {/* Top Header */}
+                    <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: activeBrand.border || '#E5E7EB' }}>
+                      <div>
+                        <h1 className="font-bold text-sm uppercase tracking-tight truncate max-w-[140px]" style={{ color: activeBrand.text || '#111827' }}>
+                          {selectedRestaurant?.name || 'Restaurant'}
+                        </h1>
+                        <p className="text-[9px] font-medium italic truncate max-w-[140px]" style={{ color: activeBrand.muted_text || '#6B7280' }}>
+                          {tagline || activeTmpl.tagline || 'Taste At Its Best'}
+                        </p>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
+                          <span className="text-[9px] font-bold" style={{ color: activeBrand.muted_text || '#6B7280' }}>Open</span>
+                          <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold border inline-flex items-center gap-0.5"
+                            style={{ backgroundColor: activeBrand.accent || '#E8F0EA', color: activeBrand.accent_text || '#1E5E3A', borderColor: activeBrand.border || '#E5E7EB' }}
+                          >
+                            👥 Table 1
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          className="px-2.5 py-1 rounded-full text-[9px] font-extrabold shadow-xs flex items-center gap-1"
+                          style={{ backgroundColor: activeBrand.accent || '#E8F0EA', color: activeBrand.accent_text || '#1E5E3A' }}
                         >
-                          {/* Left Side: Name, Description & Price */}
-                          <div className="flex-1 flex flex-col justify-between py-0.5 min-w-0">
-                            <div>
-                              <h3 className="font-bold text-xs text-[#1E1E1E] leading-tight truncate">
-                                {dishName}
-                              </h3>
-                              {item.description_en && (
-                                <p className="text-[9px] text-[#5C554F] line-clamp-1 mt-0.5 font-normal">
-                                  {item.description_en}
-                                </p>
+                          <Bell className="w-2.5 h-2.5" />
+                          <span>Staff</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Search Bar Simulation */}
+                    <div className="rounded-xl flex items-center px-2.5 py-1.5 border shadow-2xs"
+                      style={{ backgroundColor: activeBrand.card || '#FFFFFF', borderColor: activeBrand.border || '#E5E7EB' }}
+                    >
+                      <Search className="w-3 h-3 shrink-0" style={{ color: activeBrand.muted_text || '#6B7280' }} />
+                      <span className="text-[9px] font-semibold ml-2" style={{ color: activeBrand.muted_text || '#6B7280' }}>Search dishes...</span>
+                    </div>
+
+                    {/* Category Pill Bar */}
+                    <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
+                      <button 
+                        className="px-3 py-1 rounded-full text-[10px] font-bold shadow-xs shrink-0"
+                        style={{ backgroundColor: activeBrand.primary || '#143D2B', color: '#FFFFFF' }}
+                      >
+                        All
+                      </button>
+                      <button
+                        className="px-3 py-1 rounded-full border text-[10px] font-bold shrink-0"
+                        style={{ backgroundColor: activeBrand.card || '#FFFFFF', color: activeBrand.muted_text || '#6B7280', borderColor: activeBrand.border || '#E5E7EB' }}
+                      >
+                        Popular
+                      </button>
+                      <button
+                        className="px-3 py-1 rounded-full border text-[10px] font-bold shrink-0"
+                        style={{ backgroundColor: activeBrand.card || '#FFFFFF', color: activeBrand.muted_text || '#6B7280', borderColor: activeBrand.border || '#E5E7EB' }}
+                      >
+                        Drinks
+                      </button>
+                    </div>
+
+                    {/* Section Header */}
+                    <h2 className="font-extrabold text-xs px-0.5" style={{ color: activeBrand.text || '#111827' }}>Our Menu</h2>
+
+                    {/* Real Dish Cards Styled Exactly Like Menu.jsx */}
+                    <div className="space-y-2.5">
+                      {tenantMenuItems.length > 0 ? (
+                        tenantMenuItems.map((item) => {
+                          const dishName = language === 'am' && item.name_am ? item.name_am : (item.name_en || item.name_am || 'Dish Item');
+                          return (
+                            <div 
+                              key={item.id} 
+                              className={`p-2.5 flex items-stretch justify-between gap-2.5 border shadow-2xs ${cardRadius}`}
+                              style={{ backgroundColor: activeBrand.card || '#FFFFFF', borderColor: activeBrand.border || '#E5E7EB' }}
+                            >
+                              <div className="flex-1 flex flex-col justify-between py-0.5 min-w-0">
+                                <div>
+                                  <h3 className="font-bold text-xs leading-tight truncate" style={{ color: activeBrand.text || '#111827' }}>
+                                    {dishName}
+                                  </h3>
+                                  {item.description_en && (
+                                    <p className="text-[9px] line-clamp-1 mt-0.5 font-normal" style={{ color: activeBrand.muted_text || '#6B7280' }}>
+                                      {item.description_en}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center justify-between pt-1.5 mt-auto">
+                                  <span className="font-extrabold text-xs" style={{ color: activeBrand.primary || '#143D2B' }}>
+                                    {Number(item.price || 0).toFixed(0)} ETB
+                                  </span>
+                                  <button 
+                                    type="button"
+                                    className="w-6 h-6 rounded-full text-white flex items-center justify-center font-bold text-xs shadow-2xs shrink-0"
+                                    style={{ backgroundColor: activeBrand.primary || '#143D2B', color: '#FFFFFF' }}
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              </div>
+
+                              {item.image_url && (
+                                <div className="w-16 h-16 rounded-[14px] overflow-hidden shrink-0 bg-white shadow-2xs self-center">
+                                  <img src={item.image_url} alt="" className="w-full h-full object-cover" />
+                                </div>
                               )}
                             </div>
-
-                            <div className="flex items-center justify-between pt-1.5 mt-auto">
-                              <span className="font-bold text-xs text-[#1E1E1E]">
-                                {Number(item.price || 0).toFixed(0)} ETB
-                              </span>
-                              <button 
-                                type="button"
-                                className="w-6 h-6 rounded-full text-white flex items-center justify-center font-bold text-xs shadow-2xs shrink-0"
-                                style={{ backgroundColor: primaryColor }}
-                              >
-                                +
-                              </button>
+                          );
+                        })
+                      ) : (
+                        [
+                          { name: 'Special Tibs', price: '450 ETB', img: null },
+                          { name: 'Doro Wat', price: '560 ETB', img: null },
+                          { name: 'House Burger', price: '380 ETB', img: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=150' }
+                        ].map((sample, idx) => (
+                          <div 
+                            key={idx} 
+                            className={`p-2.5 flex items-stretch justify-between gap-2.5 border ${cardRadius}`}
+                            style={{ backgroundColor: activeBrand.card || '#FFFFFF', borderColor: activeBrand.border || '#E5E7EB' }}
+                          >
+                            <div className="flex-1 flex flex-col justify-between py-0.5 min-w-0">
+                              <h3 className="font-bold text-xs truncate" style={{ color: activeBrand.text || '#111827' }}>{sample.name}</h3>
+                              <div className="flex items-center justify-between pt-1.5 mt-auto">
+                                <span className="font-extrabold text-xs" style={{ color: activeBrand.primary || '#143D2B' }}>{sample.price}</span>
+                                <button 
+                                  type="button" 
+                                  className="w-6 h-6 rounded-full text-white flex items-center justify-center font-bold text-xs"
+                                  style={{ backgroundColor: activeBrand.primary || '#143D2B', color: '#FFFFFF' }}
+                                >
+                                  +
+                                </button>
+                              </div>
                             </div>
+                            {sample.img && (
+                              <div className="w-16 h-16 rounded-[14px] overflow-hidden shrink-0 bg-white self-center">
+                                <img src={sample.img} alt="" className="w-full h-full object-cover" />
+                              </div>
+                            )}
                           </div>
+                        ))
+                      )}
+                    </div>
 
-                          {/* Right Side: Image only if available */}
-                          {item.image_url && (
-                            <div className="w-16 h-16 rounded-[14px] overflow-hidden shrink-0 bg-white shadow-2xs self-center">
-                              <img src={item.image_url} alt="" className="w-full h-full object-cover" />
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })
-                  ) : (
-                    /* Default Realistic Cards */
-                    [
-                      { name: 'Special Tibs', price: '450 ETB', img: null },
-                      { name: 'Doro Wat', price: '560 ETB', img: null },
-                      { name: 'House Burger', price: '380 ETB', img: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=150' }
-                    ].map((sample, idx) => (
-                      <div key={idx} className={`bg-[#F7ECE1] p-2.5 flex items-stretch justify-between gap-2.5 border border-[#EFE6DD]/60 ${cardRadius}`}>
-                        <div className="flex-1 flex flex-col justify-between py-0.5 min-w-0">
-                          <h3 className="font-bold text-xs text-[#1E1E1E] truncate">{sample.name}</h3>
-                          <div className="flex items-center justify-between pt-1.5 mt-auto">
-                            <span className="font-bold text-xs text-[#1E1E1E]">{sample.price}</span>
-                            <button 
-                              type="button" 
-                              className="w-6 h-6 rounded-full text-white flex items-center justify-center font-bold text-xs"
-                              style={{ backgroundColor: primaryColor }}
-                            >
-                              +
-                            </button>
-                          </div>
-                        </div>
-                        {sample.img && (
-                          <div className="w-16 h-16 rounded-[14px] overflow-hidden shrink-0 bg-white self-center">
-                            <img src={sample.img} alt="" className="w-full h-full object-cover" />
-                          </div>
-                        )}
+                    {/* Floating Cart Simulation Bar */}
+                    <div 
+                      className="p-2.5 rounded-xl text-white font-bold text-xs flex items-center justify-between shadow-md mt-2"
+                      style={{ backgroundColor: activeBrand.primary || '#143D2B', color: '#FFFFFF' }}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="w-5 h-5 rounded-full bg-white/20 text-white flex items-center justify-center text-[10px]">2</span>
+                        <span>View Basket</span>
                       </div>
-                    ))
-                  )}
-                </div>
+                      <span>ETB 1,010.00</span>
+                    </div>
 
-                {/* Bottom Nav Simulation */}
-                <div className="pt-2">
-                  <div className="bg-white/90 border border-[#E8DCD2] rounded-full py-1 px-4 flex justify-around shadow-2xs">
-                    <span className="text-[9px] font-bold text-[#E86315]">Menu</span>
-                    <span className="text-[9px] font-bold text-gray-400">Bill</span>
+                    {/* Bottom Nav Simulation */}
+                    <div className="pt-1">
+                      <div className="border rounded-full py-1.5 px-4 flex justify-around shadow-2xs"
+                        style={{ backgroundColor: activeBrand.card || '#FFFFFF', borderColor: activeBrand.border || '#E5E7EB' }}
+                      >
+                        <span className="text-[10px] font-extrabold" style={{ color: activeBrand.primary || '#143D2B' }}>Menu</span>
+                        <span className="text-[10px] font-bold" style={{ color: activeBrand.muted_text || '#6B7280' }}>Bill</span>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
 
-              {/* Home indicator bar */}
-              <div className="w-24 h-1 bg-slate-400 rounded-full mx-auto my-1.5 z-20 shrink-0"></div>
-            </div>
+                  {/* Home indicator bar */}
+                  <div className="w-24 h-1 bg-slate-400 rounded-full mx-auto my-1.5 z-20 shrink-0" />
+                </div>
+              );
+            })()}
 
             {/* Branded Acrylic Standee Preview */}
             <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between">
@@ -3397,7 +3420,8 @@ function AddRestaurantModal({ onClose, onRefresh }) {
       trial_days: planType === 'trial' ? (parseInt(trialDays, 10) || 14) : null,
       expiration_date: formattedExpiration,
       total_tables: 10,
-      status: 'active'
+      status: 'active',
+      admin_pin: adminPin.trim() || null
     };
 
     try {
@@ -3410,22 +3434,31 @@ function AddRestaurantModal({ onClose, onRefresh }) {
 
       if (error) throw error;
 
-      // Insert a dedicated admin staff entry for each branch PIN
-      if (branchStructure === 'multi') {
-        const staffInserts = branches.map(b => ({
-          restaurant_id: newRest.id,
-          name: `${b.name} Manager`,
-          role: 'admin',
-          pin: b.pin.trim()
-        }));
-        await supabase.from('staff').insert(staffInserts);
-      } else {
-        await supabase.from('staff').insert({
-          restaurant_id: newRest.id,
-          name: ownerName.trim() || 'Main Admin',
-          role: 'admin',
-          pin: adminPin.trim()
-        });
+      if (adminPin.trim()) {
+        const { data: existingStaff } = await supabase
+          .from('staff')
+          .select('id, role')
+          .eq('restaurant_id', newRest.id)
+          .in('role', ['admin', 'manager'])
+          .limit(1);
+
+        if (existingStaff && existingStaff.length > 0) {
+          await supabase
+            .from('staff')
+            .update({
+              pin: adminPin.trim()
+            })
+            .eq('id', existingStaff[0].id);
+        } else {
+          await supabase
+            .from('staff')
+            .insert({
+              restaurant_id: newRest.id,
+              name: 'Store Manager',
+              role: 'manager',
+              pin: adminPin.trim()
+            });
+        }
       }
 
       setSaving(false);
@@ -3655,7 +3688,40 @@ function ManageRestaurantModal({ restaurant, adminPin: existingPin, onClose, onR
     return [{ id: 'b-1', name: 'Main Branch (HQ)', pin: existingPin || '1234', isHQ: true }];
   });
   const [adminPin, setAdminPin] = useState(restaurant.admin_pin || existingPin || '');
+  const [showAdminPin, setShowAdminPin] = useState(false);
+  const [restaurantStaff, setRestaurantStaff] = useState([]);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!restaurant?.id) return;
+    const fetchStaff = async () => {
+      const { data } = await supabase
+        .from('staff')
+        .select('*')
+        .eq('restaurant_id', restaurant.id);
+      if (data) setRestaurantStaff(data);
+    };
+    fetchStaff();
+  }, [restaurant]);
+
+  // Unique PIN Generator that avoids any existing staff PINs in this restaurant
+  const generateUniquePin = () => {
+    // Get all existing pins for this restaurant to avoid collision
+    const existingPins = new Set(
+      (restaurantStaff || []).map(s => String(s.pin).trim())
+    );
+    
+    let newPin = '';
+    let attempts = 0;
+    
+    do {
+      // Generate a random 4-digit string from 1000 to 9999
+      newPin = String(Math.floor(1000 + Math.random() * 9000));
+      attempts++;
+    } while (existingPins.has(newPin) && attempts < 100);
+
+    setAdminPin(newPin);
+  };
 
   // Auto-update default fee when branch count changes, unless manually modified
   const handleBranchStructureChange = (val) => {
@@ -3726,64 +3792,46 @@ function ManageRestaurantModal({ restaurant, adminPin: existingPin, onClose, onR
 
       if (error) throw error;
 
-      if (branchStructure === 'single' && adminPin.trim()) {
-        // Upsert admin staff so there is ALWAYS a valid record in staff table
-        const { data: existingAdmin } = await supabase
+      if (adminPin.trim()) {
+        // Synchronize the Admin/Manager record in the staff table SAFELY
+        const { data: existingStaff } = await supabase
           .from('staff')
-          .select('id')
+          .select('id, role')
           .eq('restaurant_id', restaurant.id)
-          .eq('role', 'admin')
-          .maybeSingle();
+          .in('role', ['admin', 'manager'])
+          .limit(1);
 
-        if (existingAdmin) {
-          await supabase
+        if (existingStaff && existingStaff.length > 0) {
+          // UPDATE the existing manager record (DO NOT INSERT)
+          const { error: staffUpdateError } = await supabase
             .from('staff')
-            .update({ pin: adminPin.trim() })
-            .eq('id', existingAdmin.id);
+            .update({
+              pin: adminPin.trim()
+            })
+            .eq('id', existingStaff[0].id);
+
+          if (staffUpdateError) throw staffUpdateError;
         } else {
-          await supabase
+          // Only insert if no admin/manager record existed at all
+          const { error: staffInsertError } = await supabase
             .from('staff')
             .insert({
               restaurant_id: restaurant.id,
-              name: `${restaurant.name} Admin`,
-              role: 'admin',
+              name: 'Store Manager',
+              role: 'manager',
               pin: adminPin.trim()
             });
-        }
-      } else if (branchStructure === 'multi') {
-        for (const b of branches) {
-          const staffName = `${b.name} Manager`;
-          const { data: existingStaff } = await supabase
-            .from('staff')
-            .select('id')
-            .eq('restaurant_id', restaurant.id)
-            .eq('name', staffName)
-            .limit(1);
 
-          if (existingStaff && existingStaff.length > 0) {
-            await supabase
-              .from('staff')
-              .update({ pin: b.pin.trim() })
-              .eq('id', existingStaff[0].id);
-          } else {
-            await supabase
-              .from('staff')
-              .insert({
-                restaurant_id: restaurant.id,
-                name: staffName,
-                role: 'admin',
-                pin: b.pin.trim()
-              });
-          }
+          if (staffInsertError) throw staffInsertError;
         }
       }
 
       setSaving(false);
       onRefresh();
       onClose();
-    } catch (error) {
-      console.error("Update Error:", error);
-      alert(`Update failed: ${error.message}`);
+    } catch (err) {
+      console.error("Update Error:", err);
+      alert(err.message || "Failed to update restaurant");
       setSaving(false);
     }
   };
@@ -3854,16 +3902,49 @@ function ManageRestaurantModal({ restaurant, adminPin: existingPin, onClose, onR
           />
 
           {branchStructure === 'single' ? (
-            <LightInput 
-              label="Admin PIN Access Code" 
-              value={adminPin} 
-              onChange={e => setAdminPin(e.target.value.replace(/\D/g, '').slice(0, 4))} 
-              placeholder="e.g. 1234" 
-              type="password"
-              inputMode="numeric"
-              maxLength={4} 
-              className="font-mono text-blue-600 font-bold tracking-widest" 
-            />
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-bold text-gray-700">
+                  Admin PIN Access Code
+                </label>
+                
+                {/* 3. Unique PIN Generator Button */}
+                <button
+                  type="button"
+                  onClick={generateUniquePin}
+                  className="text-[11px] font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+                  title="Generate conflict-free 4-digit PIN"
+                >
+                  <Sparkles className="w-3 h-3 text-amber-500" />
+                  <span>Generate Unique PIN</span>
+                </button>
+              </div>
+
+              <div className="relative">
+                <input
+                  type={showAdminPin ? "text" : "password"}
+                  maxLength={4}
+                  value={adminPin}
+                  onChange={(e) => setAdminPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="4-digit PIN"
+                  className="w-full bg-white border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm font-mono tracking-widest text-gray-900 focus:outline-none focus:border-blue-500 pr-10 transition-colors"
+                />
+
+                {/* 2. Eye Icon to View / Hide PIN */}
+                <button
+                  type="button"
+                  onClick={() => setShowAdminPin(!showAdminPin)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1 rounded-md transition-colors"
+                  aria-label={showAdminPin ? "Hide PIN" : "Show PIN"}
+                >
+                  {showAdminPin ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </div>
           ) : (
             <div className="space-y-3 pt-1 border-t border-slate-200">
               <div className="flex items-center justify-between gap-2">

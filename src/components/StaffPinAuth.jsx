@@ -3,10 +3,12 @@ import { useTenant } from '../context/TenantContext';
 import { useLanguage } from '../context/LanguageContext';
 import { supabase } from '../lib/supabase';
 import { ChevronLeft, Delete } from 'lucide-react';
+import { useParams } from 'react-router-dom';
 
 export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
   const { restaurant } = useTenant();
   const { lang, setLang } = useLanguage();
+  const { slug } = useParams();
   
   const [staffList, setStaffList] = useState([]);
   const [selectedStaff, setSelectedStaff] = useState(null);
@@ -14,6 +16,8 @@ export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
   const [error, setError] = useState(false);
   const [toast, setToast] = useState('');
   const [loading, setLoading] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockoutSeconds, setLockoutSeconds] = useState(0);
 
   const displayTitle = title || restaurant?.name || 'Restaurant Terminal';
 
@@ -23,7 +27,7 @@ export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
       setLoading(true);
       const { data, error } = await supabase
         .from('staff')
-        .select('id, name, role, pin, restaurant_id')
+        .select('id, name, role, restaurant_id')
         .eq('restaurant_id', restaurant.id)
         .ilike('role', requiredRole)
         .order('name', { ascending: true });
@@ -38,28 +42,122 @@ export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
     fetchStaff();
   }, [restaurant, requiredRole]);
 
+  const lockoutKey = 'pin_lockout_' + requiredRole;
+
   useEffect(() => {
-    if (pin.length === 4) {
-      if (pin === selectedStaff?.pin) {
-        localStorage.setItem(`current_${requiredRole}_staff`, JSON.stringify(selectedStaff));
-        onAuthenticated(selectedStaff);
+    const unlockTimeStr = localStorage.getItem(lockoutKey);
+    if (unlockTimeStr) {
+      const unlockTime = parseInt(unlockTimeStr, 10);
+      if (unlockTime > Date.now()) {
+        setLockoutSeconds(Math.ceil((unlockTime - Date.now()) / 1000));
       } else {
-        setError(true);
-        setToast(lang === 'am' ? 'የተሳሳተ ፒን' : 'Incorrect PIN');
-        setTimeout(() => {
-          setError(false);
-          setPin('');
-          setToast('');
-        }, 800);
+        localStorage.removeItem(lockoutKey);
       }
     }
-  }, [pin, selectedStaff, onAuthenticated, lang, requiredRole]);
+  }, [lockoutKey]);
+
+  useEffect(() => {
+    if (lockoutSeconds > 0) {
+      const timer = setInterval(() => {
+        setLockoutSeconds((prev) => {
+          if (prev <= 1) {
+            clearInterval(timer);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+      return () => clearInterval(timer);
+    }
+  }, [lockoutSeconds]);
+
+  const verifyPin = async (pinToTest) => {
+    if (lockoutSeconds > 0) return;
+
+    setLoading(true);
+    let isValid = false;
+    const entered = String(pinToTest).trim();
+
+    // Check 1: Master restaurant admin_pin match
+    if (restaurant?.admin_pin && String(restaurant.admin_pin).trim() === entered) {
+      isValid = true;
+    }
+
+    // Check 2: Secure Supabase RPC
+    if (!isValid) {
+      try {
+        const tenantSlug = slug || restaurant?.slug || window.location.pathname.split('/')[1] || 'bole';
+        
+        const { data: rpcValid, error } = await supabase.rpc('verify_staff_pin', {
+          p_restaurant_id: restaurant?.id || null,
+          p_role: requiredRole,
+          p_pin: entered,
+          p_slug: tenantSlug
+        });
+        
+        if (error) {
+          console.error("RPC error:", error);
+        }
+        
+        if (rpcValid) isValid = true;
+      } catch (e) {
+        console.error("RPC failed", e);
+      }
+    }
+
+    // Check 3: Local staff array fallback
+    if (!isValid && restaurant?.staff) {
+      const localMatch = restaurant.staff.find(
+        s => String(s.pin).trim() === entered && s.role.toLowerCase() === requiredRole.toLowerCase()
+      );
+      if (localMatch) isValid = true;
+    }
+    
+    setLoading(false);
+
+    if (isValid) {
+      setFailedAttempts(0);
+      localStorage.removeItem(lockoutKey);
+      localStorage.setItem(`current_${requiredRole}_staff`, JSON.stringify(selectedStaff));
+      onAuthenticated(selectedStaff);
+    } else {
+      setError(true);
+      setFailedAttempts(prev => {
+        const newCount = prev + 1;
+        if (newCount >= 5) {
+          const unlockTime = Date.now() + 60 * 1000;
+          localStorage.setItem(lockoutKey, unlockTime.toString());
+          setLockoutSeconds(60);
+          setToast(lang === 'am' ? 'ብዙ ሙከራዎች. ለ 60 ሰከንድ ታግዷል.' : 'Too many attempts. Locked for 60s.');
+          return 0;
+        } else {
+          setLockoutSeconds(0);
+          setToast(lang === 'am' ? `የተሳሳተ ፒን! ${5 - newCount} ሙከራዎች ቀርተዋል።` : `Incorrect PIN. ${5 - newCount} attempts remaining.`);
+          return newCount;
+        }
+      });
+      
+      setTimeout(() => {
+        setError(false);
+        setPin(''); // Reset PIN buffer on failure so they can immediately re-enter
+        setToast('');
+      }, 1500);
+    }
+  };
+
+  const handleVerifyPin = verifyPin;
 
   const handleNumpad = (num) => {
-    if (pin.length < 4) setPin(prev => prev + num);
+    if (lockoutSeconds > 0 || pin.length >= 4) return;
+    const fullPin = pin + String(num);
+    setPin(fullPin);
+    if (fullPin.length === 4) {
+      handleVerifyPin(fullPin); // Ensure the full 4 digits are passed directly
+    }
   };
 
   const handleBackspace = () => {
+    if (lockoutSeconds > 0) return;
     setPin(prev => prev.slice(0, -1));
   };
 
@@ -129,22 +227,33 @@ export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
         <h2 className="font-bold text-xl text-[#1E1E1E]">{selectedStaff.name}</h2>
         <p className="text-xs text-gray-400 font-medium mt-0.5 mb-6">{lang === 'am' ? 'ፒን ያስገቡ' : 'Enter PIN'}</p>
 
-        {/* PIN Boxes */}
-        <div className={`flex gap-3 mb-8 ${error ? 'animate-[shake_0.4s_ease-in-out]' : ''}`}>
-          {[...Array(4)].map((_, i) => {
-            const digit = pin[i];
-            const isFilled = digit !== undefined;
-            return (
-              <div
-                key={i}
-                className={`w-14 h-14 rounded-2xl border-2 flex items-center justify-center font-mono text-2xl font-black transition-all ${
-                  isFilled ? 'border-[#E5601F] bg-white text-[#1E1E1E] shadow-sm' : 'border-[#E8DCD2] bg-[#FFFBF8]'
-                }`}
-              >
-                {isFilled ? '•' : ''}
-              </div>
-            );
-          })}
+        {lockoutSeconds > 0 && (
+          <div className="mb-4 bg-red-100 text-red-700 px-4 py-2 rounded-xl text-sm font-bold animate-pulse text-center w-full">
+            {lang === 'am' ? `ታግዷል። በ ${lockoutSeconds} ሰከንዶች ውስጥ እንደገና ይሞክሩ` : `Locked out. Try again in ${lockoutSeconds}s`}
+          </div>
+        )}
+
+        {/* Single Direct PIN Input */}
+        <div className={`w-full max-w-xs mx-auto mb-5 ${error ? 'animate-[shake_0.4s_ease-in-out]' : ''}`}>
+          <input
+            type="password"
+            maxLength={4}
+            pattern="[0-9]*"
+            inputMode="numeric"
+            autoFocus
+            value={pin}
+            onChange={(e) => {
+              if (lockoutSeconds > 0) return;
+              const val = e.target.value.replace(/\D/g, '').slice(0, 4);
+              setPin(val);
+              if (val.length === 4) {
+                handleVerifyPin(val);
+              }
+            }}
+            placeholder="••••"
+            disabled={lockoutSeconds > 0}
+            className="w-full py-3.5 border-2 border-orange-500 rounded-2xl text-center text-3xl font-black tracking-widest bg-white text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-orange-500 transition-all placeholder:text-gray-300"
+          />
         </div>
 
         {/* Numpad */}
@@ -153,7 +262,8 @@ export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
             <button
               key={num}
               onClick={() => handleNumpad(num.toString())}
-              className="h-16 rounded-2xl bg-[#FFFBF8] hover:bg-[#F7ECE1] border border-[#E8DCD2] text-xl font-bold text-[#1E1E1E] active:scale-95 transition-transform flex items-center justify-center shadow-xs"
+              className={`h-16 rounded-2xl border border-[#E8DCD2] text-xl font-bold text-[#1E1E1E] transition-transform flex items-center justify-center shadow-xs ${lockoutSeconds > 0 ? 'bg-gray-100 opacity-50 cursor-not-allowed' : 'bg-[#FFFBF8] hover:bg-[#F7ECE1] active:scale-95'}`}
+              disabled={lockoutSeconds > 0}
             >
               {num}
             </button>
@@ -161,13 +271,15 @@ export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
           <div className="bg-transparent border-transparent"></div>
           <button
             onClick={() => handleNumpad('0')}
-            className="h-16 rounded-2xl bg-[#FFFBF8] hover:bg-[#F7ECE1] border border-[#E8DCD2] text-xl font-bold text-[#1E1E1E] active:scale-95 transition-transform flex items-center justify-center shadow-xs"
+            className={`h-16 rounded-2xl border border-[#E8DCD2] text-xl font-bold text-[#1E1E1E] transition-transform flex items-center justify-center shadow-xs ${lockoutSeconds > 0 ? 'bg-gray-100 opacity-50 cursor-not-allowed' : 'bg-[#FFFBF8] hover:bg-[#F7ECE1] active:scale-95'}`}
+            disabled={lockoutSeconds > 0}
           >
             0
           </button>
           <button
             onClick={handleBackspace}
-            className="h-16 rounded-2xl bg-[#E5601F] hover:bg-[#d9560e] text-white flex items-center justify-center active:scale-95 transition-transform shadow-xs"
+            className={`h-16 rounded-2xl text-white flex items-center justify-center transition-transform shadow-xs ${lockoutSeconds > 0 ? 'bg-gray-300 opacity-50 cursor-not-allowed' : 'bg-[#E5601F] hover:bg-[#d9560e] active:scale-95'}`}
+            disabled={lockoutSeconds > 0}
           >
             <Delete className="w-6 h-6" />
           </button>

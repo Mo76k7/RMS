@@ -6,10 +6,11 @@ import {
   Calculator, ShieldCheck, Printer, Search, Clock, 
   Image as ImageIcon, X, ChevronRight, CheckSquare, 
   Landmark, Lock, Receipt, Smartphone, Check, 
-  Plus, Minus, MessageSquare, PlusCircle, ZoomIn, Copy
+  Plus, Minus, MessageSquare, PlusCircle, ZoomIn, Copy,
+  Upload, Utensils, CheckCircle
 } from 'lucide-react';
 import StaffPinAuth from '../components/StaffPinAuth';
-
+import { copyTextToClipboard } from '../utils/clipboard';
 function timeAgo(dateString, lang) {
   if (!dateString) return '';
   const diffMs = new Date() - new Date(dateString);
@@ -37,11 +38,18 @@ function PaymentMethodBadge({ method }) {
   );
 }
 
-export default function Cashier() {
+export default function Cashier({ initialStaff = null, embedded = false }) {
   const { restaurant } = useTenant();
   const { lang, setLang } = useLanguage();
   
-  const [staff, setStaff] = useState(null);
+  const [staff, setStaff] = useState(initialStaff);
+
+  useEffect(() => {
+    if (initialStaff) {
+      setStaff(initialStaff);
+    }
+  }, [initialStaff]);
+  
   const [activeTab, setActiveTab] = useState('orders');
   
   const [unpaidOrders, setUnpaidOrders] = useState([]);
@@ -63,6 +71,7 @@ export default function Cashier() {
 
   // Auto-print preference state (persisted to localStorage)
   const [autoPrint, setAutoPrint] = useState(() => localStorage.getItem('cashier_auto_print') === 'true');
+  const [showShiftModal, setShowShiftModal] = useState(false);
 
   const toggleAutoPrint = () => {
     setAutoPrint(prev => {
@@ -72,9 +81,9 @@ export default function Cashier() {
     });
   };
 
-  const copyToClipboard = (text) => {
+  const copyToClipboard = async (text) => {
     if (!text) return;
-    navigator.clipboard.writeText(text);
+    await copyTextToClipboard(text);
     setCopiedRef(text);
     setTimeout(() => setCopiedRef(null), 2000);
   };
@@ -119,17 +128,18 @@ export default function Cashier() {
     return () => supabase.removeChannel(channel);
   }, [restaurant, staff]);
 
-  if (!staff) {
-    return <StaffPinAuth onAuthenticated={(staff) => setStaff(staff)} requiredRole="cashier" />;
-  }
-
   // ── Table-wide settlement (clears all unpaid/requested rounds for a table) ──
+  const [isSettling, setIsSettling] = useState(false);
+
   const handleSettleTable = async (tableNo, method) => {
-    const updatePayload = {
-      payment_status: 'paid',
-      payment_method: method,
-      cashier_name: staff.name,
-    };
+    if (isSettling) return;
+    setIsSettling(true);
+    try {
+      const updatePayload = {
+        payment_status: 'paid',
+        payment_method: method,
+        cashier_name: staff.name,
+      };
 
     const targetOrders = unpaidOrders.filter(o => String(o.table_number) === String(tableNo));
 
@@ -159,41 +169,114 @@ export default function Cashier() {
         handlePrint(sampleOrder);
       }
     }
-    setShowDigitalModal(null);
+    } catch (err) {
+      console.error('Settlement error:', err);
+    } finally {
+      setIsSettling(false);
+      setShowDigitalModal(null);
+    }
   };
 
   // ── Verify tab: approve or reject ──
-  const handleVerifyTable = async (tableNo, approved, sampleOrder = null) => {
-    const updatePayload = approved
-      ? {
+  const handleApproveReceipt = async (orderId) => {
+    if (isSettling) return;
+    setIsSettling(true);
+    try {
+      const { error } = await supabase
+        .from('orders')
+        .update({
           payment_status: 'paid',
-          cashier_name: staff.name,
-        }
-      : {
-          payment_status: 'unpaid',
-          payment_method: null,
-          payment_reference: null,
-          receipt_url: null,
-          collected_by_waiter: null
-        };
+          cashier_name: staff?.name || 'Cashier',
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', orderId);
 
-    const { error } = await supabase
+      if (error) throw error;
+      setVerifyOrders(prev => prev.filter(o => o.id !== orderId));
+    } catch (err) {
+      console.error('Error verifying receipt:', err);
+      alert('Failed to approve receipt: ' + err.message);
+    } finally {
+      setIsSettling(false);
+    }
+  };
+
+  const handleRejectReceipt = async (orderId) => {
+    if (isSettling) return;
+    
+    const reason = window.prompt(lang === 'am' ? "የክፍያ ውድቅ ማድረጊያ ምክንያት:" : "Reason for rejecting receipt (e.g., Invalid transaction ID, wrong amount):");
+    if (reason === null) return;
+    
+    setIsSettling(true);
+
+    try {
+      const { error } = await supabase
+        .from('orders')
+        .update({
+          payment_status: 'rejected',
+          rejection_reason: reason || 'Receipt verification failed',
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', orderId);
+
+      if (error) throw error;
+      setVerifyOrders(prev => prev.filter(o => o.id !== orderId));
+    } catch (err) {
+      console.error('Error rejecting receipt:', err);
+      alert('Failed to reject receipt: ' + err.message);
+    } finally {
+      setIsSettling(false);
+    }
+  };
+
+  const handleVerifyTable = async (tableNo, approved, sampleOrder = null) => {
+    if (isSettling) return;
+
+    let updatePayload = {};
+
+    if (approved) {
+      updatePayload = {
+        payment_status: 'paid',
+        cashier_name: staff?.name || 'Cashier',
+        updated_at: new Date().toISOString()
+      };
+    } else {
+      const reason = window.prompt(lang === 'am' ? "የክፍያ ውድቅ ማድረጊያ ምክንያት:" : "Reason for rejecting receipt (e.g., Invalid transaction ID, wrong amount):");
+      if (reason === null) return; // User cancelled prompt
+
+      updatePayload = {
+        payment_status: 'rejected',
+        rejection_reason: reason || 'Receipt verification failed',
+        updated_at: new Date().toISOString()
+      };
+    }
+
+    setIsSettling(true);
+
+    try {
+      const { error } = await supabase
       .from('orders')
       .update(updatePayload)
       .eq('restaurant_id', restaurant.id)
       .eq('table_number', tableNo)
-      .in('payment_status', ['pending_verification', 'verifying']);
+      .in('payment_status', ['pending_verification', 'verifying', 'unpaid', 'requested']);
 
     if (!error) {
       setVerifyOrders(prev => prev.filter(o => String(o.table_number) !== String(tableNo)));
-      // Auto-print ONLY if autoPrint is enabled
-      if (approved && sampleOrder && autoPrint) {
-        handlePrint(sampleOrder);
-      } else if (!approved) {
+      if (approved) {
+        if (sampleOrder && autoPrint) {
+          handlePrint(sampleOrder);
+        }
+      } else {
         alert(lang === 'am' ? `ክፍያ ውድቅ ተደርጓል (ጠረጴዛ ${tableNo})` : `Payment rejected for Table ${tableNo}`);
       }
     } else {
       alert(`Verification action failed: ${error.message}`);
+    }
+    } catch (err) {
+      console.error('Verification error:', err);
+    } finally {
+      setIsSettling(false);
     }
   };
 
@@ -279,10 +362,41 @@ export default function Cashier() {
   });
 
   // ── Settled tab: shift metrics ──
-  const shiftTotal = settledOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
-  const shiftCash  = settledOrders.filter(o => o.payment_method === 'cash').reduce((s, o) => s + Number(o.total_amount || 0), 0);
-  const shiftTelebirr = settledOrders.filter(o => o.payment_method === 'telebirr').reduce((s, o) => s + Number(o.total_amount || 0), 0);
-  const shiftBank  = settledOrders.filter(o => o.payment_method === 'cbe' || o.payment_method === 'bank').reduce((s, o) => s + Number(o.total_amount || 0), 0);
+  const PRIMARY_METHODS = ['cash', 'telebirr', 'cbe', 'bank'];
+
+  const shiftCashTotal = settledOrders
+    .filter(o => (o.payment_method || '').toLowerCase() === 'cash')
+    .reduce((sum, o) => sum + (parseFloat(o.total_amount) || 0), 0);
+
+  const shiftTelebirrTotal = settledOrders
+    .filter(o => (o.payment_method || '').toLowerCase() === 'telebirr')
+    .reduce((sum, o) => sum + (parseFloat(o.total_amount) || 0), 0);
+
+  const shiftCbeTotal = settledOrders
+    .filter(o => {
+      const m = (o.payment_method || '').toLowerCase();
+      return m === 'cbe' || m === 'cbe birr' || m === 'bank';
+    })
+    .reduce((sum, o) => sum + (parseFloat(o.total_amount) || 0), 0);
+
+  const customTenderOrders = settledOrders.filter(o => {
+    const m = (o.payment_method || '').toLowerCase();
+    return !PRIMARY_METHODS.includes(m) && m !== 'cbe birr';
+  });
+
+  const customTenderBreakdown = customTenderOrders.reduce((acc, o) => {
+    const method = o.payment_method || 'Other';
+    acc[method] = (acc[method] || 0) + (parseFloat(o.total_amount) || 0);
+    return acc;
+  }, {});
+
+  const shiftCustomTotal = customTenderOrders.reduce((sum, o) => sum + (parseFloat(o.total_amount) || 0), 0);
+  const shiftTotal = shiftCashTotal + shiftTelebirrTotal + shiftCbeTotal + shiftCustomTotal;
+
+  // Backward compatibility alias variables for existing views
+  const shiftCash = shiftCashTotal;
+  const shiftTelebirr = shiftTelebirrTotal;
+  const shiftBank = shiftCbeTotal;
 
   const getEmptyState = (message, Icon) => (
     <div className="flex flex-col items-center justify-center py-20 text-text-muted">
@@ -291,50 +405,129 @@ export default function Cashier() {
     </div>
   );
 
+  if (!staff) {
+    return <StaffPinAuth onAuthenticated={(staff) => setStaff(staff)} requiredRole="cashier" />;
+  }
+
   return (
-    <div className="min-h-screen bg-[#FFF5EC] flex flex-col font-sans pb-24">
-      <header className="bg-white border-b border-border-tint sticky top-0 z-30 shadow-sm">
-        <div className="p-4 flex items-center justify-between w-full md:max-w-5xl lg:max-w-7xl mx-auto">
-          <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-brand-primary rounded-full flex items-center justify-center text-white shadow-sm">
-            <Calculator className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-lg font-extrabold text-text-dark leading-tight">{lang === 'am' ? 'ገንዘብ ተቀባይ' : 'Cashier Terminal'}</h1>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <div className="w-1.5 h-1.5 rounded-full bg-[#10B981]"></div>
-              <span className="text-xs font-bold text-text-muted">{lang === 'am' ? 'ሰራተኛ' : 'Staff'}: {staff.name}</span>
+    <div className={`min-h-screen bg-[#FFF5EC] flex flex-col font-sans pb-24 ${embedded ? 'bg-transparent min-h-0 pb-6' : ''}`}>
+      {!embedded && (
+        <header className="bg-white border-b border-border-tint sticky top-0 z-30 shadow-sm">
+          <div className="p-4 flex items-center justify-between w-full md:max-w-5xl lg:max-w-7xl mx-auto">
+            <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-brand-primary rounded-full flex items-center justify-center text-white shadow-sm">
+              <Calculator className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-lg font-extrabold text-text-dark leading-tight">{lang === 'am' ? 'ገንዘብ ተቀባይ' : 'Cashier Terminal'}</h1>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <div className="w-1.5 h-1.5 rounded-full bg-[#10B981]"></div>
+                <span className="text-xs font-bold text-text-muted">{lang === 'am' ? 'ሰራተኛ' : 'Staff'}: {staff.name}</span>
+              </div>
             </div>
           </div>
-        </div>
-        <div className="flex gap-2 items-center">
-          {/* Auto-print Quick Toggle */}
+          <div className="flex gap-2 items-center">
+            {/* Auto-print Quick Toggle */}
+            <button
+              type="button"
+              onClick={toggleAutoPrint}
+              className={`px-3 h-10 border rounded-xl font-bold text-xs transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer ${
+                autoPrint 
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100' 
+                  : 'bg-gray-50 text-gray-500 border-border-tint hover:bg-gray-100'
+              }`}
+              title={lang === 'am' ? 'ከክፍያ በኋላ ደረሰኝ በራሱ ይትመተም' : 'Auto-Print receipt after settlement'}
+            >
+              <Printer className="w-4 h-4" />
+              <span className="hidden sm:inline">
+                {autoPrint 
+                  ? (lang === 'am' ? 'ራስ-ሰር ደረሰኝ: በርቷል' : 'Auto-Print: ON') 
+                  : (lang === 'am' ? 'ራስ-ሰር ደረሰኝ: ጠፍቷል' : 'Auto-Print: OFF')}
+              </span>
+            </button>
+            <button onClick={() => setLang(lang === 'en' ? 'am' : 'en')} className="px-3 h-10 bg-white border border-border-tint text-text-dark hover:bg-gray-50 rounded-xl font-bold text-sm transition shadow-sm flex items-center justify-center">
+              {lang === 'en' ? 'አማ' : 'EN'}
+            </button>
+            <button onClick={() => setStaff(null)} className="w-10 h-10 bg-white border border-border-tint text-text-dark hover:bg-red-50 hover:text-red-600 hover:border-red-200 rounded-xl transition shadow-sm flex items-center justify-center">
+              <Lock className="w-4 h-4" />
+            </button>
+          </div>
+          </div>
+        </header>
+      )}
+
+      {embedded && (
+        <div className="bg-white p-3 rounded-2xl border border-gray-200 shadow-2xs mb-4 flex items-center justify-between gap-2 overflow-x-auto">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('orders')}
+              className={`px-4 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-2 ${
+                activeTab === 'orders' ? 'bg-orange-600 text-white shadow-xs' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              }`}
+            >
+              <Calculator className="w-4 h-4" />
+              <span>{lang === 'am' ? 'ትዕዛዞች' : 'Pending Bills'}</span>
+              {unpaidOrders.length > 0 && (
+                <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.5 rounded-full font-black">
+                  {unpaidOrders.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('verify')}
+              className={`px-4 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-2 ${
+                activeTab === 'verify' ? 'bg-amber-500 text-white shadow-xs' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>{lang === 'am' ? 'አረጋግጥ' : 'Approve Receipts'}</span>
+              {verifyOrders.length > 0 && (
+                <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.5 rounded-full font-black">
+                  {verifyOrders.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('direct')}
+              className={`px-4 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-2 ${
+                activeTab === 'direct' ? 'bg-orange-600 text-white shadow-xs' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              }`}
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span>{lang === 'am' ? 'ቀጥታ' : 'Walk-in / Direct POS'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('settled')}
+              className={`px-4 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-2 ${
+                activeTab === 'settled' ? 'bg-orange-600 text-white shadow-xs' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              }`}
+            >
+              <CheckSquare className="w-4 h-4" />
+              <span>{lang === 'am' ? 'የተከፈሉ' : 'Settled Orders'}</span>
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={toggleAutoPrint}
-            className={`px-3 h-10 border rounded-xl font-bold text-xs transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`px-3 py-2 border rounded-xl font-extrabold text-xs transition shadow-2xs flex items-center gap-1.5 shrink-0 ${
               autoPrint 
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100' 
-                : 'bg-gray-50 text-gray-500 border-border-tint hover:bg-gray-100'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-300' 
+                : 'bg-gray-50 text-gray-500 border-gray-200'
             }`}
-            title={lang === 'am' ? 'ከክፍያ በኋላ ደረሰኝ በራሱ ይትመተም' : 'Auto-Print receipt after settlement'}
           >
-            <Printer className="w-4 h-4" />
-            <span className="hidden sm:inline">
-              {autoPrint 
-                ? (lang === 'am' ? 'ራስ-ሰር ደረሰኝ: በርቷል' : 'Auto-Print: ON') 
-                : (lang === 'am' ? 'ራስ-ሰር ደረሰኝ: ጠፍቷል' : 'Auto-Print: OFF')}
-            </span>
-          </button>
-          <button onClick={() => setLang(lang === 'en' ? 'am' : 'en')} className="px-3 h-10 bg-white border border-border-tint text-text-dark hover:bg-gray-50 rounded-xl font-bold text-sm transition shadow-sm flex items-center justify-center">
-            {lang === 'en' ? 'አማ' : 'EN'}
-          </button>
-          <button onClick={() => setStaff(null)} className="w-10 h-10 bg-white border border-border-tint text-text-dark hover:bg-red-50 hover:text-red-600 hover:border-red-200 rounded-xl transition shadow-sm flex items-center justify-center">
-            <Lock className="w-4 h-4" />
+            <Printer className="w-3.5 h-3.5" />
+            <span>{autoPrint ? 'Auto-Print: ON' : 'Auto-Print: OFF'}</span>
           </button>
         </div>
-        </div>
-      </header>
+      )}
 
       <main className="flex-1 overflow-y-auto">
         {/* ── ORDERS TAB: grouped by table ── */}
@@ -388,10 +581,10 @@ export default function Cashier() {
                     </div>
 
                     <div className="grid grid-cols-2 gap-3 mt-auto">
-                      <button onClick={() => handleSettleTable(group.tableNo, 'cash')} className="py-3.5 bg-gray-900 text-white font-bold rounded-[16px] shadow-md hover:bg-black transition active:scale-95 text-sm">
+                      <button onClick={() => handleSettleTable(group.tableNo, 'cash')} disabled={isSettling} className="py-3.5 bg-gray-900 text-white font-bold rounded-[16px] shadow-md hover:bg-black transition active:scale-95 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
                         {lang === 'am' ? 'በጥሬ ገንዘብ' : 'Settle Cash'}
                       </button>
-                      <button onClick={() => setShowDigitalModal(group.tableNo)} className="py-3.5 bg-brand-primary text-white font-bold rounded-[16px] shadow-md hover:bg-orange-700 transition active:scale-95 text-sm flex items-center justify-center gap-2">
+                      <button onClick={() => setShowDigitalModal(group.tableNo)} disabled={isSettling} className="py-3.5 bg-brand-primary text-white font-bold rounded-[16px] shadow-md hover:bg-orange-700 transition active:scale-95 text-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
                         <Smartphone className="w-4 h-4" />
                         {lang === 'am' ? 'ዲጂታል ክፍያ' : 'Digital'}
                       </button>
@@ -544,18 +737,34 @@ export default function Cashier() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               {[
                 { label: lang === 'am' ? 'ጠቅላላ ሽያጭ' : 'Total Revenue', value: shiftTotal, color: 'text-brand-primary', bg: 'bg-brand-primary/5 border-brand-primary/20' },
-                { label: lang === 'am' ? 'ጥሬ ገንዘብ' : 'Cash', value: shiftCash, color: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200' },
-                { label: 'Telebirr', value: shiftTelebirr, color: 'text-[#00B4D8]', bg: 'bg-[#00B4D8]/5 border-[#00B4D8]/20' },
-                { label: lang === 'am' ? 'ባንክ / CBE' : 'CBE / Bank', value: shiftBank, color: 'text-[#6B21A8]', bg: 'bg-[#6B21A8]/5 border-[#6B21A8]/20' },
+                { label: lang === 'am' ? 'ጥሬ ገንዘብ' : 'Cash', value: shiftCashTotal, color: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200' },
+                { label: 'Telebirr', value: shiftTelebirrTotal, color: 'text-[#00B4D8]', bg: 'bg-[#00B4D8]/5 border-[#00B4D8]/20' },
+                { label: lang === 'am' ? 'ባንክ / CBE' : 'CBE / Bank', value: shiftCbeTotal, color: 'text-[#6B21A8]', bg: 'bg-[#6B21A8]/5 border-[#6B21A8]/20' },
+                ...Object.entries(customTenderBreakdown).map(([name, amount]) => ({
+                  label: name,
+                  value: amount,
+                  color: 'text-blue-900',
+                  bg: 'bg-blue-50 border-blue-200'
+                }))
               ].map((m, i) => (
                 <div key={i} className={`rounded-[18px] border p-4 ${m.bg}`}>
-                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-gray-500 mb-1">{m.label}</p>
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-gray-500 mb-1 capitalize">{m.label}</p>
                   <p className={`text-xl font-black ${m.color}`}>{m.value.toFixed(2)} <span className="text-xs font-bold">Br</span></p>
                 </div>
               ))}
             </div>
 
-            <h2 className="text-sm font-bold text-text-muted uppercase tracking-wider px-1">{lang === 'am' ? 'የዛሬ ሽያጭ' : 'Today\'s Sales'} ({settledOrders.length})</h2>
+            <div className="flex justify-between items-center px-1">
+              <h2 className="text-sm font-bold text-text-muted uppercase tracking-wider">{lang === 'am' ? 'የዛሬ ሽያጭ' : 'Today\'s Sales'} ({settledOrders.length})</h2>
+              <button
+                type="button"
+                onClick={() => setShowShiftModal(true)}
+                className="px-3 py-1.5 bg-brand-primary/10 text-brand-primary border border-brand-primary/20 rounded-xl text-xs font-bold hover:bg-brand-primary/20 transition flex items-center gap-1.5 cursor-pointer"
+              >
+                <Calculator className="w-3.5 h-3.5" />
+                <span>{lang === 'am' ? 'የክፍለ ጊዜ ዝርዝር' : 'Shift Summary'}</span>
+              </button>
+            </div>
 
             {settledOrders.length === 0 ? getEmptyState(lang === 'am' ? 'ምንም ሽያጭ የለም' : 'No settled orders yet', CheckSquare) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -593,23 +802,33 @@ export default function Cashier() {
               restaurant={restaurant}
               cashierStaff={staff}
               lang={lang}
-              onSettle={(order) => {
+              autoPrint={autoPrint}
+              onPrintReceipt={(order) => {
                 setReceiptOrder(order);
-                setTimeout(() => window.print(), 150);
+                setTimeout(() => window.print(), 120);
+              }}
+              onSettle={(order) => {
+                // Only trigger print dialog if autoPrint toggle is explicitly ON
+                if (autoPrint) {
+                  setReceiptOrder(order);
+                  setTimeout(() => window.print(), 120);
+                }
               }}
             />
           </div>
         )}
       </main>
 
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-border-tint pb-safe z-40 shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
-        <div className="flex justify-around items-center p-2 w-full md:max-w-5xl lg:max-w-7xl mx-auto">
-          <DockButton id="orders" icon={Calculator} label={lang==='am'?'ትዕዛዞች':'Orders'} active={activeTab === 'orders'} onClick={() => setActiveTab('orders')} badge={unpaidOrders.length} badgeColor="bg-brand-primary" />
-          <DockButton id="verify" icon={ShieldCheck} label={lang==='am'?'አረጋግጥ':'Verify'} active={activeTab === 'verify'} onClick={() => setActiveTab('verify')} badge={verifyOrders.length} badgeColor="bg-amber-500" />
-          <DockButton id="direct" icon={PlusCircle} label={lang==='am'?'ቀጥታ':'Direct'} active={activeTab === 'direct'} onClick={() => setActiveTab('direct')} />
-          <DockButton id="settled" icon={CheckSquare} label={lang==='am'?'የተከፈሉ':'Settled'} active={activeTab === 'settled'} onClick={() => setActiveTab('settled')} />
-        </div>
-      </nav>
+      {!embedded && (
+        <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-border-tint pb-safe z-40 shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
+          <div className="flex justify-around items-center p-2 w-full md:max-w-5xl lg:max-w-7xl mx-auto">
+            <DockButton id="orders" icon={Calculator} label={lang==='am'?'ትዕዛዞች':'Orders'} active={activeTab === 'orders'} onClick={() => setActiveTab('orders')} badge={unpaidOrders.length} badgeColor="bg-brand-primary" />
+            <DockButton id="verify" icon={ShieldCheck} label={lang==='am'?'አረጋግጥ':'Verify'} active={activeTab === 'verify'} onClick={() => setActiveTab('verify')} badge={verifyOrders.length} badgeColor="bg-amber-500" />
+            <DockButton id="direct" icon={PlusCircle} label={lang==='am'?'ቀጥታ':'Direct'} active={activeTab === 'direct'} onClick={() => setActiveTab('direct')} />
+            <DockButton id="settled" icon={CheckSquare} label={lang==='am'?'የተከፈሉ':'Settled'} active={activeTab === 'settled'} onClick={() => setActiveTab('settled')} />
+          </div>
+        </nav>
+      )}
 
       {/* ── Digital Payment Method Picker ── */}
       {showDigitalModal && (
@@ -696,6 +915,53 @@ export default function Cashier() {
         </div>
       )}
 
+      {/* ── Shift Summary Drawer Modal ── */}
+      {showShiftModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[4px] animate-[toastIn_0.25s_ease-out]" onClick={() => setShowShiftModal(false)}>
+          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-xl font-extrabold text-text-dark">{lang === 'am' ? 'የክፍለ ጊዜ ማጠቃለያ' : 'Shift Summary'}</h3>
+              <button onClick={() => setShowShiftModal(false)} className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center text-gray-500 hover:bg-gray-200">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2 mb-4 bg-gray-50 p-4 rounded-2xl border border-gray-100">
+              {/* Primary Tenders */}
+              <div className="flex justify-between py-1 text-xs">
+                <span className="text-gray-600">Cash:</span>
+                <span className="font-bold text-gray-900">{shiftCashTotal.toFixed(2)} Br</span>
+              </div>
+              <div className="flex justify-between py-1 text-xs">
+                <span className="text-gray-600">Telebirr:</span>
+                <span className="font-bold text-gray-900">{shiftTelebirrTotal.toFixed(2)} Br</span>
+              </div>
+              <div className="flex justify-between py-1 text-xs">
+                <span className="text-gray-600">CBE / Bank:</span>
+                <span className="font-bold text-gray-900">{shiftCbeTotal.toFixed(2)} Br</span>
+              </div>
+
+              {/* Dynamic Custom Tenders (Awash, BOA, Card, etc.) */}
+              {Object.entries(customTenderBreakdown).map(([name, amount]) => (
+                <div key={name} className="flex justify-between py-1 text-xs text-blue-900 bg-blue-50/50 px-2 rounded-lg">
+                  <span className="capitalize">{name}:</span>
+                  <span className="font-bold">{amount.toFixed(2)} Br</span>
+                </div>
+              ))}
+
+              <div className="border-t border-gray-200 pt-2.5 mt-2 flex justify-between text-sm font-extrabold text-gray-900">
+                <span>{lang === 'am' ? 'ጠቅላላ ገቢ' : 'Total Revenue'}:</span>
+                <span className="text-brand-primary">{shiftTotal.toFixed(2)} Br</span>
+              </div>
+            </div>
+
+            <button onClick={() => setShowShiftModal(false)} className="w-full py-3 bg-gray-900 text-white font-bold rounded-xl hover:bg-black transition text-xs">
+              {lang === 'am' ? 'ዝጋ' : 'Close'}
+            </button>
+          </div>
+        </div>
+      )}
+
       <style>{`
         @media print {
           body * { visibility: hidden; }
@@ -724,7 +990,7 @@ function DockButton({ icon: Icon, label, active, onClick, badge, badgeColor }) {
 }
 
 
-function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle }) {
+function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrint, onPrintReceipt }) {
   const [categories, setCategories] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
   const [selectedCat, setSelectedCat] = useState('all');
@@ -734,18 +1000,20 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle }) {
   const [orderType, setOrderType] = useState('takeaway');
   const [tableNumber, setTableNumber] = useState('Counter');
   const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [paymentReference, setPaymentReference] = useState('');
+  const [receiptFile, setReceiptFile] = useState(null);
+  const [receiptPreview, setReceiptPreview] = useState(null);
   const [paymentStatus, setPaymentStatus] = useState('paid');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [lastSettledOrder, setLastSettledOrder] = useState(null);
 
   // Auto-clear / restore table number when order type changes
   useEffect(() => {
     if (orderType === 'dine_in') {
-      // Clear "Counter" so cashier can type a table number immediately
       setTableNumber(prev => prev === 'Counter' ? '' : prev);
     } else {
-      // Restore sensible default when switching away from dine_in
-      setTableNumber(prev => prev.trim() === '' ? 'Counter' : prev);
+      setTableNumber('Counter');
     }
   }, [orderType]);
 
@@ -775,58 +1043,119 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle }) {
 
   const cartList = Object.values(cart);
   const subtotal = cartList.reduce((sum, item) => sum + (Number(item.price) * item.quantity), 0);
-  
+
+  const rawTaxRate = parseFloat(restaurant?.tax_rate) || 0;
+  const taxRateDecimal = rawTaxRate > 1 ? rawTaxRate / 100 : rawTaxRate;
+  const rawServiceRate = parseFloat(restaurant?.service_charge) || 0;
+  const serviceRateDecimal = rawServiceRate > 1 ? rawServiceRate / 100 : rawServiceRate;
+
+  const isServiceEnabled = Boolean(restaurant?.enable_service_charge || restaurant?.service_charge_enabled);
   const isTaxEnabled = Boolean(restaurant?.enable_tax);
-  const taxRate = isTaxEnabled ? (parseFloat(restaurant?.tax_rate) || 0) : 0;
-  const serviceRate = parseFloat(restaurant?.service_charge) || 0;
+  const taxMode = (restaurant?.tax_mode || restaurant?.vat_mode || 'inclusive').toLowerCase();
+  const isInclusive = taxMode === 'inclusive' || taxMode === 'price_includes_vat';
 
-  const taxAmount = (subtotal * taxRate) / 100;
-  const serviceAmount = (subtotal * serviceRate) / 100;
-  const grandTotal = subtotal + taxAmount + serviceAmount;
+  let serviceAmount = 0;
+  let taxAmount = 0;
+  let grandTotal = subtotal;
 
-  const handleRecordOrder = async (sendToKitchen = false) => {
+  if (isServiceEnabled) {
+    serviceAmount = subtotal * serviceRateDecimal;
+    grandTotal += serviceAmount;
+  }
+
+  if (isTaxEnabled) {
+    if (isInclusive) {
+      taxAmount = subtotal - (subtotal / (1 + taxRateDecimal));
+    } else {
+      taxAmount = subtotal * taxRateDecimal;
+      grandTotal += taxAmount;
+    }
+  }
+
+  const handleRecordOrder = async () => {
     if (cartList.length === 0) {
       alert(lang === 'am' ? 'ቢያንስ አንድ ምግብ ይምረጡ' : 'Please add at least one menu item.');
       return;
     }
+
+    if (orderType === 'dine_in' && !tableNumber.trim()) {
+      alert(lang === 'am' ? 'እባክዎ የጠረጴዛ ቁጥር ያስገቡ' : 'Please enter a Table Number for Dine-In.');
+      return;
+    }
+
     setSubmitting(true);
 
-    const payload = {
-      restaurant_id: restaurant.id,
-      table_number: tableNumber.trim() || 'Counter',
-      status: sendToKitchen ? 'pending' : 'served',
-      payment_status: paymentStatus,
-      payment_method: paymentMethod,
-      order_type: orderType,
-      waiter_name: cashierStaff?.name ? `Cashier (${cashierStaff.name})` : 'Direct Cashier',
-      notes: notes.trim() || null,
-      subtotal: subtotal,
-      tax_amount: taxAmount,
-      service_charge: serviceAmount,
-      total_amount: grandTotal,
-      items: cartList.map(i => ({ 
-        id: i.id, 
-        name: i.name_en || i.name_am, 
-        price: i.price, 
-        quantity: i.quantity 
-      }))
-    };
-
-    const { data: insertedRows, error } = await supabase.from('orders').insert(payload).select('*').single();
-    setSubmitting(false);
-
-    if (error) {
-      alert(`Failed to save manual order: ${error.message}`);
-    } else {
-      // Trigger thermal receipt print for Record & Settle (non-kitchen) orders
-      if (!sendToKitchen && insertedRows && onSettle) {
-        onSettle(insertedRows);
-      } else {
-        alert(lang === 'am' ? 'ትዕዛዙ ተመዝግቧል!' : 'Order successfully recorded!');
+    try {
+      let receiptUrl = null;
+      if (receiptFile && paymentStatus === 'paid') {
+        try {
+          const fileExt = receiptFile.name.split('.').pop();
+          const fileName = `direct-${Date.now()}.${fileExt}`;
+          const { data: uploadData } = await supabase.storage.from('payment-receipts').upload(fileName, receiptFile);
+          if (uploadData) {
+            const { data: publicData } = supabase.storage.from('payment-receipts').getPublicUrl(fileName);
+            receiptUrl = publicData?.publicUrl || uploadData.path;
+          }
+        } catch (uploadErr) {
+          console.error('Receipt upload failed:', uploadErr);
+        }
       }
-      setCart({});
-      setNotes('');
-      setTableNumber(orderType === 'dine_in' ? '' : 'Counter');
+
+      const finalTableNo = orderType === 'takeaway' ? 'Counter' : (tableNumber.trim() || 'Counter');
+
+      const payload = {
+        restaurant_id: restaurant.id,
+        table_number: finalTableNo,
+        status: 'pending', // Always send to kitchen KDS
+        payment_status: paymentStatus, // 'paid' or 'unpaid'
+        payment_method: paymentStatus === 'paid' ? (paymentMethod || 'cash') : null,
+        payment_reference: paymentStatus === 'paid' && paymentReference.trim() ? paymentReference.trim() : null,
+        receipt_url: receiptUrl,
+        order_type: orderType,
+        waiter_name: cashierStaff?.name ? `Cashier (${cashierStaff.name})` : 'Direct Cashier',
+        cashier_name: paymentStatus === 'paid' ? (cashierStaff?.name || 'Cashier') : null,
+        notes: notes.trim() || null,
+        subtotal: subtotal,
+        tax_amount: taxAmount,
+        service_charge: serviceAmount,
+        total_amount: grandTotal,
+        items: cartList.map(i => ({ 
+          id: i.id, 
+          name: i.name_en || i.name_am, 
+          price: i.price, 
+          quantity: i.quantity 
+        }))
+      };
+
+      const { data: insertedOrder, error } = await supabase.from('orders').insert(payload).select('*').single();
+
+      if (error) {
+        alert(`Failed to save order: ${error.message}`);
+      } else {
+        if (paymentStatus === 'paid') {
+          setLastSettledOrder(insertedOrder);
+          if (onSettle && insertedOrder) {
+            onSettle(insertedOrder);
+          }
+          if (!autoPrint) {
+            alert(lang === 'am' ? 'ክፍያው ተመዝግቧል፤ ወደ ማእድ ቤት ተልኳል!' : 'Payment recorded & order sent to kitchen!');
+          }
+        } else {
+          setLastSettledOrder(null);
+          alert(lang === 'am' ? 'ትዕዛዙ ወደ ማእድ ቤት ተልኳል (ያልተከፈለ)!' : 'Order sent to kitchen (Open Tab)!');
+        }
+        setCart({});
+        setNotes('');
+        setPaymentReference('');
+        setReceiptFile(null);
+        setReceiptPreview(null);
+        setTableNumber(orderType === 'dine_in' ? '' : 'Counter');
+      }
+    } catch (err) {
+      console.error('Direct order submission error:', err);
+      alert('Error submitting order: ' + err.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -912,26 +1241,228 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle }) {
 
       <div className="bg-white p-5 rounded-3xl border border-border-tint shadow-sm space-y-4 h-fit sticky top-4">
         <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-          <h3 className="font-extrabold text-sm text-gray-900">{lang === 'am' ? 'ቀጥታ ካሽየር ግቤት' : 'Direct Cashier Entry'}</h3>
-          <span className="text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-lg font-bold">{lang === 'am' ? 'በእጅ መዝገብ' : 'Manual Record'}</span>
+          <h3 className="font-extrabold text-sm text-gray-900">{lang === 'am' ? 'ቀጥታ ካሽየር ግቤት' : 'Direct Cashier POS'}</h3>
+          <span className="text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-lg font-bold">{lang === 'am' ? 'ፈጣን ትዕዛዝ' : 'Quick Order'}</span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className="text-[10px] font-bold uppercase text-gray-500 block mb-1">{lang === 'am' ? 'የትዕዛዝ ዓይነት' : 'Order Type'}</label>
-            <select value={orderType} onChange={e => setOrderType(e.target.value)} className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold outline-none">
-              <option value="takeaway">{lang === 'am' ? 'ለመውሰድ' : 'Takeaway'}</option>
-              <option value="dine_in">{lang === 'am' ? 'እዚሁ' : 'Dine-in'}</option>
-              <option value="manual_cashier">{lang === 'am' ? 'ቆጣሪ' : 'Counter / Walk-in'}</option>
-            </select>
+        {/* Last Settled Order On-Demand Print Action */}
+        {lastSettledOrder && (
+          <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-2xl flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs text-emerald-900 font-bold">
+              <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+              <div>
+                <span>{lang === 'am' ? 'የመጨረሻ ትዕዛዝ' : 'Order Saved'}</span>
+                <span className="text-emerald-700 font-semibold ml-1">({Number(lastSettledOrder.total_amount || 0).toFixed(2)} Br)</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onPrintReceipt ? onPrintReceipt(lastSettledOrder) : (onSettle && onSettle(lastSettledOrder))}
+                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition active:scale-95"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>{lang === 'am' ? 'ደረሰኝ አትም' : 'Print Receipt'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setLastSettledOrder(null)}
+                className="w-6 h-6 rounded-full hover:bg-emerald-200/50 flex items-center justify-center text-emerald-700 text-xs font-bold"
+              >
+                ×
+              </button>
+            </div>
           </div>
-          <div>
-            <label className="text-[10px] font-bold uppercase text-gray-500 block mb-1">{lang === 'am' ? 'ጠረጴዛ / ማጣቀሻ' : 'Table / Ref #'}</label>
-            <input type="text" value={tableNumber} onChange={e => setTableNumber(e.target.value)} placeholder="Counter / T1" className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold outline-none" />
+        )}
+
+        {/* 1. Order Type Toggles */}
+        <div>
+          <label className="text-[10px] font-bold uppercase text-gray-500 block mb-1.5">
+            {lang === 'am' ? 'የትዕዛዝ ዓይነት' : 'Order Type'}
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setOrderType('takeaway');
+                setTableNumber('Counter');
+              }}
+              className={`py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 border transition active:scale-98 ${
+                orderType === 'takeaway'
+                  ? 'bg-orange-600 text-white border-orange-600 shadow-xs'
+                  : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+              }`}
+            >
+              <span>🛍️</span>
+              <span>{lang === 'am' ? 'ለመውሰድ / ቆጣሪ' : 'Takeaway / Counter'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setOrderType('dine_in');
+                setTableNumber('');
+              }}
+              className={`py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 border transition active:scale-98 ${
+                orderType === 'dine_in'
+                  ? 'bg-orange-600 text-white border-orange-600 shadow-xs'
+                  : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+              }`}
+            >
+              <span>🍽️</span>
+              <span>{lang === 'am' ? 'እዚሁ መመገብ' : 'Dine-In'}</span>
+            </button>
+          </div>
+          {orderType === 'dine_in' && (
+            <div className="mt-2.5">
+              <label className="text-[10px] font-bold uppercase text-gray-500 block mb-1">
+                {lang === 'am' ? 'የጠረጴዛ ቁጥር' : 'Table Number'}
+              </label>
+              <input
+                type="text"
+                value={tableNumber}
+                onChange={e => setTableNumber(e.target.value)}
+                placeholder={lang === 'am' ? 'ምሳሌ: 4 ወይም T-4' : 'e.g. 4 or Table 1'}
+                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-900 outline-none focus:ring-2 focus:ring-brand-primary"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* 2. Big Payment Status Segmented Buttons */}
+        <div>
+          <label className="text-[10px] font-bold uppercase text-gray-500 block mb-1.5">
+            {lang === 'am' ? 'የክፍያ ሁኔታ' : 'Payment Status'}
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setPaymentStatus('paid')}
+              className={`py-3 px-2 rounded-2xl font-black text-xs border-2 transition active:scale-98 flex flex-col items-center justify-center gap-0.5 ${
+                paymentStatus === 'paid'
+                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm ring-2 ring-emerald-600/30'
+                  : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <Check className="w-4 h-4 stroke-[3]" />
+                <span>{lang === 'am' ? 'ተከፍሏል' : 'PAID'}</span>
+              </div>
+              <span className={`text-[9px] font-semibold ${paymentStatus === 'paid' ? 'text-emerald-100' : 'text-gray-400'}`}>
+                {lang === 'am' ? 'ቀጥታ ክፍያ' : 'Immediate Settlement'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPaymentStatus('unpaid')}
+              className={`py-3 px-2 rounded-2xl font-black text-xs border-2 transition active:scale-98 flex flex-col items-center justify-center gap-0.5 ${
+                paymentStatus === 'unpaid'
+                  ? 'bg-amber-500 text-white border-amber-500 shadow-sm ring-2 ring-amber-500/30'
+                  : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <Clock className="w-4 h-4 stroke-[3]" />
+                <span>{lang === 'am' ? 'ያልተከፈለ' : 'UNPAID'}</span>
+              </div>
+              <span className={`text-[9px] font-semibold ${paymentStatus === 'unpaid' ? 'text-amber-100' : 'text-gray-400'}`}>
+                {lang === 'am' ? 'ክፍት ሂሳብ' : 'Open Tab'}
+              </span>
+            </button>
           </div>
         </div>
 
-        <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+        {/* 3. Dynamic Payment Tender Section (Only when PAID) */}
+        {paymentStatus === 'paid' ? (
+          <div className="p-3.5 bg-emerald-50/60 rounded-2xl border border-emerald-200/70 space-y-3">
+            <div>
+              <label className="text-[10px] font-bold uppercase text-emerald-800 block mb-1.5">
+                {lang === 'am' ? 'የክፍያ ዘዴ' : 'Tender / Payment Method'}
+              </label>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[
+                  { id: 'cash', label: lang === 'am' ? 'ጥሬ' : 'Cash', icon: '💵' },
+                  { id: 'telebirr', label: 'Telebirr', icon: '📱' },
+                  { id: 'cbe', label: 'CBE Birr', icon: '🏦' },
+                  { id: 'other', label: lang === 'am' ? 'ሌላ' : 'Other', icon: '💳' },
+                ].map(m => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setPaymentMethod(m.id)}
+                    className={`py-2 px-1 rounded-xl text-[11px] font-extrabold border transition flex flex-col items-center justify-center gap-0.5 ${
+                      paymentMethod === m.id
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                        : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    <span>{m.icon}</span>
+                    <span className="truncate w-full text-center">{m.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {(paymentMethod === 'telebirr' || paymentMethod === 'cbe' || paymentMethod === 'other') && (
+              <div className="space-y-2.5 pt-2 border-t border-emerald-200/60">
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-emerald-800 block mb-1">
+                    {lang === 'am' ? 'የግብይት ማጣቀሻ / FT ቁጥር (አስፈላጊ አይደለም)' : 'Transaction Ref / FT # (Optional)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={paymentReference}
+                    onChange={e => setPaymentReference(e.target.value)}
+                    placeholder="e.g. FT260908849302"
+                    className="w-full px-3 py-2 bg-white border border-emerald-300 rounded-xl text-xs font-bold text-gray-900 outline-none focus:ring-2 focus:ring-emerald-500 uppercase placeholder:normal-case placeholder:font-normal"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-emerald-800 block mb-1">
+                    {lang === 'am' ? 'የደረሰኝ ፎቶ (አስፈላጊ ከሆነ)' : 'Receipt Screenshot (Optional)'}
+                  </label>
+                  {receiptPreview ? (
+                    <div className="relative inline-block mt-1">
+                      <img src={receiptPreview} alt="Receipt preview" className="w-16 h-16 object-cover rounded-xl border border-emerald-300 shadow-xs" />
+                      <button
+                        type="button"
+                        onClick={() => { setReceiptFile(null); setReceiptPreview(null); }}
+                        className="absolute -top-2 -right-2 w-5 h-5 bg-red-500 text-white rounded-full flex items-center justify-center text-xs shadow-sm hover:bg-red-600"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="flex items-center justify-center gap-2 py-2 px-3 bg-white border border-dashed border-emerald-300 rounded-xl text-xs font-bold text-emerald-700 cursor-pointer hover:bg-emerald-50/50 transition">
+                      <Upload className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>{lang === 'am' ? 'ፎቶ ምረጥ...' : 'Attach Receipt Image...'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={e => {
+                          const f = e.target.files?.[0];
+                          if (f) {
+                            setReceiptFile(f);
+                            setReceiptPreview(URL.createObjectURL(f));
+                          }
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="p-3 bg-amber-50/70 rounded-2xl border border-amber-200 text-amber-800 text-xs font-medium flex items-center gap-2">
+            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>{lang === 'am' ? 'ይህ ትዕዛዝ ሳይከፈል ወደ ማእድ ቤት ይላካል፤ ክፍያው በኋላ ይፈጸማል።' : 'This order will be sent to the kitchen as an open tab and settled later.'}</span>
+          </div>
+        )}
+
+        {/* Cart Item Summary */}
+        <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
           {cartList.length === 0 ? (
             <div className="py-6 text-center text-xs text-gray-400 font-medium">{lang === 'am' ? 'ባዶ ነው' : 'Cart is empty.'}</div>
           ) : (
@@ -946,10 +1477,11 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle }) {
           )}
         </div>
 
+        {/* Kitchen Notes */}
         <div>
           <label className="text-[10px] font-bold uppercase text-gray-500 block mb-1 flex items-center gap-1">
             <MessageSquare className="w-3 h-3 text-brand-primary" />
-            {lang === 'am' ? 'ለማእድ ቤት ማስታወሻ' : 'Kitchen Note / Customer Instruction'}
+            {lang === 'am' ? 'ለማእድ ቤት ማስታወሻ' : 'Kitchen Note / Instruction'}
           </label>
           <textarea
             value={notes}
@@ -960,40 +1492,22 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle }) {
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-gray-100">
-          <div>
-            <label className="text-[10px] font-bold uppercase text-gray-500 block mb-1">{lang === 'am' ? 'የክፍያ ዘዴ' : 'Payment Method'}</label>
-            <select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)} className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold outline-none">
-              <option value="cash">{lang === 'am' ? 'ጥሬ ገንዘብ' : 'Cash'}</option>
-              <option value="telebirr">Telebirr</option>
-              <option value="cbebirr">CBE Birr</option>
-              <option value="chapa">Chapa</option>
-            </select>
-          </div>
-          <div>
-            <label className="text-[10px] font-bold uppercase text-gray-500 block mb-1">{lang === 'am' ? 'የክፍያ ሁኔታ' : 'Payment Status'}</label>
-            <select value={paymentStatus} onChange={e => setPaymentStatus(e.target.value)} className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold outline-none">
-              <option value="paid">{lang === 'am' ? 'ተከፍሏል' : 'Paid (Settled)'}</option>
-              <option value="unpaid">{lang === 'am' ? 'ያልተከፈለ' : 'Unpaid'}</option>
-            </select>
-          </div>
-        </div>
-
+        {/* Pricing Breakdown */}
         <div className="bg-gray-50 p-3 rounded-2xl border border-gray-100 space-y-1.5 text-xs">
           <div className="flex justify-between text-gray-500">
             <span>{lang === 'am' ? 'ንዑስ ድምር' : 'Subtotal'}</span>
             <span className="font-bold">{subtotal.toFixed(2)} {restaurant?.currency || 'Br'}</span>
           </div>
-          {serviceAmount > 0 && (
+          {isServiceEnabled && serviceAmount > 0 && (
             <div className="flex justify-between text-gray-500">
-              <span>{lang === 'am' ? 'የአገልግሎት ክፍያ' : 'Service Charge'} ({serviceRate}%)</span>
+              <span>{lang === 'am' ? 'የአገልግሎት ክፍያ' : 'Service Charge'} ({rawServiceRate}%)</span>
               <span className="font-bold">+{serviceAmount.toFixed(2)}</span>
             </div>
           )}
           {isTaxEnabled && taxAmount > 0 && (
             <div className="flex justify-between text-gray-500">
-              <span>{lang === 'am' ? 'ታክስ' : 'Tax / VAT'} ({taxRate}%)</span>
-              <span className="font-bold">+{taxAmount.toFixed(2)}</span>
+              <span>{lang === 'am' ? 'ታክስ' : 'Tax / VAT'} ({rawTaxRate}%{isInclusive ? ' Incl.' : ''})</span>
+              <span className="font-bold">{isInclusive ? '' : '+'}{taxAmount.toFixed(2)}</span>
             </div>
           )}
           <div className="flex justify-between text-sm font-black text-gray-900 pt-2 border-t border-gray-200">
@@ -1002,23 +1516,29 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle }) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 pt-2">
-          <button
-            type="button"
-            disabled={submitting || cartList.length === 0}
-            onClick={() => handleRecordOrder(true)}
-            className="py-3 bg-gray-900 text-white rounded-xl text-xs font-bold hover:bg-black transition disabled:opacity-50"
-          >
-            {lang === 'am' ? 'ወደ ማእድ ቤት ላክ' : 'Send to Kitchen'}
-          </button>
-          <button
-            type="button"
-            disabled={submitting || cartList.length === 0}
-            onClick={() => handleRecordOrder(false)}
-            className="py-3 bg-brand-primary text-white rounded-xl text-xs font-bold hover:bg-[#d9560e] shadow-md transition disabled:opacity-50"
-          >
-            {submitting ? (lang === 'am' ? 'በማስቀመጥ...' : 'Saving...') : (lang === 'am' ? 'መዝግብ እና ክፈል' : 'Record & Settle')}
-          </button>
+        {/* 4. Single Dynamic Action Button */}
+        <div className="pt-1">
+          {paymentStatus === 'unpaid' ? (
+            <button
+              type="button"
+              disabled={submitting || cartList.length === 0}
+              onClick={handleRecordOrder}
+              className="w-full py-4 bg-orange-600 hover:bg-orange-700 text-white font-black text-sm rounded-2xl shadow-md transition active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              <Utensils className="w-4 h-4" />
+              <span>{submitting ? (lang === 'am' ? 'በመላክ ላይ...' : 'Sending to Kitchen...') : (lang === 'am' ? 'ወደ ማእድ ቤት ላክ (ያልተከፈለ)' : 'Send to Kitchen (Open Tab)')}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={submitting || cartList.length === 0}
+              onClick={handleRecordOrder}
+              className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm rounded-2xl shadow-md transition active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              <CheckCircle className="w-4 h-4" />
+              <span>{submitting ? (lang === 'am' ? 'በመመዝገብ ላይ...' : 'Recording Payment...') : (lang === 'am' ? 'ክፍያ መዝግብ እና ወደ ማእድ ቤት ላክ' : 'Record Payment & Send to Kitchen')}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

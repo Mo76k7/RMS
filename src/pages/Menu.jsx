@@ -4,6 +4,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { supabase } from '../lib/supabase';
 import { extractReceiptReference } from '../utils/receiptOcr';
 import { copyTextToClipboard } from '../utils/clipboard';
+import { CURATED_TEMPLATES } from '../constants/templates';
 import {
   LayoutGrid,
   ChefHat,
@@ -16,6 +17,7 @@ import {
   Coins,
   PlusCircle,
   CheckCircle2,
+  Bell,
   HelpCircle,
   Droplets,
   MessageCircle,
@@ -46,6 +48,7 @@ import {
   SlidersHorizontal,
   Flame,
   ChevronLeft,
+  ChevronRight,
   AlertCircle,
 } from 'lucide-react';
 
@@ -374,6 +377,13 @@ const App = () => {
   const { lang, setLang } = useLanguage();
   const tableNumber = new URLSearchParams(window.location.search).get('table') || '1';
 
+  // Safely extract brand colors with complete fallbacks
+  const brandColors = restaurant?.brand_colors || CURATED_TEMPLATES[0].colors;
+  const primaryColor = brandColors.primary || CURATED_TEMPLATES[0].colors.primary;
+  const surfaceColor = brandColors.surface || CURATED_TEMPLATES[0].colors.surface;
+  const accentColor = brandColors.accent || CURATED_TEMPLATES[0].colors.accent;
+  const accentTextColor = brandColors.accent_text || CURATED_TEMPLATES[0].colors.accent_text;
+
   // ============================================================
   // STATE
   // ============================================================
@@ -412,6 +422,8 @@ const App = () => {
   const [showOrderConfirmation, setShowOrderConfirmation] = useState(false);
   const [selectedOrderForConfirm, setSelectedOrderForConfirm] = useState(null);
   const [showCallWaiterModal, setShowCallWaiterModal] = useState(false);
+  const [isCallingWaiter, setIsCallingWaiter] = useState(false);
+  const [waiterCalledSuccess, setWaiterCalledSuccess] = useState(false);
   const [showPaymentAccountModal, setShowPaymentAccountModal] = useState(false);
   const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState(null);
   const [showPaymentVerification, setShowPaymentVerification] = useState(false);
@@ -496,8 +508,8 @@ const App = () => {
           setMenuItems(mappedItems);
         }
 
-        const customList = Array.isArray(restaurant.custom_payment_methods) 
-          ? restaurant.custom_payment_methods.filter(c => c.active !== false) 
+        const customList = Array.isArray(restaurant.custom_payment_methods)
+          ? restaurant.custom_payment_methods.filter(c => c.active !== false)
           : [];
 
         const rawMethods = restaurant.payment_methods || {};
@@ -508,7 +520,7 @@ const App = () => {
         const standardMethods = standardKeys.map(pm => {
           const normKey = pm.toLowerCase();
           const creds = restaurant.payment_credentials || {};
-          
+
           let accNo = '';
           let accName = creds[normKey]?.account_name || creds[normKey]?.name || restaurant.name;
 
@@ -605,7 +617,8 @@ const App = () => {
 
     fetchActiveOrders();
 
-    const channel = supabase.channel('table_orders_updates')
+    const channelName = `orders_${restaurant.id}_table_${tableNumber || 1}_${crypto?.randomUUID?.() || Date.now()}`;
+    const channel = supabase.channel(channelName)
       .on('postgres_changes', {
         event: 'UPDATE',
         schema: 'public',
@@ -864,26 +877,30 @@ const App = () => {
       });
 
       const subtotal = orderItems.reduce((sum, oi) => sum + Number(oi.lineTotal || 0), 0);
-      const isTaxEnabled = Boolean(restaurant.enable_tax);
-      const rawTaxRate = parseFloat(restaurant.tax_rate) || 0;
-      // If rate > 1 (e.g. 15), convert to 0.15
-      const taxRate = rawTaxRate > 1 ? rawTaxRate / 100 : rawTaxRate;
-      
-      const rawServiceRate = parseFloat(restaurant.service_charge) || 0;
-      const serviceRate = rawServiceRate > 1 ? rawServiceRate / 100 : rawServiceRate;
-      const serviceCharge = subtotal * serviceRate;
 
-      let tax = 0;
-      let total = subtotal + serviceCharge;
-      
-      if (isTaxEnabled) {
-         if (restaurant.vat_mode === 'inclusive') {
-             tax = subtotal - (subtotal / (1 + taxRate));
-             total = subtotal + serviceCharge;
-         } else {
-             tax = subtotal * taxRate;
-             total = subtotal + tax + serviceCharge;
-         }
+      const taxRate = parseFloat(restaurant?.tax_rate) || 0;
+      const taxRateDecimal = taxRate > 1 ? taxRate / 100 : taxRate;
+
+      const rawServiceRate = parseFloat(restaurant?.service_charge) || 0;
+      const serviceRate = rawServiceRate > 1 ? rawServiceRate / 100 : rawServiceRate;
+      const serviceAmount = subtotal * serviceRate;
+
+      // Determine tax mode with fallback
+      const taxMode = (restaurant?.tax_mode || restaurant?.vat_mode || 'inclusive').toLowerCase();
+      const isTaxInclusive = taxMode === 'inclusive';
+
+      let taxAmount = 0;
+      let finalTotal = subtotal + serviceAmount;
+
+      if (restaurant?.enable_tax) {
+        if (isTaxInclusive) {
+          // Tax is already built into the subtotal
+          taxAmount = subtotal - (subtotal / (1 + taxRateDecimal));
+        } else {
+          // Tax must be added on top
+          taxAmount = subtotal * taxRateDecimal;
+          finalTotal += taxAmount;
+        }
       }
 
       const notes = kitchenNotes.trim() || null;
@@ -895,11 +912,12 @@ const App = () => {
         payment_status: 'unpaid',
         order_type: 'dine_in',
         notes: notes,
-        subtotal: subtotal,
-        tax_amount: tax,
-        service_charge: serviceCharge,
+        subtotal: Number(subtotal.toFixed(2)),
+        tax_amount: Number(taxAmount.toFixed(2)),
+        service_charge: Number(serviceAmount.toFixed(2)),
         tip: 0,
-        total_amount: total,
+        total_amount: Number(finalTotal.toFixed(2)),
+        tax_mode: taxMode,
         items: orderItems.map(line => ({
           id: line.itemId,
           name: line.nameEn,
@@ -920,11 +938,11 @@ const App = () => {
         id: data.id,
         orderNumber: data.order_number || data.id.substring(0, 5).toUpperCase(),
         items: orderItems,
-        subtotal,
-        tax,
-        serviceCharge,
+        subtotal: Number(subtotal.toFixed(2)),
+        tax: Number(taxAmount.toFixed(2)),
+        serviceCharge: Number(serviceAmount.toFixed(2)),
         tip: 0,
-        total,
+        total: Number(finalTotal.toFixed(2)),
         status: 0,
         notes,
         timestamp: data.created_at || new Date(),
@@ -961,7 +979,7 @@ const App = () => {
   // ============================================================
   const handleCancelOrder = useCallback(async (orderId) => {
     if (!window.confirm(lang === 'am' ? 'ትዕዛዙን መሰረዝ ይፈልጋሉ?' : 'Are you sure you want to cancel this order?')) return;
-    
+
     const { error } = await supabase
       .from('orders')
       .update({ status: 'cancelled' })
@@ -1099,14 +1117,14 @@ const App = () => {
 
         if (error) throw error;
       }
-      
+
       // Keep UI in pending status awaiting cashier confirmation
       setPayment((prev) => ({ ...prev, status: 'pending' }));
       showToast(
-        lang === 'am' 
-          ? 'ክፍያዎ ተልኳል! ገንዘብ ተቀባዩ እስኪያረጋግጥ ድረስ እባክዎ ይጠብቁ።' 
-          : 'Payment submitted! Please wait while the cashier verifies.', 
-        'info', 
+        lang === 'am'
+          ? 'ክፍያዎ ተልኳል! ገንዘብ ተቀባዩ እስኪያረጋግጥ ድረስ እባክዎ ይጠብቁ።'
+          : 'Payment submitted! Please wait while the cashier verifies.',
+        'info',
         5000
       );
     } catch (err) {
@@ -1116,14 +1134,48 @@ const App = () => {
     }
   }, [payment, orders, showToast, lang]);
 
-  const handleCashPayment = useCallback(() => {
-    setPaymentVerificationType('cash');
-    setShowPaymentVerification(true);
-    setTimeout(() => {
-      setShowPaymentVerification(false);
-      showToast('Waiter notified for cash payment', 'info', 4000);
-    }, 1500);
-  }, [showToast]);
+  const handleCashPayment = useCallback(async () => {
+    if (!restaurant?.id || !tableNumber) {
+      showToast?.(lang === 'am' ? 'የጠረጴዛ መረጃ አልተገኘም' : 'Table information missing', 'error');
+      return;
+    }
+
+    try {
+      // 1. Insert genuine notification for the waiter
+      const { error } = await supabase
+        .from('table_calls')
+        .insert({
+          restaurant_id: restaurant.id,
+          table_number: String(tableNumber),
+          call_type: 'bill',
+          status: 'pending',
+          created_at: new Date().toISOString()
+        });
+
+      if (error) throw error;
+
+      // 2. Provide feedback to the customer
+      setPaymentVerificationType?.('cash');
+      setShowPaymentVerification?.(true);
+      
+      setTimeout(() => {
+        setShowPaymentVerification?.(false);
+        showToast?.(
+          lang === 'am' 
+            ? 'አስተናጋጅ ተጠርቷል! በጥሬ ገንዘብ ክፍያዎን ይቀበላሉ።' 
+            : 'Server has been notified to collect cash at your table.',
+          'success'
+        );
+      }, 1200);
+
+    } catch (err) {
+      console.error('Failed to notify waiter:', err);
+      showToast?.(
+        lang === 'am' ? 'አስተናጋጅ መጥራት አልተቻለም' : 'Failed to alert server. Please call directly.',
+        'error'
+      );
+    }
+  }, [restaurant?.id, tableNumber, lang, showToast]);
 
   const closePaymentVerification = useCallback(() => {
     setShowPaymentVerification(false);
@@ -1157,31 +1209,79 @@ const App = () => {
 
   const notifyWaiter = useCallback(
     async (type) => {
-      if (!restaurant) return;
+      if (!restaurant?.id || !tableNumber) return;
       closeCallWaiterModal();
 
       try {
-        await supabase.from('table_calls').insert({
+        const { error } = await supabase.from('table_calls').insert({
           restaurant_id: restaurant.id,
-          table_number: tableNumber,
+          table_number: String(tableNumber),
           call_type: type,
-          status: 'pending'
+          status: 'pending',
+          created_at: new Date().toISOString()
         });
 
-        const messageMap = {
-          help: 'A staff member is coming to help you.',
-          water: 'Water is on the way!',
-          bill: 'Your bill is being prepared.',
-          service: 'A staff member will be with you shortly.',
+        if (error) throw error;
+
+        const reasonMap = {
+          water: lang === 'am' ? 'ውሃ' : 'Water / Refill',
+          bill: lang === 'am' ? 'ሂሳብ' : 'Bring Bill',
+          service: lang === 'am' ? 'አስተናጋጅ' : 'Call Waiter',
+          cleaning: lang === 'am' ? 'ማጽዳት' : 'Clean Table',
         };
-        showToast(messageMap[type] || t('waiterNotified'), 'success', 3000);
+        const reasonStr = reasonMap[type] || 'Server';
+        showToast(`Server notified: ${reasonStr}`, 'success', 3000);
+        
+        setWaiterCalledSuccess(true);
+        setTimeout(() => setWaiterCalledSuccess(false), 30000);
       } catch (err) {
         console.error('Error notifying waiter:', err);
-        showToast('Could not notify waiter. Please try again.', 'error');
+        showToast(lang === 'am' ? 'አስተናጋጅ መጥራት አልተቻለም::' : 'Could not notify waiter. Please try again.', 'error');
       }
     },
-    [restaurant, tableNumber, showToast, t, closeCallWaiterModal]
+    [restaurant?.id, tableNumber, showToast, lang, t, closeCallWaiterModal]
   );
+
+  const handleCallWaiter = useCallback(async () => {
+    if (isCallingWaiter || waiterCalledSuccess) return;
+
+    if (!restaurant?.id) {
+      showToast?.(lang === 'am' ? 'የሬስቶራንቱ መረጃ አልተገኘም' : 'Restaurant information missing', 'error');
+      return;
+    }
+
+    const currentTable = String(tableNumber || '1');
+
+    try {
+      setIsCallingWaiter(true);
+
+      const { error } = await supabase
+        .from('table_calls')
+        .insert({
+          restaurant_id: restaurant.id,
+          table_number: currentTable,
+          call_type: 'service',
+          status: 'pending',
+          created_at: new Date().toISOString()
+        });
+
+      if (error) throw error;
+
+      setWaiterCalledSuccess(true);
+      showToast?.(lang === 'am' ? 'አስተናጋጅ ተጠርቷል!' : 'Server notified for your table!', 'success');
+
+      // 30-second cooldown before customer can ring again
+      setTimeout(() => {
+        setWaiterCalledSuccess(false);
+      }, 30000);
+
+    } catch (err) {
+      console.error('Call waiter error:', err);
+      showToast?.(lang === 'am' ? 'አስተናጋጅ መጥራት አልተቻለም' : 'Failed to alert server. Please call directly.', 'error');
+    } finally {
+      setIsCallingWaiter(false);
+    }
+  }, [isCallingWaiter, waiterCalledSuccess, restaurant?.id, tableNumber, lang, showToast]);
 
   // ============================================================
   // ORDER CONFIRMATION
@@ -1263,16 +1363,23 @@ const App = () => {
     (o) => kitchenStatusMap[o.id] !== undefined && kitchenStatusMap[o.id] < 3
   );
 
-  // Extract Restaurant DNA Configuration
+  // Extract brand colors with safe defaults (Nordic Oat default)
+  const templateId = restaurant?.template_id || restaurant?.dna_config?.template || 'nordic_oat';
+  const defaultTemplate = CURATED_TEMPLATES.find(t => t.id === templateId) || CURATED_TEMPLATES[0];
+  const brand = restaurant?.brand_colors || defaultTemplate.colors;
+
   const dna = restaurant?.dna_config || {};
-  const primaryColor = dna.primaryColor || restaurant?.theme_color || '#E86315';
-  const accentColor = dna.accentColor || '#10B981';
-  const cardRadius = dna.cardRadius || 'rounded-[26px]';
   const fontClass = dna.fontChoice === 'serif' ? 'font-serif' : dna.fontChoice === 'luxury' ? 'font-serif tracking-wide' : 'font-sans';
   const ctaLabel = dna.ctaText || (lang === 'am' ? 'ጨምር' : 'Add');
 
   return (
-    <div className={`w-full min-h-screen bg-[#FFFBF8] text-[#1A1A1A] flex flex-col items-center ${fontClass}`}>
+    <div
+      className={`w-full min-h-screen flex flex-col items-center transition-colors duration-200 ${fontClass}`}
+      style={{
+        backgroundColor: brand.surface || '#F8FAF7',
+        color: brand.text || '#111827'
+      }}
+    >
       {/* Toast Container */}
       <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] flex flex-col gap-2 items-center w-[calc(100%-32px)] max-w-md pointer-events-none">
         {toasts.map((toast) => (
@@ -1284,7 +1391,7 @@ const App = () => {
                 ? 'bg-red-500'
                 : toast.type === 'warning'
                   ? 'bg-amber-500'
-                  : 'bg-[#E86315]'
+                  : 'bg-[#143d2b]'
               } text-white animate-fade-in`}
           >
             {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 flex-shrink-0" />}
@@ -1326,6 +1433,9 @@ const App = () => {
               addToCart={addToCart}
               openCallWaiterModal={openCallWaiterModal}
               dna={dna}
+              openCartModal={openCartModal}
+              setIsCartOpen={setShowCartModal}
+              showToast={showToast}
             />
           )}
 
@@ -1350,6 +1460,7 @@ const App = () => {
               handleReceiptUpload={handleReceiptUpload}
               handleCancelOrder={handleCancelOrder}
               showToast={showToast}
+              brand={brandColors}
             />
           )}
         </div>
@@ -1359,7 +1470,7 @@ const App = () => {
           {cartCount === 0 && hasActiveOrder && (
             <button
               onClick={() => setShowLiveStatusModal(true)}
-              style={{ backgroundColor: primaryColor }}
+              style={{ backgroundColor: brand.primary || '#143D2B' }}
               className="pointer-events-auto flex items-center gap-2 hover:opacity-90 text-white px-4 py-2.5 rounded-full shadow-xl font-bold text-xs active:scale-95 transition-all whitespace-nowrap"
             >
               <span>🍳</span>
@@ -1382,38 +1493,31 @@ const App = () => {
           )}
         </div>
 
-        {/* FLOATING CART SUMMARY BAR */}
-        {cartCount > 0 && activeTab === 'menu' && (
-          <div className="fixed bottom-20 inset-x-0 z-40 px-4 pointer-events-none">
-            <div 
+        {/* FLOATING VIEW BASKET BAR (Visible on Menu tab when cart has items) */}
+        {activeTab === 'menu' && cartItemCount > 0 && (
+          <div className="fixed bottom-[72px] inset-x-0 z-30 pointer-events-none px-4 max-w-md mx-auto">
+            <div
               onClick={openCartModal}
-              className="max-w-md mx-auto pointer-events-auto bg-[#D36028] text-white rounded-3xl p-3 flex items-center justify-between gap-3 shadow-xl shadow-[#D36028]/25 cursor-pointer active:scale-[0.98] transition-all"
+              style={{ backgroundColor: brand.primary || '#143D2B', color: '#FFFFFF' }}
+              className="pointer-events-auto w-full p-3 rounded-2xl shadow-xl flex items-center justify-between cursor-pointer active:scale-[0.98] transition-all"
             >
-              {/* Cart Icon Box */}
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0">
-                  <ShoppingCart className="w-5 h-5 text-white" />
-                </div>
-
-                {/* Total Summary Text */}
-                <div className="min-w-0">
-                  <div className="font-extrabold text-sm tracking-tight leading-tight">
-                    {cartCount} {cartCount === 1 ? 'item' : 'items'} - {cartTotal.toLocaleString()} ETB
-                  </div>
-                  <p className="text-[11px] text-white/80 font-medium truncate mt-0.5">
-                    {t('reviewOrder')}
+              <div className="flex items-center space-x-2.5">
+                <span className="w-6 h-6 rounded-full bg-white/20 text-white font-bold text-xs flex items-center justify-center">
+                  {cartItemCount}
+                </span>
+                <div>
+                  <p className="text-xs font-bold leading-tight">
+                    {lang === 'am' ? 'ቅርጫት እይ' : 'View Basket'}
+                  </p>
+                  <p className="text-[11px] text-white/80 font-medium">
+                    ETB {cartTotal.toFixed(2)}
                   </p>
                 </div>
               </div>
-
-              {/* Pill "View >" Button */}
-              <button 
-                type="button"
-                className="px-4 py-2 rounded-2xl bg-white/20 hover:bg-white/30 backdrop-blur-xs text-white text-xs font-black tracking-wide shrink-0 transition-colors inline-flex items-center gap-1"
-              >
-                <span>View</span>
-                <span>&gt;</span>
-              </button>
+              <div className="flex items-center space-x-1.5 text-xs font-semibold bg-white/10 px-3 py-1.5 rounded-xl">
+                <span>{lang === 'am' ? 'ወደ ክፍያ ሂድ' : 'Proceed to Pay'}</span>
+                <ChevronRight className="w-4 h-4" />
+              </div>
             </div>
           </div>
         )}
@@ -1450,12 +1554,12 @@ const App = () => {
         {/* TERRACOTTA CART SUMMARY DRAWER                                            */}
         {/* ========================================================================= */}
         {isCartOpen && (
-          <div 
+          <div
             className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 backdrop-blur-xs transition-opacity duration-200"
             onClick={() => setIsCartOpen(false)}
           >
-            <div 
-              className="w-full max-w-lg bg-[#FFFBF8] rounded-t-[36px] border-t border-[#EFE6DD] shadow-2xl flex flex-col max-h-[85vh] overflow-hidden animate-in slide-in-from-bottom duration-250 ease-out"
+            <div
+              className="w-full max-w-lg bg-[#FFFBF8] rounded-t-[28px] border-t border-[#EFE6DD] shadow-2xl flex flex-col max-h-[88vh] overflow-hidden animate-in slide-in-from-bottom duration-250 ease-out"
               onClick={(e) => e.stopPropagation()}
             >
               {/* 1. Header Drag Handle & Title */}
@@ -1463,7 +1567,7 @@ const App = () => {
                 <div className="w-12 h-1.5 bg-slate-200 rounded-full mx-auto mb-3" />
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-2xl bg-[#D36028]/10 text-[#D36028] flex items-center justify-center font-bold">
+                    <div className="w-9 h-9 rounded-2xl bg-[#143d2b]/10 text-[#143d2b] flex items-center justify-center font-bold">
                       <ShoppingCart className="w-4 h-4" />
                     </div>
                     <div>
@@ -1475,7 +1579,7 @@ const App = () => {
                       </p>
                     </div>
                   </div>
-                  <button 
+                  <button
                     type="button"
                     onClick={() => setIsCartOpen(false)}
                     className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-colors"
@@ -1485,8 +1589,8 @@ const App = () => {
                 </div>
               </div>
 
-              {/* 2. Scrollable Cart Items List */}
-              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3">
+              {/* 2. Scrollable Cart Items List & Notes */}
+              <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-3 space-y-3">
                 {cart.length === 0 ? (
                   <div className="py-12 text-center text-slate-400">
                     <ShoppingCart className="w-10 h-10 mx-auto stroke-[1.5] mb-2 text-slate-300" />
@@ -1511,8 +1615,8 @@ const App = () => {
                     const title = lang === 'am' && item.name_am ? item.name_am : (item.name_en || item.name || 'Dish');
 
                     return (
-                      <div 
-                        key={item.id} 
+                      <div
+                        key={item.id}
                         className="bg-[#FFFFFF] border border-[#EADCCF] rounded-2xl p-3 flex items-center justify-between gap-3 shadow-2xs"
                       >
                         {/* Circular Dish Image */}
@@ -1527,7 +1631,7 @@ const App = () => {
                         {/* Details */}
                         <div className="flex-1 min-w-0">
                           <h4 className="font-extrabold text-xs text-slate-900 truncate leading-tight">{title}</h4>
-                          <span className="font-bold text-xs text-[#D36028] mt-0.5 block">
+                          <span className="font-bold text-xs text-[#143d2b] mt-0.5 block">
                             {itemTotal.toLocaleString()} ETB
                           </span>
                           {item.notes && (
@@ -1550,7 +1654,7 @@ const App = () => {
                           <button
                             type="button"
                             onClick={() => handleUpdateQuantity(item.id, 1)}
-                            className="w-6 h-6 rounded-lg bg-[#D36028] text-white font-bold flex items-center justify-center hover:bg-[#c05420] transition-colors shadow-2xs"
+                            className="w-6 h-6 rounded-lg bg-[#143d2b] text-white font-bold flex items-center justify-center hover:bg-[#0e2c1f] transition-colors shadow-2xs"
                           >
                             <Plus className="w-3 h-3" />
                           </button>
@@ -1559,31 +1663,35 @@ const App = () => {
                     );
                   })
                 )}
+
+                {/* Kitchen Notes */}
+                {cart.length > 0 && (
+                  <div className="pt-2 pb-2">
+                    <label className="block text-[11px] font-extrabold text-[#1E1E1E] uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                      <Edit3 className="w-3.5 h-3.5 text-[#143d2b]" /> {t('specialInstructions')}
+                    </label>
+                    <input
+                      type="text"
+                      value={kitchenNotes}
+                      onChange={(e) => setKitchenNotes(e.target.value)}
+                      className="w-full bg-[#FFF9F5] border border-[#E8DCD2] px-4 py-3 rounded-xl text-xs font-bold text-[#1E1E1E] outline-none focus:border-[#143d2b]"
+                    />
+                  </div>
+                )}
               </div>
 
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-[11px] font-extrabold text-[#1E1E1E] uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                    <Edit3 className="w-3.5 h-3.5" style={{ color: primaryColor }} /> {t('specialInstructions')}
-                  </label>
-                  <input
-                    type="text"
-                    value={kitchenNotes}
-                    onChange={(e) => setKitchenNotes(e.target.value)}
-                    className="w-full bg-[#FFF9F5] border border-[#E8DCD2] px-4 py-3 rounded-xl text-xs font-bold text-[#1E1E1E] outline-none focus:border-[#E86315]"
-                  />
-                </div>
-                <div className="flex justify-between items-center text-sm mb-1">
+              {/* 3. Footer */}
+              <div className="p-5 bg-white border-t border-gray-100 pb-8 sm:pb-5">
+                <div className="flex justify-between items-center text-sm mb-3">
                   <span className="font-bold text-gray-500 text-xs uppercase tracking-wider">{t('orderTotal')}</span>
-                  <span className="font-mono font-black text-xl" style={{ color: primaryColor }}>
+                  <span className="font-mono font-black text-xl text-[#143d2b]">
                     {cartTotal.toFixed(2)} ETB
                   </span>
                 </div>
                 <button
                   onClick={confirmAndSendOrder}
                   disabled={isSubmittingOrder || cart.length === 0}
-                  style={{ backgroundColor: primaryColor }}
-                  className="w-full hover:opacity-90 text-white py-4 rounded-2xl font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 disabled:opacity-60"
+                  className="w-full bg-[#143d2b] hover:bg-[#0e2c1f] text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 disabled:opacity-60 transition-all"
                 >
                   {isSubmittingOrder ? <><Loader2 className="w-4 h-4 animate-spin" /> Sending...</> : <><ChefHat className="w-4 h-4" /> {t('confirmSend')}</>}
                 </button>
@@ -1598,7 +1706,7 @@ const App = () => {
           </div>
         )}
 
-        {/* Food Detail Modal */}
+                {/* Food Detail Modal */}
         {showFoodDetailModal && foodDetail.item && (
           <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center">
             <div className="absolute inset-0 bg-black/60 transition-opacity" onClick={closeFoodDetailModal} />
@@ -1612,10 +1720,10 @@ const App = () => {
                   )}
                   <div className="flex-1">
                     <h2 className="text-lg font-black text-[#1E1E1E] leading-tight">{lang === 'en' ? foodDetail.item.nameEn : foodDetail.item.nameAm}</h2>
-                    <p className="text-sm font-bold" style={{ color: primaryColor }}>{lang === 'en' ? foodDetail.item.nameAm : foodDetail.item.nameEn}</p>
+                    <p className="text-sm font-bold text-[#143d2b]">{lang === 'en' ? foodDetail.item.nameAm : foodDetail.item.nameEn}</p>
                     <p className="text-xs text-gray-500 font-medium mt-1">{foodDetail.item.desc}</p>
                     <div className="flex items-center gap-2 mt-2">
-                      <span className="font-mono font-black text-xl" style={{ color: primaryColor }}>{foodDetail.item.price.toFixed(2)} ETB</span>
+                      <span className="font-mono font-black text-xl text-[#143d2b]">{foodDetail.item.price.toFixed(2)} ETB</span>
                       <span className="text-[10px] font-bold text-gray-400 flex items-center gap-0.5"><Clock className="w-3 h-3" /> {foodDetail.item.estimatedTime} min</span>
                     </div>
                   </div>
@@ -1625,20 +1733,20 @@ const App = () => {
                 {foodDetail.item.addOns?.length > 0 && (
                   <div className="mb-4">
                     <label className="block text-[11px] font-extrabold text-[#1E1E1E] uppercase mb-2 flex items-center gap-1.5">
-                      <PlusCircle className="w-3.5 h-3.5" style={{ color: primaryColor }} /> {t('addOns')}
+                      <PlusCircle className="w-3.5 h-3.5 text-[#143d2b]" /> {t('addOns')}
                     </label>
                     <div className="space-y-2">
                       {foodDetail.item.addOns.map((addOn) => {
                         const isSelected = (foodDetail.options.addOns || []).includes(addOn.id);
                         return (
-                          <button key={addOn.id} onClick={() => toggleAddOn(addOn.id)} style={isSelected ? { borderColor: primaryColor, backgroundColor: `${primaryColor}15` } : {}} className={`w-full flex items-center justify-between p-3 rounded-xl border ${isSelected ? '' : 'border-[#EFE6DD]'}`}>
+                          <button key={addOn.id} onClick={() => toggleAddOn(addOn.id)} className={`w-full flex items-center justify-between p-3 rounded-xl border ${isSelected ? 'border-[#143d2b] bg-[#143d2b]/10' : 'border-[#EFE6DD]'}`}>
                             <span className="flex items-center gap-2">
-                              <div style={isSelected ? { borderColor: primaryColor, backgroundColor: primaryColor } : {}} className={`w-5 h-5 rounded-md border-2 flex items-center justify-center ${isSelected ? '' : 'border-[#EFE6DD]'}`}>
+                              <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center ${isSelected ? 'border-[#143d2b] bg-[#143d2b]' : 'border-[#EFE6DD]'}`}>
                                 {isSelected && <Check className="w-3.5 h-3.5 text-white" />}
                               </div>
                               <span className="text-xs font-bold text-[#1E1E1E]">{addOn.name}</span>
                             </span>
-                            <span className="font-mono font-bold text-xs" style={{ color: isSelected ? primaryColor : undefined }}>+{addOn.price.toFixed(2)}</span>
+                            <span className={`font-mono font-bold text-xs ${isSelected ? 'text-[#143d2b]' : ''}`}>+{addOn.price.toFixed(2)}</span>
                           </button>
                         );
                       })}
@@ -1648,13 +1756,13 @@ const App = () => {
 
                 <div className="mb-4">
                   <label className="block text-[11px] font-extrabold text-[#1E1E1E] uppercase mb-2 flex items-center gap-1.5">
-                    <Edit3 className="w-3.5 h-3.5" style={{ color: primaryColor }} /> {t('itemInstructions')}
+                    <Edit3 className="w-3.5 h-3.5 text-[#143d2b]" /> {t('itemInstructions')}
                   </label>
                   <input
                     type="text"
                     value={foodDetail.options.notes || ''}
                     onChange={(e) => setFoodDetail((prev) => ({ ...prev, options: { ...prev.options, notes: e.target.value } }))}
-                    className="w-full bg-[#FFFBF8] border border-[#EFE6DD] px-4 py-3 rounded-xl text-xs font-bold text-[#1E1E1E] outline-none focus:border-[#E86315]"
+                    className="w-full bg-[#FFFBF8] border border-[#EFE6DD] px-4 py-3 rounded-xl text-xs font-bold text-[#1E1E1E] outline-none focus:border-[#143d2b]"
                   />
                 </div>
 
@@ -1668,7 +1776,7 @@ const App = () => {
                 </div>
               </div>
               <div className="p-4 border-t border-[#EFE6DD] bg-white rounded-b-[32px]">
-                <button onClick={addDetailedItemToCart} style={{ backgroundColor: primaryColor }} className="w-full hover:opacity-90 text-white py-4 rounded-2xl font-black text-xs uppercase shadow-lg flex items-center justify-center gap-2">
+                <button onClick={addDetailedItemToCart} className="w-full bg-[#143d2b] hover:bg-[#0e2c1f] text-white py-3.5 rounded-xl font-bold text-xs uppercase shadow-lg flex items-center justify-center gap-2 transition-all">
                   <PlusCircle className="w-4 h-4" /> {ctaLabel} · {(calculateUnitPrice(foodDetail.item, foodDetail.options) * foodDetail.quantity).toFixed(2)} ETB
                 </button>
               </div>
@@ -1684,40 +1792,47 @@ const App = () => {
                 <CheckCircle2 className="w-10 h-10 text-emerald-500" />
               </div>
               <h2 className="text-xl font-black text-[#1E1E1E] mb-1">{t('orderSent')} ✓</h2>
-              <p className="text-3xl font-mono font-black text-[#E86315] mb-3">#{selectedOrderForConfirm.orderNumber}</p>
+              <p className="text-3xl font-mono font-black text-[#143d2b] mb-3">#{selectedOrderForConfirm.orderNumber}</p>
               <p className="text-xs text-gray-500 font-medium mb-4">
                 {t('estimatedTime')}: <span className="font-bold text-[#1E1E1E]">{selectedOrderForConfirm.estimatedTime} min</span>
               </p>
               <div className="flex gap-3">
-                <button onClick={() => { closeOrderConfirmation(); setShowLiveStatusModal(true); }} className="flex-1 bg-[#FFF5EC] text-[#E86315] py-3 rounded-xl font-bold text-xs uppercase">{t('trackOrder')}</button>
+                <button onClick={() => { closeOrderConfirmation(); setShowLiveStatusModal(true); }} className="flex-1 bg-[#143d2b]/10 text-[#143d2b] py-3 rounded-xl font-bold text-xs uppercase">{t('trackOrder')}</button>
                 <button onClick={() => { closeOrderConfirmation(); switchTab('menu'); }} className="flex-1 bg-[#1E1E1E] text-white py-3 rounded-xl font-bold text-xs uppercase">{t('orderMore')}</button>
               </div>
             </div>
           </div>
         )}
 
-        {/* Call Waiter Modal */}
+        {/* Call Waiter Action Sheet */}
         {showCallWaiterModal && (
-          <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center">
+          <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center">
             <div className="absolute inset-0 bg-black/60 transition-opacity" onClick={closeCallWaiterModal} />
-            <div className="relative bg-white rounded-t-[32px] md:rounded-[32px] p-6 shadow-2xl w-full md:max-w-lg mx-auto">
+            <div className="relative bg-white rounded-t-[32px] sm:rounded-[32px] p-6 shadow-2xl w-full sm:max-w-sm mx-auto animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 sm:fade-in duration-200">
               <div className="flex justify-between items-center mb-5">
-                <div>
-                  <h3 className="text-base font-black text-[#1E1E1E]">{t('callWaiter')}</h3>
-                </div>
-                <button onClick={closeCallWaiterModal} className="w-11 h-11 rounded-full bg-[#F8ECE1] flex items-center justify-center text-[#1E1E1E]"><X className="w-5 h-5" /></button>
+                <h3 className="text-[17px] font-black text-slate-900 tracking-tight">
+                  {lang === 'am' ? 'ምን እንርዳዎት?' : 'How can we help?'}
+                </h3>
+                <button onClick={closeCallWaiterModal} className="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-colors">
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2.5">
                 {[
-                  { id: 'help', label: 'needHelp', icon: HelpCircle, desc: 'Questions' },
-                  { id: 'water', label: 'needWater', icon: Droplets, desc: 'Refill' },
-                  { id: 'bill', label: 'needBill', icon: Receipt, desc: 'Receipt' },
-                  { id: 'service', label: 'otherRequest', icon: MessageCircle, desc: 'General' },
+                  { id: 'water', en: 'Water / Refill', am: 'ውሃ', icon: '💧' },
+                  { id: 'bill', en: 'Bring Bill', am: 'ሂሳብ', icon: '🧾' },
+                  { id: 'service', en: 'Call Waiter', am: 'አስተናጋጅ', icon: '🙋' },
+                  { id: 'cleaning', en: 'Clean Table', am: 'ጠረጴዛ ማጽዳት', icon: '🧹' },
                 ].map((item) => (
-                  <button key={item.id} onClick={() => notifyWaiter(item.id)} className="p-4 rounded-2xl border border-[#EFE6DD] bg-white hover:border-[#E86315] hover:bg-[#FFF5EC] text-left">
-                    <item.icon className="w-6 h-6 text-[#E86315] mb-2" />
-                    <span className="font-extrabold text-xs text-[#1E1E1E] block">{t(item.label)}</span>
-                    <span className="text-[10px] text-gray-500 font-medium">{item.desc}</span>
+                  <button 
+                    key={item.id} 
+                    onClick={() => notifyWaiter(item.id)} 
+                    className="p-4 rounded-2xl border border-slate-100 bg-white hover:border-slate-300 hover:bg-slate-50 text-left transition-all active:scale-[0.98] flex flex-col items-start gap-2.5 shadow-xs"
+                  >
+                    <span className="text-2xl leading-none">{item.icon}</span>
+                    <span className="font-bold text-[13px] text-slate-900 leading-tight">
+                      {lang === 'am' ? item.am : item.en}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -1732,8 +1847,8 @@ const App = () => {
             <div className="bg-white rounded-[32px] p-8 text-center shadow-2xl mx-4 max-w-sm w-full relative">
               {paymentVerificationType === 'verifying' && (
                 <>
-                  <div className="w-16 h-16 rounded-full bg-[#FFF5EC] mx-auto mb-4 flex items-center justify-center">
-                    <Loader2 className="w-8 h-8 text-[#E86315] animate-spin" />
+                  <div className="w-16 h-16 rounded-full bg-[#143d2b]/10 mx-auto mb-4 flex items-center justify-center">
+                    <Loader2 className="w-8 h-8 text-[#143d2b] animate-spin" />
                   </div>
                   <h3 className="text-lg font-black text-[#1E1E1E]">{t('verifyingPayment')}</h3>
                   <p className="text-xs text-gray-500 font-medium mt-2">{t('verifyingPaymentDesc')}</p>
@@ -1746,7 +1861,7 @@ const App = () => {
                   </div>
                   <h3 className="text-lg font-black text-emerald-700">{t('paymentConfirmed')}</h3>
                   <p className="text-xs text-gray-500 font-medium mt-1">{payment.reference}</p>
-                  <button onClick={() => { closePaymentVerification(); openReceiptModal(); }} className="mt-4 bg-[#E86315] text-white px-6 py-3 rounded-full text-xs font-extrabold hover:bg-[#d9560e] transition-all">
+                  <button onClick={() => { closePaymentVerification(); openReceiptModal(); }} className="mt-4 bg-[#143d2b] text-white px-6 py-3 rounded-full text-xs font-extrabold hover:bg-[#0e2c1f] transition-all">
                     {t('viewReceipt')}
                   </button>
                 </>
@@ -1804,7 +1919,7 @@ const App = () => {
                     );
                   });
                 })()}
-                
+
                 {(() => {
                   const aggSubtotal = orders.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0);
                   const aggTax = orders.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
@@ -1818,7 +1933,7 @@ const App = () => {
                         <span>{t('vat')}</span><span className="font-mono">{aggTax.toFixed(2)}</span>
                       </div>
                       <div className="flex justify-between text-sm font-black pt-1 mt-1 border-t border-[#EFE6DD]">
-                        <span className="text-[#1E1E1E]">{t('orderTotalLabel')}</span><span className="font-mono text-[#E86315]">{aggTotal.toFixed(2)} ETB</span>
+                        <span className="text-[#1E1E1E]">{t('orderTotalLabel')}</span><span className="font-mono text-[#143d2b]">{aggTotal.toFixed(2)} ETB</span>
                       </div>
                     </div>
                   );
@@ -1826,11 +1941,11 @@ const App = () => {
               </div>
               <div className="bg-[#1E1E1E] rounded-2xl p-4 mt-2 text-center">
                 <span className="text-white text-[10px] font-bold uppercase tracking-wider">{t('totalPaid')}</span>
-                <p className="font-mono font-black text-2xl text-[#E86315]">{getTotalDue().toFixed(2)} ETB</p>
+                <p className="font-mono font-black text-2xl text-[#143d2b]">{getTotalDue().toFixed(2)} ETB</p>
                 <p className="text-[10px] text-gray-400 font-medium mt-1">{t('paymentMethod')}: {payment.method?.toUpperCase()}</p>
               </div>
               <div className="text-center mt-4">
-                <button onClick={closeReceiptModal} className="bg-[#E86315] text-white px-6 py-2.5 rounded-full text-xs font-extrabold hover:bg-[#d9560e] transition-all">
+                <button onClick={closeReceiptModal} className="bg-[#143d2b] text-white px-6 py-2.5 rounded-full text-xs font-extrabold hover:bg-[#0e2c1f] transition-all">
                   {t('closeReceipt')}
                 </button>
               </div>
@@ -1841,13 +1956,21 @@ const App = () => {
         {/* Bottom Navigation */}
         <nav className="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-lg border-t border-[#E8DCD2] z-30 flex justify-center shadow-[0_-10px_30px_rgba(0,0,0,0.03)]">
           <div className="w-full max-w-md md:max-w-xl flex justify-around py-2.5">
-            <button onClick={() => switchTab('menu')} className={`flex items-center gap-1.5 py-2.5 px-4 rounded-full transition-all ${activeTab === 'menu' ? 'bg-[#FFF5EC] text-[#E86315]' : 'text-gray-400'}`}>
+            <button
+              onClick={() => switchTab('menu')}
+              className={`flex items-center gap-1.5 py-2.5 px-4 rounded-full transition-all ${activeTab === 'menu' ? 'font-black shadow-2xs' : 'text-gray-400'}`}
+              style={activeTab === 'menu' ? { color: brand.primary || '#143D2B', backgroundColor: `${brand.primary || '#143D2B'}15` } : {}}
+            >
               <LayoutGrid className="w-5 h-5" />
               <span className="text-[11px] font-bold">{t('menu')}</span>
             </button>
-            <button onClick={() => switchTab('bill')} className={`relative flex items-center gap-1.5 py-2.5 px-4 rounded-full transition-all ${activeTab === 'bill' ? 'bg-[#FFF5EC] text-[#E86315]' : 'text-gray-400'}`}>
+            <button
+              onClick={() => switchTab('bill')}
+              className={`relative flex items-center gap-1.5 py-2.5 px-4 rounded-full transition-all ${activeTab === 'bill' ? 'font-black shadow-2xs' : 'text-gray-400'}`}
+              style={activeTab === 'bill' ? { color: brand.primary || '#143D2B', backgroundColor: `${brand.primary || '#143D2B'}15` } : {}}
+            >
               <Receipt className="w-5 h-5" />
-              {hasActiveOrder && <span className="absolute top-1 right-2 w-2 h-2 rounded-full bg-[#E86315] animate-pulse" />}
+              {hasActiveOrder && <span className="absolute top-1 right-2 w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: brand.primary || '#143D2B' }} />}
               <span className="text-[11px] font-bold">{t('bill')}</span>
             </button>
           </div>
@@ -1860,204 +1983,343 @@ const App = () => {
 // ============================================================
 // MENU TAB COMPONENT
 // ============================================================
-const MenuTab = ({ t, lang, setLang, restaurant, tableNumber, selectedCategory, setSelectedCategory, searchQuery, setSearchQuery, getFilteredMenuItems, openFoodDetailModal, decrementAnyCartLine, cart, categories, addToCart, openCallWaiterModal, dna = {} }) => {
+const MenuTab = ({
+  t,
+  lang,
+  setLang,
+  restaurant,
+  tableNumber,
+  selectedCategory,
+  setSelectedCategory,
+  searchQuery,
+  setSearchQuery,
+  getFilteredMenuItems,
+  openFoodDetailModal,
+  decrementAnyCartLine,
+  cart = [],
+  categories = [],
+  addToCart,
+  openCallWaiterModal,
+  dna = {},
+  openCartModal,
+  setIsCartOpen,
+  brand: propBrand,
+  showToast
+}) => {
+  const templateId = restaurant?.template_id || restaurant?.dna_config?.template || 'nordic_oat';
+  const defaultTemplate = CURATED_TEMPLATES.find(t => t.id === templateId) || CURATED_TEMPLATES[0];
+  const brand = restaurant?.brand_colors || propBrand || defaultTemplate.colors;
+
   const filteredItems = getFilteredMenuItems();
-  const primaryColor = dna.primaryColor || restaurant?.theme_color || '#E86315';
+  const cartItemCount = cart.reduce((sum, line) => sum + (line.quantity || 1), 0);
+  const handleOpenCart = openCartModal || (() => setIsCartOpen?.(true));
+
+  // 1. Add state for the options sheet
+  const [showCallModal, setShowCallModal] = useState(false);
+  const [isCallingWaiter, setIsCallingWaiter] = useState(false);
+  const [waiterCalledSuccess, setWaiterCalledSuccess] = useState(false);
+
+  // 2. Click handler for the header bell button
+  const handleBellClick = () => {
+    if (waiterCalledSuccess) return; // In cooldown
+    setShowCallModal(true);          // Opens the reasons sheet
+  };
+
+  // 3. Action handler when user picks a specific reason
+  const handleSelectCallReason = async (reasonKey, reasonLabel) => {
+    if (!restaurant?.id) return;
+    
+    try {
+      setIsCallingWaiter(true);
+      setShowCallModal(false);
+
+      const { error } = await supabase
+        .from('table_calls')
+        .insert({
+          restaurant_id: restaurant.id,
+          table_number: String(tableNumber || '1'),
+          call_type: reasonKey, // 'water', 'bill', 'service', 'cleaning'
+          status: 'pending',
+          created_at: new Date().toISOString()
+        });
+
+      if (error) throw error;
+
+      setWaiterCalledSuccess(true);
+      showToast?.(
+        lang === 'am' ? `አስተናጋጅ ተጠርቷል: ${reasonLabel.am}` : `Server alerted: ${reasonLabel.en}`,
+        'success'
+      );
+
+      // 30s cooldown
+      setTimeout(() => {
+        setWaiterCalledSuccess(false);
+      }, 30000);
+
+    } catch (err) {
+      console.error('Call waiter error:', err);
+      alert('Failed to alert server.');
+    } finally {
+      setIsCallingWaiter(false);
+    }
+  };
 
   return (
     <div className="flex flex-col h-full w-full">
       {/* ========================================================================= */}
-      {/* CONSOLIDATED HERO BANNER WITH INTEGRATED RESTAURANT IDENTITY               */}
+      {/* 1. CLEAN & MINIMAL STICKY HEADER                                          */}
       {/* ========================================================================= */}
-      <div className="relative -mx-4 -mt-4 mb-4 h-56 sm:h-64 rounded-b-[36px] overflow-hidden shadow-sm bg-slate-900">
-        {/* 1. Background Cover Image */}
-        {restaurant?.hero_image_url ? (
-          <img 
-            src={restaurant.hero_image_url} 
-            alt="Hero Cover" 
-            className="w-full h-full object-cover" 
-          />
-        ) : (
-          <div className="w-full h-full bg-gradient-to-tr from-slate-900 to-slate-800" />
-        )}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md px-4 pt-3.5 pb-2.5 flex items-center justify-between border-b border-gray-100 -mx-4 -mt-4 mb-3">
+        {/* Brand Identity */}
+        <div className="flex items-center space-x-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-gray-50 border border-gray-100 overflow-hidden flex items-center justify-center shrink-0">
+            {restaurant?.logo_url ? (
+              <img src={restaurant.logo_url} alt="Logo" className="w-full h-full object-cover" />
+            ) : (
+              <span className="font-black text-sm" style={{ color: brand.primary || '#143D2B' }}>
+                {restaurant?.name?.charAt(0).toUpperCase() || 'R'}
+              </span>
+            )}
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center space-x-1.5">
+              <h1 className="text-[17px] font-extrabold tracking-tight text-gray-950 leading-tight truncate">
+                {restaurant?.name || 'Addis Bites'}
+              </h1>
+              <span
+                className="text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0"
+                style={{ backgroundColor: `${brand.primary || '#143D2B'}15`, color: brand.primary || '#143D2B' }}
+              >
+                Table {tableNumber || '01'}
+              </span>
+            </div>
+            <p className="text-[11px] font-medium text-gray-400 -mt-0.5 tracking-tight truncate">
+              {restaurant?.tagline || (lang === 'am' ? 'ትኩስ • የሀገር ቤት • እውነተኛ' : 'Fresh • Local • Authentic')}
+            </p>
+          </div>
+        </div>
 
-        {/* 2. Dark Scrim Gradient (Guarantees High-Contrast Text Legibility) */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/20 pointer-events-none" />
-
-        {/* 3. Top Action Controls (Back Button, Language Toggle & Waiter Bell) */}
-        <div className="absolute top-4 inset-x-4 flex items-center justify-between z-10">
-          <button 
+        {/* Top Right Actions: Call Staff, Cart Badge & Bilingual Toggle */}
+        <div className="flex items-center space-x-2 shrink-0">
+          {/* Call Waiter Bell Button */}
+          <button
             type="button"
-            onClick={() => window.history.back()}
-            className="w-9 h-9 bg-black/40 hover:bg-black/60 backdrop-blur-md rounded-full flex items-center justify-center text-white border border-white/15 shadow-sm active:scale-90 transition-all cursor-pointer"
+            onClick={handleBellClick}
+            disabled={waiterCalledSuccess}
+            className={`w-9 h-9 rounded-full flex items-center justify-center border transition-all active:scale-95 cursor-pointer ${
+              waiterCalledSuccess
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                : 'bg-gray-100 hover:bg-gray-200 border-gray-200 text-gray-800'
+            }`}
+            title="Call Staff"
           >
-            <ChevronLeft className="w-5 h-5" />
+            {waiterCalledSuccess ? (
+              <Check className="w-4 h-4 text-emerald-600" />
+            ) : (
+              <Bell className="w-4 h-4" />
+            )}
           </button>
 
-          <div className="flex items-center gap-2">
-            <button 
-              type="button"
-              onClick={() => setLang(lang === 'en' ? 'am' : 'en')} 
-              className="bg-black/40 hover:bg-black/60 backdrop-blur-md px-3.5 py-1.5 rounded-full text-xs font-bold text-white border border-white/15 shadow-sm active:scale-95 transition-all cursor-pointer"
-            >
-              {lang === 'en' ? 'EN | አማ' : 'አማ | EN'}
-            </button>
+          {/* Cart Icon Button with dynamic badge */}
+          <button
+            type="button"
+            onClick={handleOpenCart}
+            className="relative p-2 text-gray-800 rounded-full active:scale-90 transition-transform"
+            aria-label="View Cart"
+          >
+            <svg className="w-6 h-6 stroke-[2.2] stroke-current fill-none" viewBox="0 0 24 24">
+              <circle cx="8" cy="21" r="1" />
+              <circle cx="19" cy="21" r="1" />
+              <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
+            </svg>
+            {cartItemCount > 0 && (
+              <span
+                className="absolute top-0.5 right-0.5 w-[18px] h-[18px] text-white font-bold text-[10.5px] rounded-full flex items-center justify-center shadow-xs"
+                style={{ backgroundColor: brand.primary || '#143D2B' }}
+              >
+                {cartItemCount}
+              </span>
+            )}
+          </button>
 
-            <button 
-              type="button"
-              onClick={openCallWaiterModal} 
-              className="w-9 h-9 rounded-full bg-black/40 hover:bg-black/60 backdrop-blur-md flex items-center justify-center text-white border border-white/15 shadow-sm active:scale-90 transition-all cursor-pointer"
-            >
-              <BellRing className="w-4 h-4" />
-            </button>
-          </div>
+          {/* Language Toggle */}
+          <button
+            type="button"
+            onClick={() => setLang(lang === 'en' ? 'am' : 'en')}
+            className="flex items-center bg-gray-100 hover:bg-gray-200 border border-gray-200 rounded-full px-2.5 py-1 text-xs font-bold text-gray-800 transition-colors active:scale-95"
+          >
+            <span className={lang === 'en' ? 'font-black' : 'text-gray-400 font-semibold'} style={lang === 'en' ? { color: brand.primary || '#143D2B' } : {}}>EN</span>
+            <span className="mx-1 text-gray-300 font-normal">|</span>
+            <span className={lang === 'am' ? 'font-black' : 'text-gray-400 font-semibold'} style={lang === 'am' ? { color: brand.primary || '#143D2B' } : {}}>አማ</span>
+          </button>
         </div>
+      </header>
 
-        {/* 4. Bottom Integrated Branding (Avatar + Name + Table Badge) */}
-        <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3 z-10">
-          <div className="flex items-center gap-3 min-w-0">
-            {/* Circular Tenant Logo */}
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-white/90 bg-white shadow-lg overflow-hidden shrink-0 flex items-center justify-center">
-              {restaurant?.logo_url ? (
-                <img 
-                  src={restaurant.logo_url} 
-                  alt={restaurant?.name} 
-                  className="w-full h-full object-cover" 
-                />
-              ) : (
-                <span className="font-black text-xl text-[#E5601F]">
-                  {restaurant?.name ? restaurant.name.charAt(0).toUpperCase() : 'R'}
-                </span>
-              )}
-            </div>
+      {/* ========================================================================= */}
+      {/* 2. MENU SECTION TITLE & CATEGORY PILLS                                    */}
+      {/* ========================================================================= */}
+      <div className="mb-3">
+        <h2 className="text-[24px] font-extrabold tracking-tight text-gray-950 mb-2.5">
+          {lang === 'am' ? 'ምግባችን' : 'Our Menu'}
+        </h2>
 
-            {/* Restaurant Title & Info */}
-            <div className="min-w-0 flex-1">
-              <p className="text-[9px] font-extrabold text-white/70 uppercase tracking-widest leading-none mb-1 drop-shadow-xs">
-                WELCOME TO
-              </p>
-              <h1 className="font-serif font-black text-lg sm:text-xl text-white tracking-tight uppercase leading-tight truncate drop-shadow-sm">
-                {restaurant?.name || 'Restaurant'}
-              </h1>
-              
-              {/* Table Badge & Subtitle */}
-              <div className="flex items-center gap-2 mt-1 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 bg-emerald-500/90 text-white backdrop-blur-xs px-2.5 py-0.5 rounded-full text-[10px] font-extrabold shadow-xs">
-                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                  Table {tableNumber || '1'}
-                </span>
-                {restaurant?.tagline && (
-                  <span className="text-[10px] font-medium text-white/75 truncate italic drop-shadow-xs hidden sm:inline">
-                    • {restaurant.tagline}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
+        {/* Category Filter Pills (Horizontal Scroll) */}
+        <div className="flex items-center space-x-2 overflow-x-auto no-scrollbar pb-2 -mx-4 px-4">
+          <button
+            type="button"
+            onClick={() => setSelectedCategory('all')}
+            className="px-4 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-all active:scale-95 shadow-xs"
+            style={(selectedCategory === 'All' || selectedCategory === 'all') ? { backgroundColor: brand.primary || '#143D2B', color: '#FFFFFF' } : { backgroundColor: brand.card || '#FFFFFF', color: brand.muted_text || '#6B7280' }}
+          >
+            {lang === 'am' ? 'ሁሉም' : 'All'}
+          </button>
 
-          {/* Optional Tagline on Mobile Right */}
-          {restaurant?.tagline && (
-            <div className="text-right shrink-0 pb-1 hidden min-[420px]:block">
-              <p className="font-serif italic text-white/70 text-[10px] leading-tight max-w-[100px] line-clamp-2 drop-shadow-xs">
-                {restaurant.tagline}
-              </p>
-            </div>
-          )}
+          {categories.filter(cat => cat.id !== 'all' && cat.id !== 'All').map((cat) => {
+            const catName = lang === 'am' && (cat.name_am || cat.labelAm) ? (cat.name_am || cat.labelAm) : (cat.name || cat.labelEn || cat.name_en);
+            const isSelected = selectedCategory === cat.id || selectedCategory === cat.name;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setSelectedCategory(cat.id)}
+                className="px-4 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-all active:scale-95 shadow-xs"
+                style={isSelected ? { backgroundColor: brand.primary || '#143D2B', color: '#FFFFFF' } : { backgroundColor: brand.card || '#FFFFFF', color: brand.muted_text || '#6B7280' }}
+              >
+                {catName}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Search Bar Row */}
-      <div className="mb-4 flex items-center gap-2">
-        <div className="bg-white rounded-2xl flex items-center px-4 py-3 shadow-xs border border-[#EFE6DD] focus-within:border-[#D36028] flex-1 transition-colors">
-          <Search className="text-slate-400 w-4 h-4 shrink-0" />
-          <input 
-            type="text" 
-            placeholder={lang === 'am' ? 'ምግቦችን ይፈልጉ...' : 'Search dishes, categories, ingredients...'} 
-            value={searchQuery} 
-            onChange={(e) => setSearchQuery(e.target.value)} 
-            className="flex-1 bg-transparent outline-none px-3 text-xs font-semibold text-slate-900 placeholder:text-slate-400" 
-          />
-          {searchQuery && (
-            <button 
-              type="button" 
-              onClick={() => setSearchQuery('')} 
-              className="w-5 h-5 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          )}
-        </div>
-
-        <button 
-          type="button" 
-          className="w-11 h-11 rounded-2xl bg-white border border-[#EFE6DD] flex items-center justify-center text-slate-800 shadow-xs shrink-0 active:scale-95 transition-all cursor-pointer"
-        >
-          <SlidersHorizontal className="w-4 h-4 text-slate-600" />
-        </button>
-      </div>
-
-      {/* --- DISH LIST (Horizontal Cards) --- */}
+      {/* ========================================================================= */}
+      {/* 3. MINIMAL DISH LIST CARDS                                                */}
+      {/* ========================================================================= */}
       <div className="space-y-3 mb-28">
-        {filteredItems.map(item => {
-          const dishName = lang === 'am' && item.nameAm ? item.nameAm : (item.nameEn || item.nameAm);
-          const dishDesc = lang === 'am' && item.nameAm ? item.desc : item.desc;
-          
-          return (
-            <div 
-              key={item.id} 
-              className="bg-[#F8EFE7]/85 border border-[#EADCCF] rounded-[28px] p-3 flex items-center gap-3.5 shadow-xs transition-transform active:scale-[0.99]"
-            >
-              {/* 1. Circular Food Photo (Left) */}
-              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden shrink-0 bg-white border border-[#E3D2C4] shadow-xs">
-                {item.img ? (
-                  <img 
-                    src={item.img} 
-                    alt={dishName} 
-                    className="w-full h-full object-cover" 
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-2xl bg-[#F0E4D8]">
-                    &#127957;
-                  </div>
-                )}
-              </div>
-
-              {/* 2. Content Info (Middle & Right) */}
-              <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
-                <div>
-                  <h3 className="font-extrabold text-sm text-slate-900 leading-snug truncate">
-                    {dishName}
-                  </h3>
-                  <p className="text-[11px] text-slate-600 line-clamp-2 mt-0.5 leading-relaxed font-normal">
-                    {dishDesc || 'Fresh local ingredients, signature house preparation.'}
-                  </p>
-                </div>
-
-                {/* Price & Add Button */}
-                <div className="flex items-center justify-between mt-2 pt-0.5">
-                  <span className="font-black text-xs text-slate-900 tracking-tight">
-                    ETB {Number(item.price || 0).toLocaleString()}
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() => openFoodDetailModal(item.id)}
-                    className="w-8 h-8 rounded-full bg-[#E5601F] hover:bg-[#D55314] text-white flex items-center justify-center text-base font-bold shadow-xs active:scale-90 transition-transform cursor-pointer shrink-0"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-        {filteredItems.length === 0 && (
-          <div className="text-center py-12">
-            <Search className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-            <p className="text-sm font-bold text-gray-500">{t('noDishes')}</p>
+        {filteredItems.length === 0 ? (
+          <div className="py-16 text-center text-gray-400 text-xs">
+            {lang === 'am' ? 'በዚህ ክፍል ውስጥ ምንም ምግብ አልተገኘም።' : 'No dishes available in this section.'}
           </div>
+        ) : (
+          filteredItems.map((item) => {
+            const title = lang === 'am' && (item.name_am || item.nameAm) ? (item.name_am || item.nameAm) : (item.name_en || item.nameEn || item.name || item.nameAm);
+            const desc = lang === 'am' && (item.description_am || item.desc) ? (item.description_am || item.desc) : (item.description_en || item.desc || item.description);
+            const imageUrl = item.image_url || item.img;
+
+            const handleAddToCart = (targetItem) => {
+              if (!targetItem) return;
+              const itemId = typeof targetItem === 'object' ? targetItem.id : targetItem;
+              const dishObj = typeof targetItem === 'object' ? targetItem : (item || {});
+              if (dishObj.addOns && dishObj.addOns.length > 0) {
+                openFoodDetailModal(itemId);
+              } else {
+                addToCart(itemId, 1, { addOns: [], notes: '' });
+              }
+            };
+
+            return (
+              <div
+                key={item.id}
+                onClick={() => openFoodDetailModal(item.id)}
+                className="bg-white rounded-2xl p-2.5 shadow-xs border border-[#e7eaee] flex items-center justify-between cursor-pointer active:scale-[0.98] transition-all"
+              >
+                {/* Left: 92px Rounded Food Thumbnail */}
+                <div className="w-[92px] h-[92px] rounded-xl overflow-hidden shrink-0 bg-gray-100">
+                  {imageUrl ? (
+                    <img
+                      src={imageUrl}
+                      alt={title}
+                      className="w-full h-full object-cover"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-gray-300 text-xl font-bold bg-gray-50">
+                      🍽️
+                    </div>
+                  )}
+                </div>
+
+                {/* Middle: Dish Text & Price */}
+                <div className="flex-1 min-w-0 px-3 py-0.5">
+                  <h3 className="font-extrabold text-[14px] leading-snug text-gray-950 truncate">
+                    {title}
+                  </h3>
+                  <p className="text-[11.5px] text-gray-400 font-normal leading-tight mt-0.5 line-clamp-2">
+                    {desc || (lang === 'am' ? 'ትኩስ የተዘጋጀ' : 'Freshly prepared daily.')}
+                  </p>
+                  <div className="mt-2">
+                    <span className="text-[13px] font-extrabold tracking-tight" style={{ color: brand.primary || '#143D2B' }}>
+                      ETB {Number(item.price || 0).toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Right: Circular '+' Add Button */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleAddToCart(item);
+                  }}
+                  aria-label={`Add ${title}`}
+                  className="w-8 h-8 rounded-full text-white flex items-center justify-center shrink-0 shadow-xs active:scale-90 transition-transform mr-1 cursor-pointer border-0"
+                  style={{ backgroundColor: brand.primary || '#143D2B', color: '#FFFFFF' }}
+                >
+                  <Plus className="w-4 h-4 stroke-[2.6]" />
+                </button>
+              </div>
+            );
+          })
         )}
       </div>
+
+      {/* 3. The Options Bottom Sheet JSX */}
+      {showCallModal && (
+        <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
+          <div 
+            className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-2xl p-6 shadow-2xl animate-in slide-in-from-bottom duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-4 border-b border-gray-100">
+              <div>
+                <h3 className="text-base font-bold text-gray-900">
+                  {lang === 'am' ? 'ምን እንርዳዎት?' : 'How can we help?'}
+                </h3>
+                <p className="text-xs text-gray-500">
+                  {lang === 'am' ? `ጠረጴዛ ${tableNumber || 1}` : `Table ${tableNumber || 1}`}
+                </p>
+              </div>
+              <button 
+                onClick={() => setShowCallModal(false)}
+                className="p-1.5 text-gray-400 hover:text-gray-600 rounded-full bg-gray-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 mt-4">
+              {[
+                { key: 'service', icon: '🙋', en: 'Call Waiter', am: 'አስተናጋጅ' },
+                { key: 'water', icon: '💧', en: 'Water Refill', am: 'ውሃ' },
+                { key: 'bill', icon: '🧾', en: 'Bring Bill', am: 'ሂሳብ' },
+                { key: 'cleaning', icon: '🧹', en: 'Clean Table', am: 'ማጽዳት' },
+              ].map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => handleSelectCallReason(item.key, { en: item.en, am: item.am })}
+                  className="flex flex-col items-center justify-center p-4 rounded-xl border border-gray-200 hover:border-emerald-600 hover:bg-emerald-50/50 transition-all active:scale-95 text-center group"
+                >
+                  <span className="text-2xl mb-1.5">{item.icon}</span>
+                  <span className="text-xs font-bold text-gray-800 group-hover:text-emerald-900">
+                    {lang === 'am' ? item.am : item.en}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -2067,8 +2329,8 @@ const MenuTab = ({ t, lang, setLang, restaurant, tableNumber, selectedCategory, 
 // ============================================================
 const FoodCard = ({ item, t, lang, openFoodDetailModal, decrementAnyCartLine, cart, addToCart, dna = {} }) => {
   const inCartQty = cart.filter((line) => line.itemId === item.id).reduce((sum, l) => sum + l.quantity, 0);
-  const primaryColor = dna.primaryColor || '#E86315';
-  const accentColor = dna.accentColor || '#10B981';
+  const primaryColor = dna.primaryColor || '#143D2B';
+  const accentColor = dna.accentColor || '#E8F0EA';
   const ctaLabel = dna.ctaText || (lang === 'am' ? 'ጨምር' : 'Add');
 
   const handleQuickAdd = (e, item) => {
@@ -2081,18 +2343,18 @@ const FoodCard = ({ item, t, lang, openFoodDetailModal, decrementAnyCartLine, ca
   };
 
   return (
-    <div 
-      className="bg-white rounded-xl overflow-hidden flex flex-col justify-between border border-[#EFE6DD] shadow-2xs hover:shadow-md transition-all active:scale-[0.98] cursor-pointer group" 
+    <div
+      className="bg-white rounded-xl overflow-hidden flex flex-col justify-between border border-[#EFE6DD] shadow-2xs hover:shadow-md transition-all active:scale-[0.98] cursor-pointer group"
       onClick={() => openFoodDetailModal(item.id)}
     >
       {/* Top Image */}
       <div className="relative w-full aspect-[4/3] overflow-hidden rounded-t-xl bg-[#F7ECE1]/60 shrink-0">
         {item.img ? (
-          <img 
-            src={item.img} 
-            alt={lang === 'en' ? item.nameEn : item.nameAm} 
-            className="w-full aspect-[4/3] object-cover rounded-t-xl transition-transform duration-300 group-hover:scale-105" 
-            loading="lazy" 
+          <img
+            src={item.img}
+            alt={lang === 'en' ? item.nameEn : item.nameAm}
+            className="w-full aspect-[4/3] object-cover rounded-t-xl transition-transform duration-300 group-hover:scale-105"
+            loading="lazy"
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-[#F7ECE1] text-gray-400">
@@ -2100,7 +2362,7 @@ const FoodCard = ({ item, t, lang, openFoodDetailModal, decrementAnyCartLine, ca
           </div>
         )}
         {(item.isPopular || item.tag) && (
-          <span 
+          <span
             style={{ backgroundColor: `${accentColor}E6`, color: '#FFFFFF' }}
             className="absolute top-2 left-2 text-[9px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider shadow-sm backdrop-blur-xs"
           >
@@ -2127,8 +2389,8 @@ const FoodCard = ({ item, t, lang, openFoodDetailModal, decrementAnyCartLine, ca
           </span>
 
           {inCartQty === 0 ? (
-            <button 
-              onClick={(e) => handleQuickAdd(e, item)} 
+            <button
+              onClick={(e) => handleQuickAdd(e, item)}
               style={{ backgroundColor: primaryColor }}
               className="w-7 h-7 sm:w-8 sm:h-8 rounded-full hover:opacity-90 text-white flex items-center justify-center shadow-xs active:scale-90 transition-transform shrink-0"
               title={ctaLabel}
@@ -2137,8 +2399,8 @@ const FoodCard = ({ item, t, lang, openFoodDetailModal, decrementAnyCartLine, ca
             </button>
           ) : (
             <div className="bg-white rounded-full p-0.5 px-1 flex items-center gap-1 shadow-xs border border-[#E8DCD2]">
-              <button 
-                onClick={(e) => { e.stopPropagation(); decrementAnyCartLine(item.id); }} 
+              <button
+                onClick={(e) => { e.stopPropagation(); decrementAnyCartLine(item.id); }}
                 className="w-5 h-5 sm:w-6 sm:h-6 rounded-full text-gray-400 hover:text-[#1E1E1E] flex items-center justify-center hover:bg-gray-50 transition-colors"
               >
                 <Minus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
@@ -2146,9 +2408,9 @@ const FoodCard = ({ item, t, lang, openFoodDetailModal, decrementAnyCartLine, ca
               <span className="text-[#1E1E1E] font-bold text-xs sm:text-sm w-3.5 sm:w-4 text-center">
                 {inCartQty}
               </span>
-              <button 
-                onClick={(e) => handleQuickAdd(e, item)} 
-                style={{ backgroundColor: primaryColor }} 
+              <button
+                onClick={(e) => handleQuickAdd(e, item)}
+                style={{ backgroundColor: primaryColor }}
                 className="w-5 h-5 sm:w-6 sm:h-6 rounded-full hover:opacity-90 text-white flex items-center justify-center shadow-xs transition-transform active:scale-90"
               >
                 <Plus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
@@ -2175,7 +2437,7 @@ const OrdersTab = ({ t, lang, restaurant, tableNumber, orders, kitchenStatusMap,
       ) : (
         <div className="space-y-4">
           {orders.map(order => (
-            <OrderCard key={order.id} order={order} kitchenStatusMap={kitchenStatusMap} lang={lang} handleCancelOrder={handleCancelOrder} />
+            <OrderCard key={order.id} order={order} kitchenStatusMap={kitchenStatusMap} lang={lang} handleCancelOrder={handleCancelOrder} restaurant={restaurant} />
           ))}
         </div>
       )}
@@ -2183,7 +2445,8 @@ const OrdersTab = ({ t, lang, restaurant, tableNumber, orders, kitchenStatusMap,
   );
 };
 
-const OrderCard = ({ order, kitchenStatusMap, lang, handleCancelOrder }) => {
+const OrderCard = ({ order, kitchenStatusMap, lang, handleCancelOrder, restaurant }) => {
+  const primaryColor = restaurant?.brand_colors?.primary || '#143D2B';
   const statusLabels = {
     en: ['Received', 'In Prep', 'Ready', 'Served'],
     am: ['ተቀብሏል', 'በመዘጋጀት ላይ', 'ዝግጁ', 'ቀርቧል']
@@ -2228,15 +2491,23 @@ const OrderCard = ({ order, kitchenStatusMap, lang, handleCancelOrder }) => {
       <div className="border-t border-gray-100 my-1"></div>
 
       <div className="relative flex justify-between items-center px-4 py-2">
-        <div className="absolute left-8 right-8 top-1/2 -translate-y-2 h-[2px] bg-gray-200 z-0"></div>
+        <div className="absolute left-8 right-8 top-1/2 -translate-y-2 h-[2px] bg-gray-200 z-0">
+          <div className="h-full transition-all duration-300" style={{ width: `${(activeStep / 3) * 100}%`, backgroundColor: primaryColor }} />
+        </div>
         {[0, 1, 2, 3].map((stepIndex) => {
           const isCompleted = activeStep >= stepIndex;
           return (
             <div key={stepIndex} className="flex flex-col items-center z-10 w-16">
-              <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shadow-sm z-10 ${isCompleted ? 'bg-[#E86315] text-white' : 'bg-white border border-gray-300 text-gray-400'}`}>
+              <div 
+                className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shadow-sm z-10 ${!isCompleted ? 'bg-white border border-gray-300 text-gray-400' : 'text-white'}`}
+                style={isCompleted ? { backgroundColor: primaryColor } : {}}
+              >
                 {stepIndex + 1}
               </div>
-              <span className={`text-[9px] font-bold mt-1 text-center truncate w-full ${isCompleted ? 'text-[#E86315]' : 'text-gray-400'}`}>
+              <span 
+                className={`text-[9px] font-bold mt-1 text-center truncate w-full ${!isCompleted ? 'text-gray-400' : ''}`}
+                style={isCompleted ? { color: primaryColor } : {}}
+              >
                 {statusLabels[lang]?.[stepIndex] || statusLabels.en[stepIndex]}
               </span>
             </div>
@@ -2271,6 +2542,7 @@ const OrderCard = ({ order, kitchenStatusMap, lang, handleCancelOrder }) => {
 };
 
 const BillTab = ({
+  brand,
   t,
   lang,
   restaurant,
@@ -2290,325 +2562,479 @@ const BillTab = ({
   handleCancelOrder,
   showToast
 }) => {
+  const brandColors = brand || restaurant?.brand_colors || CURATED_TEMPLATES[0].colors;
+  const primaryColor = brandColors.primary || '#143D2B';
+
   if (!orders || orders.length === 0) {
     return (
       <div className="max-w-md mx-auto px-4 pt-4 pb-36 space-y-4 w-full">
         <div className="flex justify-between items-center">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 bg-[#1A1A1A] rounded-2xl flex items-center justify-center text-[#E86315] shadow-md">
+            <div
+              className="w-11 h-11 rounded-2xl flex items-center justify-center text-white shadow-xs"
+              style={{ backgroundColor: primaryColor }}
+            >
               <UtensilsCrossed className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="font-bold text-sm text-[#1A1A1A] leading-tight">{restaurant?.name || 'Restaurant'}</h1>
-              <p className="text-[10px] text-gray-500 font-semibold">Scan & Order</p>
+              <h1 className="font-black text-sm text-slate-900 leading-tight">{restaurant?.name || 'Restaurant'}</h1>
+              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{lang === 'am' ? 'ዲጂታል ደረሰኝ' : 'Digital Guest Check'}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => setLang(lang === 'en' ? 'am' : 'en')}
-              className="bg-[#FFF0E6] hover:bg-[#FFE0CC] text-[#1A1A1A] border border-[#E8DCD2] px-3 py-1.5 rounded-full text-xs font-bold transition-all"
+              className="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/80 px-3 py-1.5 rounded-full text-xs font-extrabold transition-all"
             >
               {lang === 'en' ? 'አማ' : 'EN'}
             </button>
-            <div className="bg-[#FFF0E6] text-[#E86315] border border-[#E8DCD2] px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5">
+            <div
+              className="px-3.5 py-1.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 border"
+              style={{
+                backgroundColor: `${primaryColor}12`,
+                color: primaryColor,
+                borderColor: `${primaryColor}30`
+              }}
+            >
               <Users className="w-3.5 h-3.5" />
               <span>{tableNumber}</span>
             </div>
           </div>
         </div>
-        <div className="text-center py-16 bg-white rounded-[24px] border border-[#E8DCD2] shadow-sm p-6">
-          <Receipt className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-          <h3 className="font-bold text-base text-[#1A1A1A] mb-1">{t('noBillsYet')}</h3>
-          <p className="text-xs text-gray-500">{t('noBillsDesc')}</p>
+
+        <div className="text-center py-16 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-6">
+          <Receipt className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+          <h3 className="font-extrabold text-base text-slate-900 mb-1">{t('noBillsYet')}</h3>
+          <p className="text-xs text-slate-500 font-medium">{t('noBillsDesc')}</p>
         </div>
       </div>
     );
   }
 
-  const orderItems = orders.flatMap(o => Array.isArray(o.items) ? o.items : []);
   const subtotal = orders.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0);
+  const serviceCharge = orders.reduce((sum, o) => sum + Number(o.service_charge ?? 0), 0);
   const tax = orders.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
   const orderTotal = orders.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
+  const tip = Number(payment.tip || 0);
+  const totalDue = getTotalDue();
+
+  const taxRate = parseFloat(restaurant?.tax_rate) || 15;
+  const rawTaxRate = taxRate > 1 ? taxRate : taxRate * 100;
+
+  const serviceRate = parseFloat(restaurant?.service_charge) || 0;
+  const rawServiceRate = serviceRate > 1 ? serviceRate : serviceRate * 100;
+
+  const aggregatedItemsMap = {};
+  orders.forEach(order => {
+    (Array.isArray(order.items) ? order.items : []).forEach(item => {
+      const key = `${item.id}-${JSON.stringify(item.options || {})}`;
+      if (!aggregatedItemsMap[key]) {
+        aggregatedItemsMap[key] = { ...item, quantity: 0, lineTotal: 0 };
+      }
+      const qty = Number(item.quantity ?? item.qty ?? 1);
+      const price = Number(item.price ?? item.unitPrice ?? 0);
+      aggregatedItemsMap[key].quantity += qty;
+      aggregatedItemsMap[key].lineTotal += Number(item.lineTotal ?? (price * qty));
+    });
+  });
+  const aggregatedItems = Object.values(aggregatedItemsMap);
 
   return (
-    <div className="max-w-md mx-auto px-4 pt-4 pb-36 space-y-4 w-full">
-      {/* Header */}
-      <div className="flex justify-between items-center">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 bg-[#1A1A1A] rounded-2xl flex items-center justify-center text-[#E86315] shadow-md">
-            <UtensilsCrossed className="w-5 h-5" />
+    <div className="w-full bg-[#F4F7F5] min-h-screen animate-in fade-in duration-200 pb-[140px]">
+      {/* Header (Top App Header) */}
+      <div 
+        className="w-full px-4 pt-6 pb-8 shadow-sm"
+        style={{ backgroundColor: primaryColor }}
+      >
+        <div className="flex justify-between items-center max-w-md mx-auto">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => { /* back action */ }}
+              className="w-9 h-9 rounded-full flex items-center justify-center bg-white/10 hover:bg-white/20 text-white transition-colors"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+            </button>
+            <div>
+              <h1 className="font-bold text-lg text-white leading-tight">Bill</h1>
+              <p className="text-[11px] text-white/70 font-medium">{lang === 'am' ? 'ትዕዛዝዎን ይገምግሙ እና ክፍያዎን ያጠናቅቁ' : 'Review your order and complete payment'}</p>
+            </div>
           </div>
-          <div>
-            <h1 className="font-bold text-sm text-[#1A1A1A] leading-tight">{restaurant?.name || 'Restaurant'}</h1>
-            <p className="text-[10px] text-gray-500 font-semibold">Scan & Order</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setLang(lang === 'en' ? 'am' : 'en')}
-            className="bg-[#FFF0E6] hover:bg-[#FFE0CC] text-[#1A1A1A] border border-[#E8DCD2] px-3 py-1.5 rounded-full text-xs font-bold transition-all"
-          >
-            {lang === 'en' ? 'አማ' : 'EN'}
-          </button>
-          <div className="bg-[#FFF0E6] text-[#E86315] border border-[#E8DCD2] px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5">
-            <Users className="w-3.5 h-3.5" />
-            <span>{tableNumber}</span>
+          <div className="flex items-center gap-2">
+            <div className="px-3 py-1.5 rounded-full text-[10px] font-bold flex items-center gap-1.5 bg-white/10 text-white border border-white/20">
+              <Users className="w-3.5 h-3.5" />
+              <span>{t('table')} {tableNumber}</span>
+              <span className="opacity-50 ml-1">|</span>
+              <span className="font-mono">{aggregatedItems.length}</span>
+            </div>
           </div>
         </div>
       </div>
 
-      <h2 className="text-xl font-bold text-[#1A1A1A] mt-2">{t('bill')}</h2>
+      <div className="max-w-md mx-auto px-4 -mt-4 space-y-4 w-full relative z-10">
+        {/* 1. RECEIPT CARD CONTAINER */}
+        <div className="bg-white rounded-t-[32px] sm:rounded-2xl border border-gray-100 p-5 shadow-sm space-y-4">
+          {/* Receipt Header */}
+          <div className="flex justify-between items-center pb-3 border-b border-gray-100">
+            <div>
+              <h3 className="font-bold text-sm text-slate-900">{restaurant?.name || 'Guest Check'}</h3>
+              <p className="text-[11px] font-medium text-slate-400 mt-0.5">
+                {lang === 'am' ? 'ክፍለ ጊዜ የተጀመረበት:' : 'Started'} {new Date(orders[orders.length - 1]?.timestamp || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </p>
+            </div>
+            <div
+              className="px-3 py-1 rounded-full text-[10px] font-bold border"
+              style={{
+                backgroundColor: `${primaryColor}10`,
+                color: primaryColor,
+                borderColor: `${primaryColor}25`
+              }}
+            >
+              {t('table')} {tableNumber}
+            </div>
+          </div>
 
-      {/* Unified Receipt Card */}
-      <div className="bg-white rounded-[28px] border border-[#E8DCD2] p-5 shadow-sm space-y-3">
-        {/* Single Clean Receipt Header */}
-        <div className="flex justify-between items-center pb-2 border-b border-gray-100">
-          <span className="font-bold text-xs text-gray-400 uppercase tracking-wider">Table {tableNumber} Session</span>
-          <span className="text-[11px] text-gray-400 font-medium">
-            Started {new Date(orders[orders.length - 1]?.timestamp || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-          </span>
-        </div>
-
-        <div className="space-y-2 py-2">
-          {(() => {
-            const aggregatedItemsMap = {};
-            orders.forEach(order => {
-              (Array.isArray(order.items) ? order.items : []).forEach(item => {
-                const key = `${item.id}-${JSON.stringify(item.options || {})}`;
-                if (!aggregatedItemsMap[key]) {
-                  aggregatedItemsMap[key] = { ...item, quantity: 0, lineTotal: 0 };
-                }
-                const qty = Number(item.quantity ?? item.qty ?? 1);
-                const price = Number(item.price ?? item.unitPrice ?? 0);
-                aggregatedItemsMap[key].quantity += qty;
-                aggregatedItemsMap[key].lineTotal += Number(item.lineTotal ?? (price * qty));
-              });
-            });
-            const aggregatedItems = Object.values(aggregatedItemsMap);
-
-            return (
-              <div className="space-y-1">
-                {aggregatedItems.map((item, idx) => (
-                  <div key={idx} className="flex justify-between text-xs font-semibold text-gray-700">
-                    <span className="truncate flex-1 pr-2">
-                      {lang === 'am' ? (item.name_am || item.nameAm || item.name) : (item.name_en || item.nameEn || item.name)} x {item.quantity}
-                    </span>
-                    <span className="font-mono text-[#1A1A1A]">
-                      {item.lineTotal.toFixed(2)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            );
-          })()}
-        </div>
-
-        {orders.filter(o => o.status === 0).length > 0 && handleCancelOrder && (
-          <div className="pt-2 pb-1 space-y-1.5 border-t border-gray-100">
-            {orders.filter(o => o.status === 0).map(order => (
-              <div key={order.id} className="flex justify-between items-center">
-                <span className="text-[10px] text-amber-600 font-bold bg-amber-50 px-2 py-0.5 rounded-md">
-                  Order #{order.orderNumber} (Pending)
+          {/* Item List */}
+          <div className="space-y-3 py-1">
+            {aggregatedItems.map((item, idx) => (
+              <div key={idx} className="flex items-start justify-between text-xs font-semibold text-slate-800 py-0.5">
+                <div className="flex items-start gap-3 truncate pr-2">
+                  <span className="font-bold text-slate-900 bg-slate-50 w-6 h-6 flex items-center justify-center rounded-md text-[11px] shrink-0">{item.quantity}x</span>
+                  <span className="truncate leading-tight mt-1">
+                    {lang === 'am' ? (item.name_am || item.nameAm || item.name) : (item.name_en || item.nameEn || item.name)}
+                  </span>
+                </div>
+                <span className="font-bold font-mono text-slate-900 shrink-0 mt-1">
+                  {item.lineTotal.toFixed(2)} <span className="text-[10px] text-slate-400 font-medium">ETB</span>
                 </span>
-                <button 
-                  onClick={() => handleCancelOrder(order.id)} 
-                  className="text-[10px] text-gray-400 hover:text-red-500 underline font-medium transition-colors"
-                >
-                  Cancel this round
-                </button>
               </div>
             ))}
           </div>
-        )}
 
-        <div className="border-t border-dashed border-gray-200 my-2"></div>
-        <div className="flex justify-between text-xs font-bold text-gray-500">
-          <span>{lang === 'am' ? 'ንዑስ ድምር' : 'Subtotal'}</span>
-          <span>{subtotal.toFixed(2)}</span>
-        </div>
-        <div className="flex justify-between text-xs font-bold text-gray-500">
-          <span>{lang === 'am' ? `ተ.እ.ታ (${restaurant?.tax_rate ?? 15}%)` : `${t('vat')} (${restaurant?.tax_rate ?? 15}%)`}</span>
-          <span>{tax.toFixed(2)}</span>
-        </div>
-        {payment.tip > 0 && (
-          <div className="flex justify-between text-xs font-bold text-gray-500">
-            <span>{lang === 'am' ? 'ጉርሻ' : 'Tip'}</span>
-            <span>{payment.tip.toFixed(2)}</span>
+          {/* Pending round cancel buttons if any */}
+          {orders.filter(o => o.status === 0).length > 0 && handleCancelOrder && (
+            <div className="pt-2 pb-1 space-y-1.5 border-t border-gray-100">
+              {orders.filter(o => o.status === 0).map(order => (
+                <div key={order.id} className="flex justify-between items-center">
+                  <span className="text-[10px] text-amber-700 font-bold bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded-md">
+                    Order #{order.orderNumber} (Pending)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleCancelOrder(order.id)}
+                    className="text-[10px] text-slate-400 hover:text-red-600 underline font-semibold transition-colors"
+                  >
+                    Cancel round
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Dashed divider line above totals */}
+          <div className="border-t border-dashed border-slate-300 pt-4 space-y-2.5">
+            <div className="flex justify-between text-xs font-medium text-slate-500">
+              <span>{lang === 'am' ? 'ንዑስ ድምር' : 'Subtotal'}</span>
+              <span className="font-mono font-medium text-slate-800">{subtotal.toFixed(2)} ETB</span>
+            </div>
+
+            {serviceCharge > 0 && (
+              <div className="flex justify-between text-xs font-medium text-slate-500">
+                <span>{lang === 'am' ? `የአገልግሎት ክፍያ (${rawServiceRate}%)` : `Service (${rawServiceRate}%)`}</span>
+                <span className="font-mono font-medium text-slate-800">+{serviceCharge.toFixed(2)} ETB</span>
+              </div>
+            )}
+
+            <div className="flex justify-between text-xs font-medium text-slate-500">
+              <span>{lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}%)` : `VAT (${rawTaxRate}%)`}</span>
+              <span className="font-mono font-medium text-slate-800">+{tax.toFixed(2)} ETB</span>
+            </div>
+
+            {tip > 0 && (
+              <div className="flex justify-between text-xs font-medium text-slate-500">
+                <span>{lang === 'am' ? 'ጉርሻ' : 'Tip'}</span>
+                <span className="font-mono font-medium text-slate-800">+{tip.toFixed(2)} ETB</span>
+              </div>
+            )}
+
+            <div className="flex justify-between items-center pt-3 border-t border-gray-100">
+              <span className="font-bold text-sm text-slate-900">{lang === 'am' ? 'ጠቅላላ ዕዳ' : 'Total Due'}</span>
+              <span className="font-black text-2xl tracking-tight" style={{ color: primaryColor }}>
+                {totalDue.toFixed(2)} <span className="text-xs font-bold text-slate-500">ETB</span>
+              </span>
+            </div>
           </div>
-        )}
-        <div className="flex justify-between items-center pt-2 border-t border-gray-100 font-extrabold text-base text-[#1E1E1E]">
-          <span>{lang === 'am' ? 'ጠቅላላ ዕዳ' : 'Total Due'}</span>
-          <span className="text-xl text-[#E85D04] font-black">{getTotalDue().toFixed(2)} ETB</span>
         </div>
-      </div>
 
-      {/* Section 3: Tip Selector Card */}
-      <div className="bg-white rounded-[24px] border border-[#E8DCD2] p-4 shadow-sm space-y-3">
-        <div className="flex justify-between items-center">
-          <div className="flex items-center gap-2">
-            <Coins className="w-4 h-4 text-[#E85D04]" />
-            <span className="font-bold text-sm text-[#1A1A1A]">{lang === 'am' ? 'ጉርሻ ይጨምሩ' : 'Add Tip'}</span>
+        {/* 2. COMPACT & SUBTLE TIPPING SECTION */}
+        <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm space-y-3">
+          <div className="flex justify-between items-center">
+            <div className="flex items-center gap-2">
+              <Coins className="w-4 h-4" style={{ color: primaryColor }} />
+              <span className="font-bold text-xs text-slate-900">
+                {lang === 'am' ? 'ጉርሻ ይጨምሩ' : 'Add Tip'}
+              </span>
+            </div>
+            <span className="text-[10px] text-slate-400 font-medium bg-slate-50 px-2 py-0.5 rounded-full">{lang === 'am' ? 'አማራጭ' : 'Optional'}</span>
           </div>
-          <span className="text-xs text-gray-400 font-semibold">{lang === 'am' ? 'አማራጭ' : 'Optional'}</span>
-        </div>
-        <div className="grid grid-cols-4 gap-2">
-          {[10, 15, 20].map(pct => {
-            const amount = Math.round(orderTotal * (pct / 100));
-            const isSelected = payment.tip === amount && amount > 0;
-            return (
-              <button
-                key={pct}
-                onClick={() => setBillTip(amount)}
-                className={`font-bold rounded-xl py-2.5 text-xs transition-all ${isSelected
-                  ? 'bg-[#E85D04] text-white'
-                  : 'bg-[#FFF0E6] text-[#1A1A1A] hover:bg-[#FFE0CC]'
-                  }`}
-              >
-                {pct}%
-              </button>
-            );
-          })}
-          <button
-            onClick={() => setBillTip(0)}
-            className={`font-bold rounded-xl py-2.5 text-[10px] transition-all leading-tight ${!payment.tip || payment.tip === 0
-              ? 'bg-[#333333] text-white'
-              : 'bg-[#FFF0E6] text-[#1A1A1A] hover:bg-[#FFE0CC]'
-              }`}
-          >
-            {lang === 'am' ? 'ጉርሻ የለም' : 'No Tip'}
-          </button>
-        </div>
-        <div className="relative mt-2">
-          <input
-            type="number"
-            placeholder="Custom amount..."
-            value={payment.tip || ''}
-            onChange={(e) => setBillTip(e.target.value)}
-            className="w-full bg-[#FFFBF8] border border-[#EFE6DD] px-4 py-3 rounded-xl text-xs font-bold text-[#1E1E1E] outline-none focus:border-[#E85D04]"
-          />
-          <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">ETB</span>
-        </div>
-      </div>
 
-      {/* Section 4: Payment Method Selection */}
-      <div className="bg-white rounded-[24px] border border-[#E8DCD2] p-4 shadow-sm space-y-3">
-        <h3 className="text-xs font-bold text-gray-600 mb-2">{lang === 'am' ? 'የክፍያ ዘዴ ይምረጡ' : 'Select Payment Method'}</h3>
-        <div className="grid grid-cols-2 gap-3">
-          {paymentMethods.map(method => {
-            const isSelected = payment.method === method.id;
-            const Icon = getPaymentIcon(method.id);
-            return (
-              <button
-                key={method.id}
-                onClick={() => selectPayment(method.id)}
-                className={`p-3.5 rounded-2xl border flex items-center justify-between font-bold text-xs transition-all ${isSelected
-                  ? 'border-[#E85D04] bg-[#FFF0E6] shadow-sm'
-                  : 'border-gray-200 bg-white hover:border-[#E8DCD2]'
-                  }`}
-              >
-                <span className={`truncate text-[#1A1A1A] ${isSelected ? 'text-[#E85D04]' : ''}`}>{method.label || t(method.nameKey) || method.nameKey}</span>
-                <Icon className={`w-4 h-4 shrink-0 ${isSelected ? 'text-[#E85D04]' : 'text-gray-400'}`} />
-              </button>
-            );
-          })}
+          <div className="grid grid-cols-4 gap-2">
+            {[20, 50, 100].map(amount => {
+              const isSelected = payment.tip === amount;
+              return (
+                <button
+                  key={amount}
+                  type="button"
+                  onClick={() => setBillTip(amount)}
+                  className="font-bold rounded-xl py-2 text-[11px] transition-all border active:scale-95"
+                  style={isSelected ? {
+                    backgroundColor: primaryColor,
+                    color: '#FFFFFF',
+                    borderColor: primaryColor
+                  } : {
+                    backgroundColor: '#F8FAFC',
+                    color: '#334155',
+                    borderColor: '#E2E8F0'
+                  }}
+                >
+                  +{amount}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setBillTip(0)}
+              className="font-bold rounded-xl py-2 text-[11px] transition-all border active:scale-95"
+              style={(!payment.tip || payment.tip === 0) ? {
+                backgroundColor: primaryColor,
+                color: '#FFFFFF',
+                borderColor: primaryColor
+              } : {
+                backgroundColor: '#F8FAFC',
+                color: '#334155',
+                borderColor: '#E2E8F0'
+              }}
+            >
+              {lang === 'am' ? 'ጉርሻ የለም' : 'No Tip'}
+            </button>
+          </div>
+
+          {/* Custom Tip Input */}
+          <div className="mt-3 relative">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">ETB</span>
+            <input
+              type="number"
+              min="0"
+              placeholder={lang === 'am' ? "የጉርሻ መጠን (ETB)" : "Custom Tip (ETB)"}
+              value={![0, 20, 50, 100].includes(payment.tip) && payment.tip ? payment.tip : ''}
+              onChange={(e) => setBillTip(e.target.value ? Number(e.target.value) : 0)}
+              className="w-full pl-10 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 outline-none focus:bg-white focus:border-slate-400 transition-colors placeholder:text-slate-400"
+            />
+          </div>
         </div>
 
-        {payment.method && payment.method !== 'cash' && (
-          <div className="space-y-3 mt-4 pt-4 border-t border-gray-100">
-            {(() => {
-              const selected = paymentMethods.find(m => m.id === payment.method);
-              const creds = restaurant?.payment_credentials || {};
-              const normKey = (payment.method || '').toLowerCase();
+        {/* 3. BRANDED PAYMENT METHOD & ACCOUNT DETAILS */}
+        <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm space-y-4">
+          <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+            {lang === 'am' ? 'የክፍያ ዘዴ ይምረጡ' : 'Select Payment Method'}
+          </h3>
 
-              let accName = selected?.accountName;
-              let accNo = selected?.accountNumber;
-
-              if (!accNo) {
-                if (normKey.includes('telebirr')) {
-                  accNo = creds.telebirr_no || creds.telebirr?.account_number;
-                  accName = creds.telebirr_name || accName;
-                } else if (normKey.includes('cbe')) {
-                  accNo = creds.cbe_no || creds.cbe?.account_number || creds.cbebirr?.account_number;
-                  accName = creds.cbe_name || accName;
-                }
-              }
+          {/* Branded Payment Cards */}
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+            {paymentMethods.map(method => {
+              const isSelected = payment.method === method.id;
+              const Icon = getPaymentIcon(method.id);
 
               return (
-                <div className="bg-[#FFFBF8] border border-[#E8DCD2] rounded-2xl p-4 flex items-center justify-between shadow-xs mb-3">
-                  <div className="space-y-0.5 min-w-0 flex-1 pr-2">
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                      {lang === 'am' ? 'የመለያ ስም' : 'Account Name'}
-                    </p>
-                    <p className="font-extrabold text-xs text-[#1E1E1E] truncate uppercase">
-                      {accName || restaurant?.name || 'Restaurant Account'}
-                    </p>
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider pt-1.5">
-                      {lang === 'am' ? 'የመለያ ቁጥር' : 'Account Number'}
-                    </p>
-                    <p className="font-mono font-black text-base text-[#1E1E1E] tracking-tight select-all">
-                      {accNo || 'Not Configured'}
-                    </p>
+                <label
+                  key={method.id}
+                  className={`relative p-3 rounded-xl border flex flex-col items-center justify-center text-center cursor-pointer transition-all active:scale-[0.99] ${
+                    isSelected ? 'shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
+                  style={isSelected ? {
+                    borderColor: primaryColor,
+                    backgroundColor: `${primaryColor}05`
+                  } : {}}
+                >
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    className="sr-only"
+                    checked={isSelected}
+                    onChange={() => selectPayment(method.id)}
+                  />
+                  <div
+                    className="w-8 h-8 rounded-full flex items-center justify-center mb-2 transition-colors"
+                    style={isSelected ? {
+                      backgroundColor: primaryColor,
+                      color: '#FFFFFF'
+                    } : {
+                      backgroundColor: '#F1F5F9',
+                      color: '#64748B'
+                    }}
+                  >
+                    <Icon className="w-4 h-4" />
                   </div>
-
-                  {accNo && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const success = await copyTextToClipboard(accNo);
-                        if (success) {
-                          showToast(lang === 'am' ? 'ተቀድቷል!' : 'Copied!', 'success', 2000);
-                        } else {
-                          showToast(lang === 'am' ? 'መቅዳት አልተቻለም' : 'Could not copy', 'error');
-                        }
-                      }}
-                      className="bg-white border border-[#E8DCD2] hover:border-[#E86315] hover:bg-[#FFF5EC] text-[#E86315] px-4 py-2 rounded-xl text-xs font-bold shadow-xs active:scale-90 transition-all shrink-0 flex items-center gap-1.5"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>{lang === 'am' ? 'ቅዳ' : 'Copy'}</span>
-                    </button>
+                  <span className={`font-bold text-xs ${isSelected ? 'text-slate-900' : 'text-slate-600'}`}>
+                    {method.label || t(method.nameKey) || method.nameKey}
+                  </span>
+                  
+                  {/* Active Indicator (Top Right Corner) */}
+                  {isSelected && (
+                    <div className="absolute top-2 right-2 w-3.5 h-3.5 rounded-full flex items-center justify-center bg-white shadow-sm">
+                      <div className="w-2 h-2 rounded-full" style={{ backgroundColor: primaryColor }} />
+                    </div>
                   )}
-                </div>
+                </label>
               );
-            })()}
-            <div>
-              <label className="block text-[10px] font-extrabold text-gray-500 uppercase tracking-wider mb-1.5">
-                {lang === 'am' ? 'የግብይት ማጣቀሻ' : 'Transaction Reference'}
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. FT2938XYZ..."
-                value={payment.reference || ''}
-                onChange={(e) => setPayment(prev => ({ ...prev, reference: e.target.value }))}
-                className="w-full bg-[#FFFBF8] border border-[#EFE6DD] px-4 py-3 rounded-xl text-xs font-bold text-[#1E1E1E] outline-none focus:border-[#E85D04]"
-              />
-            </div>
-            <div className="border-dashed border border-gray-300 py-4 rounded-xl text-center relative overflow-hidden bg-[#FFFBF8] hover:border-[#E86315] transition-colors">
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleReceiptUpload}
-                className="absolute inset-0 opacity-0 cursor-pointer"
-              />
-              <Upload className="w-5 h-5 text-gray-400 mx-auto mb-1" />
-              <p className="text-[10px] font-bold text-gray-500">
-                {payment.uploadedReceiptName || (lang === 'am' ? 'የደረሰኝ ቅጽ (አማራጭ)' : 'Receipt Screenshot (Optional)')}
-              </p>
-            </div>
+            })}
           </div>
-        )}
 
+          {/* Branded Account Details Card */}
+          {payment.method && payment.method !== 'cash' && (
+            <div className="space-y-4 pt-3 mt-1 border-t border-gray-100">
+              {(() => {
+                const selected = paymentMethods.find(m => m.id === payment.method);
+                const creds = restaurant?.payment_credentials || {};
+                const normKey = (payment.method || '').toLowerCase();
+
+                let accName = selected?.accountName;
+                let accNo = selected?.accountNumber;
+
+                if (!accNo) {
+                  if (normKey.includes('telebirr')) {
+                    accNo = creds.telebirr_no || creds.telebirr?.account_number;
+                    accName = creds.telebirr_name || accName;
+                  } else if (normKey.includes('cbe')) {
+                    accNo = creds.cbe_no || creds.cbe?.account_number || creds.cbebirr?.account_number;
+                    accName = creds.cbe_name || accName;
+                  }
+                }
+
+                const isTelebirr = normKey.includes('telebirr');
+
+                return (
+                  <div
+                    className="rounded-xl p-4 border flex items-center justify-between shadow-sm relative overflow-hidden"
+                    style={isTelebirr ? {
+                      backgroundColor: '#00B4D80A',
+                      borderColor: '#00B4D830'
+                    } : {
+                      backgroundColor: `${primaryColor}08`,
+                      borderColor: `${primaryColor}20`
+                    }}
+                  >
+                    <div className="space-y-1 min-w-0 flex-1 pr-3">
+                      <div className="flex items-center gap-1.5 mb-2">
+                        <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: isTelebirr ? '#00B4D8' : primaryColor }} />
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                          {isTelebirr ? 'Telebirr Account Details' : (lang === 'am' ? 'የመለያ መረጃ' : 'Account Details')}
+                        </p>
+                      </div>
+                      
+                      <p className="font-bold text-xs text-slate-900 truncate uppercase">
+                        {accName || restaurant?.name || 'Restaurant Account'}
+                      </p>
+                      
+                      <p className="font-mono font-bold text-base text-slate-900 tracking-tight select-all">
+                        {accNo || 'Not Configured'}
+                      </p>
+                    </div>
+
+                    {accNo && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const success = await copyTextToClipboard(accNo);
+                          if (success) {
+                            showToast(lang === 'am' ? 'ተቀድቷል!' : 'Copied!', 'success', 2000);
+                          } else {
+                            showToast(lang === 'am' ? 'መቅዳት አልተቻለም' : 'Could not copy', 'error');
+                          }
+                        }}
+                        className="px-3 py-2 rounded-lg text-[11px] font-bold border shadow-sm active:scale-95 transition-all shrink-0 flex items-center gap-1.5"
+                        style={isTelebirr ? {
+                          backgroundColor: '#00B4D8',
+                          color: '#FFFFFF',
+                          borderColor: '#00B4D8'
+                        } : {
+                          backgroundColor: primaryColor,
+                          color: '#FFFFFF',
+                          borderColor: primaryColor
+                        }}
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>{lang === 'am' ? 'ቅዳ' : 'Copy'}</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
+              
+              {/* Transaction Reference Input */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                  {lang === 'am' ? 'የግብይት ማጣቀሻ (አማራጭ)' : 'Transaction Reference (Optional)'}
+                </label>
+                <input
+                  type="text"
+                  placeholder={lang === 'am' ? 'ምሳሌ: FT2938XYZ...' : 'e.g. FT2938XYZ...'}
+                  value={payment.reference || ''}
+                  onChange={(e) => setPayment(prev => ({ ...prev, reference: e.target.value }))}
+                  className="w-full bg-[#F8FAFC] border border-gray-200 px-4 py-3 rounded-xl text-xs font-bold text-slate-900 outline-none focus:bg-white focus:border-slate-300 transition"
+                />
+              </div>
+
+              {/* Receipt Upload Zone */}
+              <div className="border-2 border-dashed border-gray-300 hover:border-gray-400 py-6 px-4 rounded-xl text-center relative overflow-hidden bg-[#F8FAFC] transition-colors cursor-pointer group">
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleReceiptUpload}
+                  className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10"
+                />
+                <Upload className="w-6 h-6 text-slate-400 group-hover:text-slate-600 mx-auto mb-2 transition-colors" />
+                <p className="text-sm font-bold text-slate-700">
+                  {payment.uploadedReceiptName || (lang === 'am' ? 'የደረሰኝ ቅጽ ያያይዙ' : 'Upload Receipt Screenshot')}
+                </p>
+                <p className="text-[11px] text-slate-500 font-medium mt-1">
+                  {lang === 'am' ? 'PNG ወይም JPG እስከ 5MB (አማራጭ)' : 'PNG or JPG up to 5MB (Optional)'}
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 4. Sticky Footer Actions */}
+      <div className="fixed bottom-0 left-0 right-0 md:bottom-4 md:left-1/2 md:-translate-x-1/2 w-full md:max-w-md bg-white border-t border-gray-100 p-4 drop-shadow-[0_-4px_10px_rgba(0,0,0,0.05)] z-20 rounded-t-3xl md:rounded-2xl">
         <button
+          type="button"
           onClick={() => payment.method === 'cash' ? handleCashPayment() : handleDigitalPayment()}
-          disabled={!payment.method}
-          className="w-full bg-[#E85D04] hover:bg-[#d9560e] disabled:bg-gray-300 text-white font-bold py-4 rounded-2xl shadow-lg mt-4 text-xs tracking-wider transition-all"
+          disabled={!payment.method || (payment.method !== 'cash' && !payment.uploadedReceiptName)}
+          className="w-full py-3.5 rounded-xl font-bold text-[13px] uppercase tracking-wider text-white shadow-md active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          style={{ backgroundColor: payment.method && (payment.method === 'cash' || payment.uploadedReceiptName) ? primaryColor : '#CBD5E1' }}
         >
           {!payment.method
-            ? (lang === 'am' ? 'የክፍያ ዘዴ ይምረጡ' : 'SELECT PAYMENT METHOD')
-            : (lang === 'am' ? 'ክፍያውን አረጋግጥ' : 'SUBMIT PAYMENT')}
+            ? (lang === 'am' ? 'የክፍያ ዘዴ ይምረጡ' : 'Select Payment Method')
+            : payment.method === 'cash'
+              ? (lang === 'am' ? 'በጥሬ ገንዘብ ክፈሉ' : 'Settle with Cash')
+              : payment.uploadedReceiptName
+                ? (lang === 'am' ? 'ከፍያለሁ & ደረሰኝ አያይዣለሁ' : "I've Paid & Uploaded")
+                : (lang === 'am' ? 'ለማስቀጠል ደረሰኝ አያይዙ' : 'Attach Receipt to Continue')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setLang(lang === 'en' ? 'am' : 'en')}
+          className="w-full mt-3 py-2 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors"
+        >
+          {lang === 'am' ? 'ተመለስ' : 'Cancel & Return to Menu'}
         </button>
       </div>
     </div>
   );
+
 };
 
 export default App;

@@ -4,6 +4,8 @@ import { useLanguage } from '../context/LanguageContext';
 import { supabase } from '../lib/supabase';
 import { compressImage } from '../utils/imageCompressor';
 import { QRCodeSVG } from 'qrcode.react';
+import { useParams } from 'react-router-dom';
+import Cashier from './Cashier';
 import { 
   BarChart3, PieChart, Menu, Utensils, Boxes, Package, Users, Coins, 
   Wallet, DollarSign, Settings, Plus, Trash2, LogOut, Edit2, Shield, 
@@ -12,7 +14,7 @@ import {
   Building2, CreditCard, Banknote, Upload, AlertTriangle, Loader2, 
   Globe, ArrowUpRight, ArrowDownLeft, Eye, EyeOff, Sliders, Calendar, 
   Printer, Wand2, RefreshCw, TrendingUp, Receipt, Clock, Sparkles, 
-  Filter, ChevronDown, CheckSquare, Square, FolderPlus, ShoppingCart, 
+  Filter, ChevronDown, CheckSquare, Square, FolderPlus, ShoppingCart, ShoppingBag,
   Layers, UserPlus, FileText, ArrowRightLeft, Flame, Coffee, Percent
 } from 'lucide-react';
 
@@ -20,7 +22,7 @@ import {
 // ROOT ADMIN COMPONENT
 // =============================================================================
 export default function Admin() {
-  const { restaurant } = useTenant();
+  const { restaurant, refreshRestaurant } = useTenant();
   const { lang, setLang } = useLanguage();
   
   const [adminStaff, setAdminStaff] = useState(null);
@@ -90,6 +92,7 @@ export default function Admin() {
 
   const navItems = [
     { id: 'tabDashboard', en: 'Dashboard', amh: 'ዳሽቦርድ', icon: PieChart },
+    { id: 'orders', en: 'Live Orders / POS', amh: 'ቀጥታ ትዕዛዞች / POS', icon: ShoppingBag },
     { id: 'tabMenu', en: 'Menu & QR Studio', amh: 'ምግብ እና QR', icon: Utensils },
     { id: 'tabInventory', en: 'Inventory', amh: 'ክምችት', icon: Boxes },
     { id: 'tabStaff', en: 'Staff & Team', amh: 'ሰራተኞች', icon: Users },
@@ -238,7 +241,9 @@ export default function Admin() {
       </header>
 
       {/* MAIN CONTENT CONTAINER */}
-      <main className="flex-1 w-full max-w-[580px] mx-auto p-4 pb-20 sm:pb-12 animate-in fade-in duration-200">
+      <main className={`flex-1 w-full mx-auto p-4 pb-20 sm:pb-12 animate-in fade-in duration-200 ${
+        activeTab === 'orders' ? 'max-w-7xl' : 'max-w-[580px]'
+      }`}>
         {activeTab === 'tabDashboard' && (
           <DashboardView 
             restaurant={restaurant}
@@ -249,6 +254,10 @@ export default function Admin() {
             lang={lang} 
             showToast={showToast} 
           />
+        )}
+
+        {activeTab === 'orders' && (
+          <Cashier initialStaff={adminStaff} embedded={true} />
         )}
         
         {activeTab === 'tabMenu' && (
@@ -298,6 +307,7 @@ export default function Admin() {
             restaurant={restaurant} 
             lang={lang} 
             showToast={showToast} 
+            refreshRestaurant={refreshRestaurant}
           />
         )}
       </main>
@@ -317,13 +327,39 @@ export default function Admin() {
 // ADMIN LOGIN COMPONENT
 // =============================================================================
 function AdminLogin({ restaurant, onLogin, lang, setLang }) {
+  const { slug } = useParams();
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockoutSeconds, setLockoutSeconds] = useState(0);
+
+  useEffect(() => {
+    const lockKey = `pin_lockout_admin_${restaurant?.slug || 'default'}`;
+    const storedUnlock = localStorage.getItem(lockKey);
+    if (storedUnlock) {
+      const diff = Math.ceil((parseInt(storedUnlock, 10) - Date.now()) / 1000);
+      if (diff > 0) {
+        setLockoutSeconds(diff);
+      } else {
+        localStorage.removeItem(lockKey);
+      }
+    }
+  }, [restaurant?.slug]);
+
+  useEffect(() => {
+    if (lockoutSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setLockoutSeconds(prev => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [lockoutSeconds]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
+
+    if (lockoutSeconds > 0) return;
 
     if (!restaurant?.id) {
       setError(lang === 'am' ? 'የምግብ ቤቱ መረጃ አልተገኘም' : 'Restaurant context missing.');
@@ -331,50 +367,90 @@ function AdminLogin({ restaurant, onLogin, lang, setLang }) {
     }
 
     setLoading(true);
-    try {
-      // 1. Check if PIN matches main restaurant admin_pin
-      if (restaurant?.admin_pin && String(restaurant.admin_pin).trim() === pin.trim()) {
-        onLogin({ id: `admin-${restaurant.id}`, name: `${restaurant.name} Admin`, role: 'admin' });
-        return;
-      }
+    let isValid = false;
+    let loggedInUser = null;
+    const entered = String(pin).trim();
+    const lockKey = `pin_lockout_admin_${restaurant?.slug || 'default'}`;
 
-      // 2. Check if PIN matches any Branch PIN (for multi-branch setups)
-      if (Array.isArray(restaurant.branches)) {
-        const branchMatch = restaurant.branches.find(
-          b => String(b.pin).trim() === pin.trim()
-        );
-        if (branchMatch) {
-          onLogin({
-            id: branchMatch.id || `branch-${Date.now()}`,
-            name: `${branchMatch.name || 'Branch'} Manager`,
-            role: 'manager',
-            branch: branchMatch.name
-          });
-          return;
+    // 1. Direct Fallbacks
+    if (restaurant?.admin_pin && String(restaurant.admin_pin).trim() === entered) {
+      isValid = true;
+      loggedInUser = { id: `admin-${restaurant.id}`, name: `${restaurant.name} Admin`, role: 'admin' };
+    }
+
+    if (!isValid && Array.isArray(restaurant?.branches)) {
+      const branchMatch = restaurant.branches.find(b => String(b.pin).trim() === entered);
+      if (branchMatch) {
+        isValid = true;
+        loggedInUser = {
+          id: branchMatch.id || `branch-${Date.now()}`,
+          name: `${branchMatch.name || 'Branch'} Manager`,
+          role: 'manager',
+          branch: branchMatch.name
+        };
+      }
+    }
+
+    // 2. Try RPC
+    if (!isValid) {
+      try {
+        const tenantSlug = slug || restaurant?.slug || window.location.pathname.split('/')[1] || 'bole';
+        
+        const { data: rpcValid, error } = await supabase.rpc('verify_staff_pin', {
+          p_restaurant_id: restaurant?.id || null,
+          p_role: 'admin',
+          p_pin: entered,
+          p_slug: tenantSlug
+        });
+
+        if (error) {
+          console.error("RPC error:", error);
         }
-      }
 
-      // 3. Check staff table records
-      const { data, error: dbErr } = await supabase
-        .from('staff')
-        .select('*')
-        .eq('restaurant_id', restaurant.id)
-        .eq('pin', pin.trim())
-        .maybeSingle();
-
-      if (dbErr || !data) {
-        setError(lang === 'am' ? 'የተሳሳተ ፒን ቁጥር! እባክዎ እንደገና ይሞክሩ።' : 'Invalid PIN! Please check and retry.');
-        setPin('');
-      } else if (data.role !== 'manager' && data.role !== 'admin') {
-        setError(lang === 'am' ? 'ይህ ፒን የአስተዳዳሪ ፈቃድ የለውም።' : 'Access denied: Admin/Manager role required.');
-        setPin('');
-      } else {
-        onLogin(data);
+        if (rpcValid) {
+          isValid = true;
+          loggedInUser = { id: `admin-${restaurant?.id || 'unknown'}`, name: `${restaurant?.name || 'Restaurant'} Admin`, role: 'admin' };
+        }
+      } catch (e) {
+        console.error("RPC failed", e);
       }
-    } catch (err) {
-      setError(err.message || 'Login failed');
-    } finally {
-      setLoading(false);
+    }
+
+    // 3. Check staff table records fallback
+    if (!isValid && restaurant?.staff) {
+      const localMatch = restaurant.staff.find(
+        s => String(s.pin).trim() === entered && (s.role.toLowerCase() === 'admin' || s.role.toLowerCase() === 'manager')
+      );
+      if (localMatch) {
+        isValid = true;
+        loggedInUser = localMatch;
+      }
+    }
+
+    setLoading(false);
+
+    if (isValid && loggedInUser) {
+      setFailedAttempts(0);
+      localStorage.removeItem(lockKey);
+      setLockoutSeconds(0);
+      onLogin(loggedInUser);
+    } else {
+      setFailedAttempts(prev => {
+        const newCount = prev + 1;
+        
+        if (newCount >= 5) {
+          const unlockAt = Date.now() + 60 * 1000;
+          localStorage.setItem(lockKey, unlockAt.toString());
+          setLockoutSeconds(60);
+          setError(lang === 'am' ? 'ብዙ ሙከራዎች. ለ 60 ሰከንድ ታግዷል.' : 'Too many attempts. Locked for 60s.');
+          return 0;
+        } else {
+          setLockoutSeconds(0);
+          setError(lang === 'am' ? `የተሳሳተ ፒን! ${5 - newCount} ሙከራዎች ቀርተዋል።` : `Incorrect PIN. ${5 - newCount} attempts remaining.`);
+          return newCount;
+        }
+      });
+      setPin('');
     }
   };
 
@@ -391,10 +467,16 @@ function AdminLogin({ restaurant, onLogin, lang, setLang }) {
           </p>
         </div>
 
-        {error && (
+        {error && !lockoutSeconds && (
           <div className="p-3 bg-red-50 border border-red-200 rounded-2xl flex items-center gap-2.5 text-xs font-bold text-red-600 animate-in fade-in">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
+          </div>
+        )}
+
+        {lockoutSeconds > 0 && (
+          <div className="p-3 bg-red-100 border border-red-300 rounded-2xl flex items-center justify-center gap-2.5 text-sm font-bold text-red-700 animate-pulse w-full text-center">
+            {lang === 'am' ? `ታግዷል። በ ${lockoutSeconds} ሰከንዶች ውስጥ እንደገና ይሞክሩ` : `Locked out. Try again in ${lockoutSeconds}s`}
           </div>
         )}
 
@@ -413,14 +495,15 @@ function AdminLogin({ restaurant, onLogin, lang, setLang }) {
               value={pin}
               onChange={(e) => setPin(e.target.value)}
               placeholder="••••"
-              className="w-full py-3.5 bg-gray-50 border border-gray-200 rounded-2xl text-center text-2xl font-black tracking-widest text-gray-900 focus:outline-none focus:border-orange-500 focus:bg-white transition"
+              disabled={lockoutSeconds > 0}
+              className={`w-full py-3.5 border rounded-2xl text-center text-2xl font-black tracking-widest transition focus:outline-none ${lockoutSeconds > 0 ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed' : 'bg-gray-50 border-gray-200 text-gray-900 focus:border-orange-500 focus:bg-white'}`}
             />
           </div>
 
           <button
             type="submit"
-            disabled={loading || pin.length < 4}
-            className="w-full py-3.5 bg-[#111827] hover:bg-black text-white font-bold rounded-2xl text-sm transition active:scale-[0.98] shadow-md disabled:opacity-50 flex items-center justify-center gap-2"
+            disabled={loading || pin.length < 4 || lockoutSeconds > 0}
+            className="w-full py-3.5 bg-[#111827] hover:bg-black text-white font-bold rounded-2xl text-sm transition active:scale-[0.98] shadow-md disabled:opacity-50 flex items-center justify-center gap-2 disabled:cursor-not-allowed"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
             <span>{lang === 'am' ? 'ግባ' : 'Authorize & Enter'}</span>
@@ -468,7 +551,10 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
       let endDate = null;
       const now = new Date();
 
-      if (timeframe === 'today') {
+      if (timeframe === 'all') {
+        startDate = null;
+        endDate = null;
+      } else if (timeframe === 'today') {
         const start = new Date();
         start.setHours(0, 0, 0, 0);
         startDate = start.toISOString();
@@ -511,13 +597,46 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
   const totalRevenue = metrics.totalRevenue;
   const paidOrdersCount = metrics.paidCount;
 
-  const totalExpensesAmount = useMemo(() => {
-    return expenses.reduce((sum, exp) => sum + (Number(exp?.amount) || 0), 0);
-  }, [expenses]);
+  const filteredExpenses = useMemo(() => {
+    if (timeframe === 'all') return expenses;
+    const now = new Date();
+    let startDate = null;
+    let endDate = null;
 
-  const netProfit = Math.max(0, totalRevenue - totalExpensesAmount);
+    if (timeframe === 'today') {
+      const start = new Date();
+      start.setHours(0, 0, 0, 0);
+      startDate = start;
+    } else if (timeframe === 'week') {
+      startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    } else if (timeframe === 'month') {
+      startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+    } else if (timeframe === 'custom' && customRange.start && customRange.end) {
+      startDate = new Date(customRange.start);
+      endDate = new Date(customRange.end);
+      endDate.setHours(23, 59, 59, 999);
+    }
+
+    if (!startDate) return expenses;
+
+    return expenses.filter(exp => {
+      if (!exp?.created_at && !exp?.date) return true;
+      const d = new Date(exp.created_at || exp.date);
+      if (startDate && d < startDate) return false;
+      if (endDate && d > endDate) return false;
+      return true;
+    });
+  }, [expenses, timeframe, customRange]);
+
+  const totalExpensesAmount = useMemo(() => {
+    return filteredExpenses.reduce((sum, exp) => sum + (Number(exp?.amount) || 0), 0);
+  }, [filteredExpenses]);
+
+  const netProfit = totalRevenue - totalExpensesAmount;
+  const isLoss = netProfit < 0;
   const profitMargin = totalRevenue > 0 ? ((netProfit / totalRevenue) * 100).toFixed(1) : '38.0';
-  const avgTicket = paidOrdersCount > 0 ? Math.round(totalRevenue / paidOrdersCount) : 0;
+  const orderCount = orders.length;
+  const avgTicketFormatted = orderCount > 0 ? (totalRevenue / orderCount).toFixed(2) : '0.00';
 
   // Tender breakdowns
   const tenders = metrics.tenders;
@@ -625,47 +744,111 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
     };
   }, [paidOrders]);
 
+  const handleResetData = async () => {
+    const pin = window.prompt("⚠️ WARNING: This will delete ALL orders, order history, and expense records for this restaurant.\n\nEnter Admin PIN to confirm:");
+    
+    if (!pin) return;
+    
+    const adminPin = currentRestaurant?.admin_pin || restaurant?.admin_pin;
+    if (adminPin && pin.trim() !== String(adminPin).trim()) {
+      alert(lang === 'am' ? 'የተሳሳተ የአድሚን ፒን:: ዳግም ማስጀመር ተሰርዟል::' : 'Incorrect Admin PIN. Reset cancelled.');
+      return;
+    }
+
+    try {
+      if (currentRestaurant?.id) {
+        // 1. Delete all table calls
+        await supabase.from('table_calls').delete().eq('restaurant_id', currentRestaurant.id);
+
+        // 2. Delete all orders
+        const { error: orderErr } = await supabase
+          .from('orders')
+          .delete()
+          .eq('restaurant_id', currentRestaurant.id);
+        if (orderErr) throw orderErr;
+
+        // 3. Delete all expenses
+        const { error: expErr } = await supabase
+          .from('expenses')
+          .delete()
+          .eq('restaurant_id', currentRestaurant.id);
+        if (expErr) throw expErr;
+      }
+
+      alert(lang === 'am' ? 'የሬስቶራንቱ የሙከራ መረጃ በተሳካ ሁኔታ ተሰርዟል::' : 'Restaurant test data has been successfully reset to zero.');
+      window.location.reload();
+    } catch (err) {
+      alert((lang === 'am' ? 'መረጃ ሲሰረዝ ስህተት አጋጥሟል: ' : 'Error resetting data: ') + err.message);
+    }
+  };
+
   return (
     <div className="space-y-4">
-      {/* TIMEFRAME FILTER */}
-      <div className="flex items-center justify-between bg-white p-1 rounded-2xl border border-gray-200/80 shadow-2xs space-x-1">
-        <button 
-          onClick={() => setTimeframe('today')}
-          className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition text-center ${
-            timeframe === 'today' ? 'bg-gray-900 text-white shadow-xs' : 'text-gray-500 hover:text-gray-900'
-          }`}
+      {/* Top Timeframe Bar with Reset Button */}
+      <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
+        <div className="flex items-center space-x-1.5 bg-gray-100 p-1 rounded-xl text-xs font-bold overflow-x-auto no-scrollbar">
+          <button 
+            type="button"
+            onClick={() => setTimeframe('all')}
+            className={`px-3 py-1.5 rounded-lg transition-all ${
+              timeframe === 'all' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'
+            }`}
+          >
+            {lang === 'am' ? 'ሁሉንም' : 'All'}
+          </button>
+          <button 
+            type="button"
+            onClick={() => setTimeframe('today')}
+            className={`px-3 py-1.5 rounded-lg transition-all ${
+              timeframe === 'today' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'
+            }`}
+          >
+            {lang === 'am' ? 'ዛሬ' : 'Today'}
+          </button>
+          <button 
+            type="button"
+            onClick={() => setTimeframe('week')}
+            className={`px-3 py-1.5 rounded-lg transition-all ${
+              timeframe === 'week' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'
+            }`}
+          >
+            {lang === 'am' ? 'በዚህ ሳምንት' : 'This Week'}
+          </button>
+          <button 
+            type="button"
+            onClick={() => setTimeframe('month')}
+            className={`px-3 py-1.5 rounded-lg transition-all ${
+              timeframe === 'month' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'
+            }`}
+          >
+            {lang === 'am' ? 'በዚህ ወር' : 'This Month'}
+          </button>
+          <button 
+            type="button"
+            onClick={() => setShowCustomModal(true)}
+            className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 ${
+              timeframe === 'custom' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'
+            }`}
+          >
+            <Calendar className="w-3 h-3" />
+            <span>{lang === 'am' ? 'ብጁ' : 'Custom'}</span>
+          </button>
+        </div>
+
+        {/* Reset Data Button */}
+        <button
+          type="button"
+          onClick={handleResetData}
+          className="text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+          title="Clear all orders and expenses for this restaurant"
         >
-          {lang === 'am' ? 'ዛሬ' : 'Today'}
-        </button>
-        <button 
-          onClick={() => setTimeframe('week')}
-          className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition text-center ${
-            timeframe === 'week' ? 'bg-gray-900 text-white shadow-xs' : 'text-gray-500 hover:text-gray-900'
-          }`}
-        >
-          {lang === 'am' ? 'በዚህ ሳምንት' : 'This Week'}
-        </button>
-        <button 
-          onClick={() => setTimeframe('month')}
-          className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition text-center ${
-            timeframe === 'month' ? 'bg-gray-900 text-white shadow-xs' : 'text-gray-500 hover:text-gray-900'
-          }`}
-        >
-          {lang === 'am' ? 'በዚህ ወር' : 'This Month'}
-        </button>
-        <button 
-          onClick={() => setShowCustomModal(true)}
-          className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition text-center flex items-center justify-center gap-1 ${
-            timeframe === 'custom' ? 'bg-gray-900 text-white shadow-xs' : 'text-gray-500 hover:text-gray-900'
-          }`}
-        >
-          <Calendar className="w-3 h-3" />
-          <span>{lang === 'am' ? 'ብጁ' : 'Custom'}</span>
+          <Trash2 className="w-3.5 h-3.5" />
+          <span>{lang === 'am' ? 'የሙከራ መረጃ አጽዳ' : 'Reset Test Data'}</span>
         </button>
       </div>
 
       {/* KPI METRIC CARDS */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
         {/* Total Revenue */}
         <div className="bg-white border border-gray-200/80 rounded-2xl p-4 shadow-2xs">
           <div className="flex items-center justify-between mb-2">
@@ -676,7 +859,7 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
               <TrendingUp className="w-3.5 h-3.5" />
             </div>
           </div>
-          <h3 className="text-xl font-extrabold text-gray-900 tracking-tight">
+          <h3 className="text-2xl font-black text-gray-950 tracking-tight">
             {totalRevenue.toLocaleString()} Br
           </h3>
           <div className="flex items-center gap-1 mt-1">
@@ -691,16 +874,18 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
             <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
               {lang === 'am' ? 'የተጣራ ትርፍ' : 'Net Profit'}
             </span>
-            <div className="w-7 h-7 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center text-xs">
+            <div className={`w-7 h-7 rounded-xl flex items-center justify-center text-xs ${isLoss ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-600'}`}>
               <Coins className="w-3.5 h-3.5" />
             </div>
           </div>
-          <h3 className="text-xl font-extrabold text-orange-600 tracking-tight">
-            {netProfit.toLocaleString()} Br
+          <h3 className={`text-2xl font-black tracking-tight ${isLoss ? 'text-red-600' : 'text-emerald-600'}`}>
+            {isLoss ? '-' : ''}{Math.abs(netProfit).toLocaleString()} Br
           </h3>
-          <div className="flex items-center gap-1 mt-1">
-            <span className="text-[10px] font-bold text-gray-400">{lang === 'am' ? 'ትርፍ መጠን:' : 'Margin:'}</span>
-            <span className="text-[10px] font-extrabold text-gray-800">{profitMargin}%</span>
+          <div className="flex items-center gap-1.5 mt-1">
+            <span className={`text-[10px] font-bold ${isLoss ? 'text-red-500' : 'text-emerald-500'}`}>
+              {isLoss ? (lang === 'am' ? 'የጊዜው ኪሳራ' : 'Net Loss for Period') : (lang === 'am' ? 'የስራ ማስኬጃ ትርፍ' : 'Operating Profit')}
+            </span>
+            <span className="text-[10px] font-extrabold text-gray-400">({profitMargin}%)</span>
           </div>
         </div>
 
@@ -714,31 +899,33 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
               <Receipt className="w-3.5 h-3.5" />
             </div>
           </div>
-          <h3 className="text-xl font-extrabold text-gray-900 tracking-tight">
-            {paidOrdersCount}
+          <h3 className="text-2xl font-black text-gray-950 tracking-tight">
+            {orderCount}
           </h3>
           <div className="flex items-center gap-1 mt-1">
-            <span className="text-[10px] text-gray-400">{lang === 'am' ? 'አማካይ ሂሳብ:' : 'Avg Ticket:'}</span>
-            <span className="text-[10px] font-extrabold text-gray-800">{avgTicket} Br</span>
+            <span className="text-[10px] font-bold text-gray-500">
+              Avg Ticket: ETB {avgTicketFormatted}
+            </span>
           </div>
         </div>
 
-        {/* Kitchen Prep / Pending */}
+        {/* Total Expenses */}
         <div className="bg-white border border-gray-200/80 rounded-2xl p-4 shadow-2xs">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
-              {lang === 'am' ? 'የማዘጋጀት ጊዜ' : 'Avg Prep Time'}
+              {lang === 'am' ? 'ጠቅላላ ወጪዎች' : 'Total Expenses'}
             </span>
-            <div className="w-7 h-7 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xs">
-              <Clock className="w-3.5 h-3.5" />
+            <div className="w-7 h-7 rounded-xl bg-red-50 text-red-600 flex items-center justify-center text-xs">
+              <TrendingUp className="w-3.5 h-3.5 rotate-180" />
             </div>
           </div>
-          <h3 className="text-xl font-extrabold text-gray-900 tracking-tight">
-            18 min
+          <h3 className="text-2xl font-black text-red-600 tracking-tight">
+            {totalExpensesAmount.toLocaleString()} Br
           </h3>
           <div className="flex items-center gap-1 mt-1">
-            <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">-2 min</span>
-            <span className="text-[10px] text-gray-400">{lang === 'am' ? 'ፈጣን' : 'faster'}</span>
+            <span className="text-[10px] font-bold text-gray-400">
+              {lang === 'am' ? 'ወጪ እና አቅርቦቶች' : 'Outflow & Supplies'}
+            </span>
           </div>
         </div>
       </div>
@@ -1246,7 +1433,14 @@ function MenuQRStudio({ restaurant, categories = [], menuItems = [], onUpdate, l
       link.href = pngFile;
       link.click();
     };
-    img.src = 'data:image/svg+xml;base64,' + btoa(svgData);
+    const safeBtoa = (str) => {
+      return window.btoa(
+        encodeURIComponent(str).replace(/%([0-9A-F]{2})/g, (match, p1) => {
+          return String.fromCharCode(parseInt(p1, 16));
+        })
+      );
+    };
+    img.src = 'data:image/svg+xml;base64,' + safeBtoa(svgData);
   };
 
   return (
@@ -2638,6 +2832,16 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
   const [isStaffModalOpen, setIsStaffModalOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState(null);
 
+  // Tracks visible staff PINs by staff ID
+  const [visiblePins, setVisiblePins] = useState({});
+
+  const togglePinVisibility = (staffId) => {
+    setVisiblePins(prev => ({
+      ...prev,
+      [staffId]: !prev[staffId]
+    }));
+  };
+
   // Form states
   const [staffFirstName, setStaffFirstName] = useState('');
   const [staffLastName, setStaffLastName] = useState('');
@@ -2756,16 +2960,7 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
       onUpdate();
     } catch (err) {
       console.error('Save staff error:', err);
-      // Catch DB constraint fallback gracefully
-      if (err.code === '23505' || err.message?.includes('unique_restaurant_staff_pin')) {
-        alert(
-          lang === 'am'
-            ? 'ይህ ፒን አስቀድሞ ተመዝግቧል! እባክዎ የተለየ ፒን ይጠቀሙ።'
-            : 'PIN conflict: This PIN is already in use by another staff member. Please assign a different PIN.'
-        );
-      } else {
-        alert(err.message || 'Failed to save staff member');
-      }
+      alert(err.message || 'Failed to save staff member');
     } finally {
       setIsSubmitting(false);
     }
@@ -2872,9 +3067,23 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
 
               {/* PIN glance & Action row */}
               <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs">
-                <div className="flex items-center gap-1.5 text-gray-500 font-mono font-bold bg-gray-50 px-2.5 py-1 rounded-lg border border-gray-100">
-                  <KeyRound className="w-3.5 h-3.5 text-orange-500" />
-                  <span>PIN: ••••</span>
+                <div className="flex items-center gap-1.5 bg-gray-50 border border-gray-200/80 px-2 py-0.5 rounded-lg">
+                  <KeyRound className="w-3.5 h-3.5 text-amber-500" />
+                  <span className="text-xs font-mono font-bold text-gray-700 tracking-wider">
+                    PIN: {visiblePins[member.id] ? member.pin : '••••'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => togglePinVisibility(member.id)}
+                    className="text-gray-400 hover:text-gray-600 p-0.5 ml-0.5 rounded active:scale-95 transition-transform"
+                    aria-label={visiblePins[member.id] ? "Hide PIN" : "Show PIN"}
+                  >
+                    {visiblePins[member.id] ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
+                  </button>
                 </div>
 
                 <div className="flex items-center gap-1">
@@ -3808,7 +4017,7 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
 // =============================================================================
 // SECTION 6: SETTINGS SECTION (BRANDING, TAX & TENDERS)
 // =============================================================================
-function SettingsSection({ restaurant, lang, showToast }) {
+function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
   const [loading, setLoading] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -4003,6 +4212,10 @@ function SettingsSection({ restaurant, lang, showToast }) {
       .from('restaurants')
       .update(payload)
       .eq('id', restaurant.id);
+
+    if (!error && refreshRestaurant) {
+      await refreshRestaurant();
+    }
 
     setLoading(false);
 

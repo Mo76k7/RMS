@@ -94,7 +94,7 @@ export default function Waiter() {
         .from('orders')
         .select('*')
         .eq('restaurant_id', restaurant.id)
-        .in('status', ['pending', 'in_prep', 'preparing', 'ready', 'served'])
+        .in('status', ['pending', 'in_prep', 'preparing', 'ready', 'served', 'completed'])
         .order('created_at', { ascending: false });
 
       if (!error && data) {
@@ -385,7 +385,7 @@ export default function Waiter() {
 
   const activeBills = orders.filter(o => {
     if (billFilter === 'unpaid') {
-      return o.payment_status === 'unpaid' || o.payment_status === 'requested';
+      return o.payment_status === 'unpaid' || o.payment_status === 'requested' || o.payment_status === 'pending_verification';
     } else {
       const orderTime = new Date(o.created_at).getTime();
       return o.payment_status === 'paid' && (now - orderTime < ONE_DAY_MS);
@@ -492,7 +492,16 @@ export default function Waiter() {
                         const combinedSubtotal = tableOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0);
                         const combinedTax = tableOrders.reduce((s, o) => s + Number(o.tax_amount || 0), 0);
                         const combinedService = tableOrders.reduce((s, o) => s + Number(o.service_charge || 0), 0);
-                        const worstStatus = tableOrders.some(o => o.payment_status === 'requested') ? 'requested' : 'unpaid';
+                        let worstStatus = 'unpaid';
+                        if (tableOrders.some(o => o.payment_status === 'rejected')) {
+                          worstStatus = 'rejected';
+                        } else if (tableOrders.every(o => o.payment_status === 'pending_verification')) {
+                          worstStatus = 'pending_verification';
+                        } else if (tableOrders.some(o => o.payment_status === 'requested')) {
+                          worstStatus = 'requested';
+                        } else if (tableOrders.some(o => o.payment_status === 'pending_verification')) {
+                          worstStatus = 'pending_verification';
+                        }
                         // Use first order's id as anchor for payment (executePaymentSubmit targets by table_number)
                         const anchorId = tableOrders[0].id;
                         const syntheticOrder = {
@@ -566,7 +575,7 @@ export default function Waiter() {
       <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-border-tint pb-safe z-40 shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
         <div className="flex justify-around items-center p-2 w-full md:max-w-5xl lg:max-w-7xl mx-auto">
           <DockButton id="pos" icon={MenuSquare} label={lang === 'am' ? 'ፖስ' : 'POS'} active={activeTab === 'pos'} onClick={() => setActiveTab('pos')} />
-          <DockButton id="bills" icon={Receipt} label={lang === 'am' ? 'ሂሳብ' : 'Bills'} active={activeTab === 'bills'} onClick={() => setActiveTab('bills')} badge={orders.filter(o => o.payment_status === 'unpaid' || o.payment_status === 'requested').length} badgeColor="bg-brand-primary" />
+          <DockButton id="bills" icon={Receipt} label={lang === 'am' ? 'ሂሳብ' : 'Bills'} active={activeTab === 'bills'} onClick={() => setActiveTab('bills')} badge={orders.filter(o => o.payment_status === 'unpaid' || o.payment_status === 'requested' || o.payment_status === 'pending_verification').length} badgeColor="bg-brand-primary" />
           <DockButton id="ready" icon={CheckCircle} label={lang === 'am' ? 'ዝግጁ' : 'Ready'} active={activeTab === 'ready'} onClick={() => setActiveTab('ready')} badge={orders.filter(o => (o.status === 'ready' || (Array.isArray(o.items) && o.items.some(item => item.status === 'ready'))) && o.status !== 'served').length} badgeColor="bg-[#10B981]" />
           <DockButton id="calls" icon={BellRing} label={lang === 'am' ? 'ጥሪ' : 'Calls'} active={activeTab === 'calls'} onClick={() => setActiveTab('calls')} badge={pendingCalls.length} badgeColor="bg-red-500" />
         </div>
@@ -647,8 +656,33 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
   const [itemNotes, setItemNotes] = useState({});
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [showOrderConfirmation, setShowOrderConfirmation] = useState(null);
-  const tableCount = parseInt(restaurant?.table_count, 10) || 20;
-  const tables = Array.from({ length: tableCount }, (_, i) => i + 1);
+
+  const handleTableChange = (newTable) => {
+    const hasItems = Object.keys(cart).length > 0 || Object.keys(itemNotes).length > 0 || waiterNotes.trim();
+    if (hasItems && String(newTable) !== String(tableNo)) {
+      const confirmSwitch = window.confirm(
+        lang === 'am'
+          ? `ጋሪው ውስጥ እቃዎች አሉ። ወደ ጠረጴዛ ${newTable} ቀይረው ጋሪውን ማጽዳት ይፈልጋሉ?`
+          : `You have items in the cart for Table ${tableNo}. Switch to Table ${newTable} and clear the cart?`
+      );
+      if (!confirmSwitch) return;
+    }
+    setTableNo(String(newTable));
+    setCart({});
+    setItemNotes({});
+    setWaiterNotes('');
+  };
+
+  const totalTableCount = parseInt(
+    restaurant?.total_tables ?? 
+    restaurant?.tables_count ?? 
+    restaurant?.tables ?? 
+    restaurant?.table_count ?? 
+    10, 
+    10
+  );
+  const tableCount = totalTableCount;
+  const tables = Array.from({ length: totalTableCount }, (_, i) => i + 1);
 
   const updateQuantity = (item, delta) => {
     setCart(prev => {
@@ -669,13 +703,33 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
   const totalCount = cartArray.reduce((sum, item) => sum + item.quantity, 0);
   const cartSubtotal = cartArray.reduce((sum, item) => sum + (item.price * item.quantity), 0);
 
-  const isTaxEnabled = Boolean(restaurant?.enable_tax);
-  const taxRate = isTaxEnabled ? (parseFloat(restaurant?.tax_rate) || 0) : 0;
-  const serviceRate = parseFloat(restaurant?.service_charge) || 0;
+  const rawTaxRate = parseFloat(restaurant?.tax_rate) || 0;
+  const taxRateDecimal = rawTaxRate > 1 ? rawTaxRate / 100 : rawTaxRate;
+  const rawServiceRate = parseFloat(restaurant?.service_charge) || 0;
+  const serviceRateDecimal = rawServiceRate > 1 ? rawServiceRate / 100 : rawServiceRate;
 
-  const taxAmount = (cartSubtotal * taxRate) / 100;
-  const serviceAmount = (cartSubtotal * serviceRate) / 100;
-  const cartTotal = cartSubtotal + taxAmount + serviceAmount;
+  const isServiceEnabled = Boolean(restaurant?.enable_service_charge || restaurant?.service_charge_enabled);
+  const isTaxEnabled = Boolean(restaurant?.enable_tax);
+  const taxMode = (restaurant?.tax_mode || restaurant?.vat_mode || 'inclusive').toLowerCase();
+  const isInclusive = taxMode === 'inclusive' || taxMode === 'price_includes_vat';
+
+  let serviceAmount = 0;
+  let taxAmount = 0;
+  let cartTotal = cartSubtotal;
+
+  if (isServiceEnabled) {
+    serviceAmount = cartSubtotal * serviceRateDecimal;
+    cartTotal += serviceAmount;
+  }
+
+  if (isTaxEnabled) {
+    if (isInclusive) {
+      taxAmount = cartSubtotal - (cartSubtotal / (1 + taxRateDecimal));
+    } else {
+      taxAmount = cartSubtotal * taxRateDecimal;
+      cartTotal += taxAmount;
+    }
+  }
 
   const handleSendOrder = () => {
     if (!tableNo) return alert(lang === 'am' ? 'እባክዎ ጠረጴዛ ይምረጡ' : 'Select a table first');
@@ -683,8 +737,14 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
     setShowConfirmModal(true);
   };
 
+  const [isSendingOrder, setIsSendingOrder] = useState(false);
+
   const confirmSendOrder = async () => {
-    const itemsWithNotes = cartArray.map(i => ({
+    if (isSendingOrder) return;
+    setIsSendingOrder(true);
+
+    try {
+      const itemsWithNotes = cartArray.map(i => ({
       id: i.id, name: i.name_en || i.name_am || i.name || 'Item', price: i.price, quantity: i.quantity, notes: itemNotes[i.id] || ''
     }));
 
@@ -747,13 +807,19 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
       if (data && data.length > 0) finalOrderId = data[0].id;
     }
 
-    const time = new Date().toLocaleTimeString(lang === 'am' ? 'am-ET' : 'en-US', { hour: '2-digit', minute: '2-digit' });
-    setCart({});
-    setWaiterNotes('');
-    setItemNotes({});
-    setShowConfirmModal(false);
-    setShowOrderConfirmation({ table: tableNo, orderId: finalOrderId.toString(), total: finalTotal, time });
-    setTimeout(() => setShowOrderConfirmation(null), 6000);
+      const time = new Date().toLocaleTimeString(lang === 'am' ? 'am-ET' : 'en-US', { hour: '2-digit', minute: '2-digit' });
+      setCart({});
+      setWaiterNotes('');
+      setItemNotes({});
+      setShowConfirmModal(false);
+      setShowOrderConfirmation({ table: tableNo, orderId: finalOrderId.toString(), total: finalTotal, time });
+      setTimeout(() => setShowOrderConfirmation(null), 6000);
+    } catch (err) {
+      console.error('Order submission error:', err);
+    } finally {
+      setIsSendingOrder(false);
+      setShowConfirmModal(false);
+    }
   };
 
   const filteredItems = menuItems.filter(item => {
@@ -768,9 +834,9 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
   return (
     <div className="flex flex-col pb-24 w-full md:max-w-5xl lg:max-w-7xl mx-auto">
       <div className="px-4 pt-3 pb-2 flex items-center gap-2">
-        <input type="number" min="1" max={tableCount} placeholder="T#" value={tableNo} onChange={e => { const v = e.target.value; setTableNo(v === '' ? '' : (!isNaN(parseInt(v)) && v >= 1 && v <= tableCount) ? String(parseInt(v)) : tableNo); }} className="w-16 h-12 text-center border border-border-tint rounded-xl font-bold text-sm focus:ring-2 focus:ring-brand-primary outline-none bg-white text-text-dark" />
+        <input type="number" min="1" max={tableCount} placeholder="T#" value={tableNo} onChange={e => { const v = e.target.value; handleTableChange(v === '' ? '' : (!isNaN(parseInt(v)) && v >= 1 && v <= tableCount) ? String(parseInt(v)) : tableNo); }} className="w-16 h-12 text-center border border-border-tint rounded-xl font-bold text-sm focus:ring-2 focus:ring-brand-primary outline-none bg-white text-text-dark" />
         <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide flex-1">
-          {tables.map(t => <button key={t} onClick={() => setTableNo(t.toString())} className={`shrink-0 w-12 h-12 rounded-[14px] font-extrabold text-sm transition shadow-sm border ${tableNo === t.toString() ? 'bg-brand-primary text-white border-brand-primary' : 'bg-white text-text-dark border-border-tint hover:bg-gray-50'}`}>T{t}</button>)}
+          {tables.map(t => <button key={t} onClick={() => handleTableChange(t.toString())} className={`shrink-0 w-12 h-12 rounded-[14px] font-extrabold text-sm transition shadow-sm border ${tableNo === t.toString() ? 'bg-brand-primary text-white border-brand-primary' : 'bg-white text-text-dark border-border-tint hover:bg-gray-50'}`}>T{t}</button>)}
         </div>
       </div>
 
@@ -905,6 +971,24 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
               <div className="space-y-1 max-h-40 overflow-y-auto">
                 {cartArray.map(item => <div key={item.id} className="flex justify-between text-sm border-b border-border-tint/60 py-1"><span><span className="font-bold">{item.quantity}x</span> {item.name_en}</span><span className="font-bold">{(item.price * item.quantity).toFixed(0)} Br</span></div>)}
               </div>
+              <div className="border-t border-border-tint/60 mt-3 pt-2 space-y-1 text-xs text-text-muted">
+                <div className="flex justify-between">
+                  <span>{lang === 'am' ? 'ንዑስ ድምር' : 'Subtotal'}</span>
+                  <span className="font-bold text-text-dark">{cartSubtotal.toFixed(2)} Br</span>
+                </div>
+                {isServiceEnabled && serviceAmount > 0 && (
+                  <div className="flex justify-between">
+                    <span>{lang === 'am' ? 'የአገልግሎት ክፍያ' : 'Service Charge'} ({rawServiceRate}%)</span>
+                    <span className="font-bold text-text-dark">+{serviceAmount.toFixed(2)} Br</span>
+                  </div>
+                )}
+                {isTaxEnabled && taxAmount > 0 && (
+                  <div className="flex justify-between">
+                    <span>{lang === 'am' ? 'ታክስ' : 'Tax / VAT'} ({rawTaxRate}%{isInclusive ? ' Incl.' : ''})</span>
+                    <span className="font-bold text-text-dark">{isInclusive ? '' : '+'}{taxAmount.toFixed(2)} Br</span>
+                  </div>
+                )}
+              </div>
               <div className="border-t border-gray-300 mt-2 pt-2 flex justify-between font-extrabold text-lg"><span className="text-text-dark">{lang === 'am' ? 'ጠቅላላ' : 'Total'}</span><span className="text-brand-primary">{cartTotal.toFixed(2)} Br</span></div>
             </div>
             <div className="flex gap-3">
@@ -943,6 +1027,8 @@ function BillCard({ order, lang, restaurant, onAddMore, onHandleBill }) {
   const getStatusBadge = (status) => {
     switch (status) {
       case 'requested': return <span className="bg-amber-100 text-amber-700 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider">{lang === 'am' ? 'ተጠይቋል' : 'REQUESTED'}</span>;
+      case 'pending_verification': return <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase animate-pulse">{lang === 'am' ? 'በማረጋገጥ ላይ' : 'VERIFYING WITH CASHIER'}</span>;
+      case 'rejected': return <span className="bg-red-100 text-red-700 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider">{lang === 'am' ? 'ውድቅ ተደርጓል' : 'REJECTED'}</span>;
       case 'paid': return <span className="bg-green-100 text-green-700 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider">{lang === 'am' ? 'ተከፍሏል' : 'PAID'}</span>;
       default: return <span className="bg-gray-100 text-gray-700 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider">{lang === 'am' ? 'ያልተከፈለ' : 'UNPAID'}</span>;
     }
@@ -976,23 +1062,40 @@ function BillCard({ order, lang, restaurant, onAddMore, onHandleBill }) {
           <span className="font-bold text-text-muted">{lang === 'am' ? 'ድምር' : 'Total'}</span>
           <span className="font-extrabold text-brand-primary text-lg">{Number(order.total_amount || 0).toFixed(2)} Br</span>
         </div>
-        <div className="grid grid-cols-2 gap-3 mb-2">
-          {order.payment_status === 'unpaid' || order.payment_status === 'requested' ? (
-            <>
-              <button onClick={() => onAddMore(order.table_number)} className="py-3 bg-gray-50 text-text-dark font-bold rounded-xl border border-border-tint hover:bg-gray-100 transition flex items-center justify-center gap-2 text-sm shadow-sm">
-                <PlusCircle className="w-4 h-4" /> {lang === 'am' ? 'ተጨማሪ' : 'Add Items'}
+        <div className="mb-2">
+          {order.payment_status === 'pending_verification' ? (
+            <div className="col-span-2 py-3 bg-blue-50 border border-blue-200 text-blue-700 font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-xs">
+              <span className="w-2 h-2 rounded-full bg-blue-500 animate-ping"></span>
+              <span>{lang === 'am' ? 'ካሸር በማረጋገጥ ላይ...' : 'Verifying with Cashier...'}</span>
+            </div>
+          ) : (order.payment_status === 'unpaid' || order.payment_status === 'requested' || order.payment_status === 'rejected') ? (
+            <div className="grid grid-cols-2 gap-3">
+              <button 
+                type="button"
+                onClick={() => onAddMore(order.table_number)} 
+                className="py-3 bg-gray-50 text-text-dark font-bold rounded-xl border border-border-tint hover:bg-gray-100 transition flex items-center justify-center gap-2 text-sm shadow-sm"
+              >
+                <PlusCircle className="w-4 h-4"/> {lang === 'am' ? 'ተጨማሪ' : 'Add Items'}
               </button>
-              <button onClick={() => onHandleBill(order.id)} className="py-3 bg-brand-primary text-white font-bold rounded-xl hover:bg-orange-700 transition flex items-center justify-center gap-2 text-sm shadow-sm">
-                <Banknote className="w-4 h-4" /> {lang === 'am' ? 'ክፍያ' : 'Handle Bill'}
+              <button 
+                type="button"
+                onClick={() => onHandleBill(order.id)} 
+                className="py-3 bg-brand-primary text-white font-bold rounded-xl hover:bg-orange-700 transition flex items-center justify-center gap-2 text-sm shadow-sm"
+              >
+                <Banknote className="w-4 h-4"/> {lang === 'am' ? 'ክፍያ' : 'Handle Bill'}
               </button>
-            </>
+            </div>
           ) : (
-            <button onClick={() => setShowBreakdown(true)} className="col-span-2 py-3 bg-gray-50 text-text-dark font-bold rounded-xl border border-border-tint hover:bg-gray-100 transition flex items-center justify-center gap-2 text-sm">
-              <Receipt className="w-4 h-4" /> {lang === 'am' ? 'ዝርዝር እይ' : 'View Breakdown'}
+            <button 
+              type="button"
+              onClick={() => setShowBreakdown(true)} 
+              className="w-full py-3 bg-gray-50 text-text-dark font-bold rounded-xl border border-border-tint hover:bg-gray-100 transition flex items-center justify-center gap-2 text-sm"
+            >
+              <Receipt className="w-4 h-4"/> {lang === 'am' ? 'ዝርዝር እይ' : 'View Breakdown'}
             </button>
           )}
         </div>
-        {(order.payment_status === 'unpaid' || order.payment_status === 'requested') && (
+        {(['unpaid', 'requested', 'rejected', 'pending_verification'].includes(order.payment_status)) && (
           <button onClick={() => setShowBreakdown(true)} className="w-full py-2.5 text-brand-primary text-xs font-bold hover:underline bg-transparent">
             {lang === 'am' ? 'ዝርዝር ሂሳብ እይ' : 'View Full Breakdown'}
           </button>
@@ -1159,23 +1262,57 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
 
   const NOT_CONFIGURED = lang === 'am' ? 'በቅንብሮች አልተዋቀረም' : 'Not configured in settings';
 
-  const rawTelebirr = restaurant?.payment_credentials?.telebirr;
-  const rawCbe = restaurant?.payment_credentials?.cbe || restaurant?.payment_credentials?.cbebirr;
+  // Safely extract credentials supporting both flat and nested keys
+  const creds = restaurant?.payment_credentials || {};
+  const pm = restaurant?.payment_methods || {};
+
+  const telebirrNo = creds.telebirr_no || creds.telebirr?.account_number || creds.telebirr?.account || '';
+  const telebirrName = creds.telebirr_name || creds.telebirr?.account_name || restaurant?.name || '';
+
+  const cbeNo = creds.cbe_no || creds.cbe?.account_number || creds.cbebirr?.account_number || '';
+  const cbeName = creds.cbe_name || creds.cbe?.account_name || creds.cbebirr?.account_name || restaurant?.name || '';
+
+  // Check toggles defensively (supporting top-level flags, creds flags, and payment_methods object/array)
+  const isTelebirrActive = Boolean(
+    restaurant?.enable_telebirr ?? 
+    creds.telebirr_active ?? 
+    creds.enable_telebirr ?? 
+    (Array.isArray(pm) ? pm.includes('telebirr') : pm.telebirr) ??
+    Boolean(telebirrNo)
+  );
+
+  const isCbeActive = Boolean(
+    restaurant?.enable_cbe ?? 
+    creds.cbe_active ?? 
+    creds.enable_cbe ?? 
+    (Array.isArray(pm) ? (pm.includes('cbe') || pm.includes('cbebirr')) : (pm.cbe || pm.cbebirr)) ??
+    Boolean(cbeNo)
+  );
+
+  const isCashActive = Boolean(
+    restaurant?.enable_cash ?? 
+    creds.cash_active ?? 
+    (Array.isArray(pm) ? pm.includes('cash') : (pm.cash ?? true)) ??
+    true // Cash defaults to true if not explicitly disabled
+  );
 
   const credentials = {
-    telebirr: rawTelebirr?.account_number || rawTelebirr?.account
-      ? {
-          account_number: rawTelebirr?.account_number || rawTelebirr?.account,
-          account_name: rawTelebirr?.account_name || restaurant?.name || ''
-        }
-      : null,
-    cbe: rawCbe?.account_number || rawCbe?.account
-      ? {
-          account_number: rawCbe?.account_number || rawCbe?.account,
-          account_name: rawCbe?.account_name || restaurant?.name || ''
-        }
-      : null
+    telebirr: telebirrNo ? { account_number: telebirrNo, account_name: telebirrName } : null,
+    cbe: cbeNo ? { account_number: cbeNo, account_name: cbeName } : null
   };
+
+  const availableMethods = [
+    isCashActive && { key: 'cash', label: 'Cash', labelAm: 'ጥሬ ገንዘብ' },
+    isTelebirrActive && { key: 'telebirr', label: 'Telebirr', labelAm: 'ቴሌብር' },
+    isCbeActive && { key: 'cbe', label: 'CBE', labelAm: 'ኢሕዴ' }
+  ].filter(Boolean);
+
+  // Auto-switch to first available method if currently selected method is disabled
+  useEffect(() => {
+    if (availableMethods.length > 0 && !availableMethods.some(m => m.key === paymentMethod)) {
+      setPaymentMethod(availableMethods[0].key);
+    }
+  }, [availableMethods, paymentMethod]);
 
   const activeCredential = credentials[paymentMethod];
 
@@ -1204,27 +1341,28 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
         </p>
 
         {/* Payment Method Segment */}
-        <label className="block text-xs font-bold text-[#1E1E1E] mb-2">
-          {lang === 'am' ? 'የክፍያ ዘዴ' : 'Payment Method'}
-        </label>
-        <div className="grid grid-cols-3 gap-2.5 mb-4">
-          {[
-            { key: 'cash', label: 'Cash', labelAm: 'ጥሬ ገንዘብ' },
-            { key: 'telebirr', label: 'Telebirr', labelAm: 'ቴሌብር' },
-            { key: 'cbe', label: 'CBE', labelAm: 'ኢሕዴ' }
-          ].map(({ key, label, labelAm }) => (
-            <button
-              key={key}
-              onClick={() => setPaymentMethod(key)}
-              className={`py-3 rounded-2xl border font-bold text-xs shadow-xs transition-all ${paymentMethod === key
-                  ? 'border-[#E5601F] bg-white text-[#E5601F]'
-                  : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
-                }`}
-            >
-              {lang === 'am' ? labelAm : label}
-            </button>
-          ))}
-        </div>
+        {availableMethods.length > 0 && (
+          <>
+            <label className="block text-xs font-bold text-[#1E1E1E] mb-2">
+              {lang === 'am' ? 'የክፍያ ዘዴ' : 'Payment Method'}
+            </label>
+            <div className={`grid ${availableMethods.length === 1 ? 'grid-cols-1' : availableMethods.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-2.5 mb-4`}>
+              {availableMethods.map(({ key, label, labelAm }) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setPaymentMethod(key)}
+                  className={`py-3 rounded-2xl border font-bold text-xs shadow-xs transition-all ${paymentMethod === key
+                      ? 'border-[#E5601F] bg-white text-[#E5601F]'
+                      : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                    }`}
+                >
+                  {lang === 'am' ? labelAm : label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
 
         {/* Dynamic Account Info Card */}
         {paymentMethod !== 'cash' && (

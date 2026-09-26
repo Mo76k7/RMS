@@ -13,9 +13,46 @@ export default function Kitchen() {
   const [orders, setOrders] = useState([]);
   const [recentReadyOrders, setRecentReadyOrders] = useState([]);
   const [filter, setFilter] = useState('all'); // 'all', 'pending', 'preparing', 'ready'
+  const [updatingOrders, setUpdatingOrders] = useState([]);
   const [now, setNow] = useState(Date.now());
   const [audioEnabled, setAudioEnabled] = useState(false);
-  const [completedItems, setCompletedItems] = useState({});
+  const [completedItems, setCompletedItems] = useState(() => {
+    try {
+      const saved = localStorage.getItem('kitchen_completed_items');
+      return saved ? JSON.parse(saved) : {};
+    } catch (e) {
+      return {};
+    }
+  });
+
+  const toggleItemCompleted = (orderId, itemIndex) => {
+    const itemKey = `${orderId}_${itemIndex}`;
+    setCompletedItems(prev => {
+      const updated = {
+        ...prev,
+        [itemKey]: !prev[itemKey]
+      };
+      try {
+        localStorage.setItem('kitchen_completed_items', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+  };
+
+  const clearOrderCompletedItems = (orderId) => {
+    setCompletedItems(prev => {
+      const updated = { ...prev };
+      Object.keys(updated).forEach(k => {
+        if (k.startsWith(`${orderId}_`) || k.startsWith(`${orderId}-`)) {
+          delete updated[k];
+        }
+      });
+      try {
+        localStorage.setItem('kitchen_completed_items', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+  };
   
   const audioContextRef = useRef(null);
   const audioEnabledRef = useRef(audioEnabled);
@@ -61,6 +98,8 @@ export default function Kitchen() {
     }
   };
 
+  const KITCHEN_STATUS_SET = ['pending', 'in_prep', 'preparing', 'confirmed', 'cooking'];
+
   const fetchKitchenOrders = async () => {
     if (!restaurant?.id) return;
     const [{ data: activeData, error: activeErr }, { data: readyData, error: readyErr }] = await Promise.all([
@@ -68,7 +107,7 @@ export default function Kitchen() {
         .from('orders')
         .select('*')
         .eq('restaurant_id', restaurant.id)
-        .in('status', ['pending', 'in_prep', 'preparing'])
+        .in('status', KITCHEN_STATUS_SET)
         .order('created_at', { ascending: true }),
       supabase
         .from('orders')
@@ -103,7 +142,7 @@ export default function Kitchen() {
           if (rid && String(rid) !== String(restaurant.id)) return;
 
           if (payload.eventType === 'INSERT') {
-            if (['pending', 'in_prep', 'preparing'].includes(payload.new.status)) {
+            if (KITCHEN_STATUS_SET.includes(payload.new.status)) {
               setOrders((prev) => {
                 const exists = prev.some((ord) => ord.id === payload.new.id);
                 if (exists) {
@@ -111,12 +150,12 @@ export default function Kitchen() {
                 }
                 return [...prev, payload.new];
               });
-              if (payload.new.status === 'pending') playChime();
+              if (['pending', 'confirmed'].includes(payload.new.status)) playChime();
             } else if (payload.new.status === 'ready') {
               setRecentReadyOrders((prev) => [payload.new, ...prev.filter(o => o.id !== payload.new.id)].slice(0, 15));
             }
           } else if (payload.eventType === 'UPDATE') {
-            const inKitchenSet = ['pending', 'in_prep', 'preparing'].includes(payload.new?.status);
+            const inKitchenSet = KITCHEN_STATUS_SET.includes(payload.new?.status);
             const isReady = payload.new?.status === 'ready';
 
             setOrders((prev) => {
@@ -153,32 +192,38 @@ export default function Kitchen() {
   }, [restaurant?.id]);
 
   const updateOrderStatus = async (order, newStatus) => {
-    const { data, error } = await supabase
-      .from('orders')
-      .update({
-        status: newStatus,
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', order.id)
-      .select()
-      .single();
+    setUpdatingOrders((prev) => [...prev, order.id]);
+    try {
+      const { data, error } = await supabase
+        .from('orders')
+        .update({
+          status: newStatus,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', order.id)
+        .select()
+        .single();
 
-    if (error) {
-      console.error('[KITCHEN] Failed to update order:', error);
-      return;
-    }
-
-    console.log('[KITCHEN] Order updated:', data);
-
-    if (data) {
-      if (newStatus === 'ready') {
-        setRecentReadyOrders((prev) => [data, ...prev.filter(o => o.id !== data.id)].slice(0, 15));
-        setOrders((prev) => prev.filter((ord) => ord.id !== data.id));
-      } else {
-        setOrders((prev) =>
-          prev.map((ord) => (ord.id === data.id ? data : ord))
-        );
+      if (error) {
+        console.error('[KITCHEN] Failed to update order:', error);
+        return;
       }
+
+      console.log('[KITCHEN] Order updated:', data);
+
+      if (data) {
+        if (newStatus === 'ready' || newStatus === 'served' || newStatus === 'completed') {
+          clearOrderCompletedItems(data.id);
+          setRecentReadyOrders((prev) => [data, ...prev.filter(o => o.id !== data.id)].slice(0, 15));
+          setOrders((prev) => prev.filter((ord) => ord.id !== data.id));
+        } else {
+          setOrders((prev) =>
+            prev.map((ord) => (ord.id === data.id ? data : ord))
+          );
+        }
+      }
+    } finally {
+      setUpdatingOrders((prev) => prev.filter((id) => id !== order.id));
     }
   };
 
@@ -212,8 +257,7 @@ export default function Kitchen() {
   };
 
   const toggleItemDone = (orderId, idx) => {
-    const key = `${orderId}-${idx}`;
-    setCompletedItems(prev => ({ ...prev, [key]: !prev[key] }));
+    toggleItemCompleted(orderId, idx);
   };
 
   const handleAuthSuccess = (staff) => {
@@ -378,27 +422,28 @@ export default function Kitchen() {
                     }, {});
 
                     return Object.values(consolidated).map((item, idx) => {
-                      const isStruck = completedItems[`${order.id}-${idx}`] || isReadyCard;
+                      const isDone = Boolean(completedItems[`${order.id}_${idx}`] || completedItems[`${order.id}-${idx}`]);
+                      const isStruck = isDone || isReadyCard;
                       return (
                         <div
                           key={idx}
-                          onClick={() => !isReadyCard && toggleItemDone(order.id, idx)}
-                          className={`flex items-center justify-between py-2 border-b border-gray-100 last:border-0 select-none transition-opacity ${
-                            isReadyCard ? 'opacity-80' : isStruck ? 'opacity-40 line-through cursor-pointer' : 'opacity-100 cursor-pointer'
+                          onClick={() => !isReadyCard && toggleItemCompleted(order.id, idx)}
+                          className={`flex items-center justify-between py-2 border-b border-gray-100 last:border-0 select-none transition-all cursor-pointer ${
+                            isReadyCard ? 'opacity-80' : isStruck ? 'bg-gray-100/60 opacity-50' : 'hover:bg-gray-50 opacity-100'
                           }`}
                         >
-                          <div className="flex items-center gap-2.5">
-                            <span className={`w-7 h-7 rounded-lg font-extrabold text-xs flex items-center justify-center shrink-0 border ${
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className={`w-7 h-7 rounded-lg font-extrabold text-xs flex items-center justify-center shrink-0 border transition-all ${
                               isStruck ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60' : 'bg-orange-50 text-orange-600 border-orange-200/60'
                             }`}>
                               {isStruck ? '✓' : `${item.quantity}×`}
                             </span>
-                            <span className="text-sm font-bold text-gray-900">
-                              {item.name || item.dish_name || 'Item'}
+                            <span className={`text-sm font-bold truncate ${isStruck ? 'line-through text-gray-400' : 'text-gray-900'}`}>
+                              {item.name || item.name_en || item.dish_name || 'Item'}
                             </span>
                           </div>
                           {item.notes && (
-                            <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
+                            <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 ml-2 shrink-0">
                               {item.notes}
                             </span>
                           )}
@@ -421,14 +466,16 @@ export default function Kitchen() {
                   ) : order.status === 'pending' ? (
                     <button
                       onClick={() => updateOrderStatus(order, 'preparing')}
-                      className="w-full py-3.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-[16px] transition shadow-sm active:scale-95"
+                      disabled={updatingOrders.includes(order.id)}
+                      className="w-full py-3.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-[16px] transition shadow-sm active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {lang === 'am' ? 'ማዘጋጀት ጀምር' : 'Start Preparing'}
                     </button>
                   ) : (
                     <button
                       onClick={() => updateOrderStatus(order, 'ready')}
-                      className="w-full py-3.5 bg-brand-primary hover:bg-[#d9560e] text-white font-bold rounded-[16px] transition shadow-sm active:scale-95 flex items-center justify-center gap-2"
+                      disabled={updatingOrders.includes(order.id)}
+                      className="w-full py-3.5 bg-brand-primary hover:bg-[#d9560e] text-white font-bold rounded-[16px] transition shadow-sm active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <CheckCircle className="w-5 h-5" />
                       <span>{lang === 'am' ? 'ዝግጁ' : 'Mark Ready'}</span>
