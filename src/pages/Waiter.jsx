@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import StaffPinAuth from '../components/StaffPinAuth';
 import { timeAgo } from '../utils/time';
+import { queueOfflineOrder, isNetworkError, syncPendingOrders } from '../utils/orderQueue';
 
 function getCallTypeLabel(type, lang) {
   const map = { help: { en: 'Need Help', am: 'እርዳታ ያስፈልጋል' }, bill: { en: 'Request Bill', am: 'ሂሳብ ይፈልጋል' }, water: { en: 'Need Water', am: 'ውሃ ይፈልጋል' }, more: { en: 'Order More', am: 'ተጨማሪ ማዘዝ' }, other: { en: 'Other', am: 'ሌላ' } };
@@ -752,20 +753,33 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
       const newTax = existing.tax_amount + taxAmount;
       const newService = existing.service_charge + serviceAmount;
 
-      const { error } = await supabase.from('orders').update({
+      const updatePayload = {
         items: newItems,
         subtotal: newSubtotal,
         tax_amount: newTax,
         service_charge: newService,
         total_amount: finalTotal,
         status: 'pending'
-      }).eq('id', existing.id);
+      };
 
-      if (error) {
-        console.error("Order submission failed:", error);
-        alert(lang === 'am' ? `ትዕዛዝ አልተላከም: ${error.message}` : `Order failed to send: ${error.message}`);
-        setShowConfirmModal(false);
-        return;
+      try {
+        const { error } = await supabase.from('orders').update(updatePayload).eq('id', existing.id);
+        if (error) throw error;
+      } catch (err) {
+        if (isNetworkError(err)) {
+          queueOfflineOrder({
+            type: 'update',
+            targetId: existing.id,
+            payload: updatePayload,
+            localId: `upd_${existing.id}_${Date.now()}`
+          });
+          alert(lang === 'am' ? 'ከመስመር ውጭ: ትዕዛዙ ተቀምጧል። ኢንተርኔት ሲመለስ ራሱ ይላካል።' : 'Offline: Order queued locally. Retrying automatically when back online...');
+        } else {
+          console.error("Order submission failed:", err);
+          alert(lang === 'am' ? `ትዕዛዝ አልተላከም: ${err.message}` : `Order failed to send: ${err.message}`);
+          setShowConfirmModal(false);
+          return;
+        }
       }
 
     } else {
@@ -786,14 +800,26 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
         total_amount: cartTotal
       };
 
-      const { data, error } = await supabase.from('orders').insert(orderPayload).select();
-      if (error) {
-        console.error("Order submission failed:", error);
-        alert(lang === 'am' ? `ትዕዛዝ አልተላከም: ${error.message}` : `Order failed to send: ${error.message}`);
-        setShowConfirmModal(false);
-        return;
+      try {
+        const { data, error } = await supabase.from('orders').insert(orderPayload).select();
+        if (error) throw error;
+        if (data && data.length > 0) finalOrderId = data[0].id;
+      } catch (err) {
+        if (isNetworkError(err)) {
+          const queued = queueOfflineOrder({
+            type: 'insert',
+            payload: orderPayload,
+            localId: finalOrderId
+          });
+          finalOrderId = queued.localId;
+          alert(lang === 'am' ? 'ከመስመር ውጭ: ትዕዛዙ ተቀምጧል። ኢንተርኔት ሲመለስ ራሱ ይላካል።' : 'Offline: Order queued locally. Retrying automatically when back online...');
+        } else {
+          console.error("Order submission failed:", err);
+          alert(lang === 'am' ? `ትዕዛዝ አልተላከም: ${err.message}` : `Order failed to send: ${err.message}`);
+          setShowConfirmModal(false);
+          return;
+        }
       }
-      if (data && data.length > 0) finalOrderId = data[0].id;
     }
 
       const time = new Date().toLocaleTimeString(lang === 'am' ? 'am-ET' : 'en-US', { hour: '2-digit', minute: '2-digit' });
