@@ -5,7 +5,8 @@ import { supabase } from '../lib/supabase';
 import { ChevronLeft, Delete } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 
-export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
+export default function StaffPinAuth({ role: propRole, requiredRole, onAuthenticated, title }) {
+  const role = propRole || requiredRole;
   const { restaurant } = useTenant();
   const { lang, setLang } = useLanguage();
   const { slug } = useParams();
@@ -28,10 +29,9 @@ export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
       setLoading(true);
       const { data, error } = await supabase
         .from('staff')
-        .select('id, name, role, avatar_url')
+        .select('id, name, role, restaurant_id')
         .eq('restaurant_id', restaurant.id)
-        .ilike('role', requiredRole)
-        .order('name', { ascending: true });
+        .ilike('role', role);
 
       if (error) {
         console.error('Error fetching staff from staff table:', error);
@@ -41,9 +41,9 @@ export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
       setLoading(false);
     };
     fetchStaff();
-  }, [restaurant, requiredRole]);
+  }, [restaurant, role]);
 
-  const lockoutKey = 'pin_lockout_' + requiredRole;
+  const lockoutKey = 'pin_lockout_' + (role || 'default');
 
   useEffect(() => {
     const unlockTimeStr = localStorage.getItem(lockoutKey);
@@ -122,7 +122,7 @@ export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
         const staffPayload = (data && typeof data === 'object' && data.staff) ? data.staff : selectedStaff;
         setFailedAttempts(0);
         localStorage.removeItem(lockoutKey);
-        localStorage.setItem(`current_${requiredRole}_staff`, JSON.stringify(staffPayload));
+        localStorage.setItem(`current_${role || requiredRole}_staff`, JSON.stringify(staffPayload));
         if (onAuthenticated) {
           onAuthenticated(staffPayload);
         }
