@@ -422,6 +422,7 @@ const App = () => {
   const [selectedOrderForConfirm, setSelectedOrderForConfirm] = useState(null);
   const [showCallWaiterModal, setShowCallWaiterModal] = useState(false);
   const [isCallingWaiter, setIsCallingWaiter] = useState(false);
+  const [waiterCalledSuccess, setWaiterCalledSuccess] = useState(false);
   const [waiterPaymentNotified, setWaiterPaymentNotified] = useState(false);
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
   const [showPaymentAccountModal, setShowPaymentAccountModal] = useState(false);
@@ -1080,6 +1081,8 @@ const App = () => {
         });
 
       setWaiterPaymentNotified(true);
+      setWaiterCalledSuccess(true);
+      setTimeout(() => setWaiterCalledSuccess(false), 6000); // Auto-dismiss banner after 6s
       showToast?.(
         lang === 'am'
           ? 'አስተናጋጅ ተጠርቷል! እባክዎ የማረጋገጫ ስክሪንዎን ለአስተናጋጁ ያሳዩ ወይም ጥሬ ገንዘብ ይስጡ።'
@@ -1152,9 +1155,9 @@ const App = () => {
         };
         const reasonStr = reasonMap[type] || 'Server';
         showToast(`Server notified: ${reasonStr}`, 'success', 3000);
-        
+
         setWaiterCalledSuccess(true);
-        setTimeout(() => setWaiterCalledSuccess(false), 30000);
+        setTimeout(() => setWaiterCalledSuccess(false), 6000);
       } catch (err) {
         console.error('Error notifying waiter:', err);
         showToast(lang === 'am' ? 'አስተናጋጅ መጥራት አልተቻለም::' : 'Could not notify waiter. Please try again.', 'error');
@@ -1191,10 +1194,10 @@ const App = () => {
       setWaiterCalledSuccess(true);
       showToast?.(lang === 'am' ? 'አስተናጋጅ ተጠርቷል!' : 'Server notified for your table!', 'success');
 
-      // 30-second cooldown before customer can ring again
+      // Auto-dismiss banner after 6s
       setTimeout(() => {
         setWaiterCalledSuccess(false);
-      }, 30000);
+      }, 6000);
 
     } catch (err) {
       console.error('Call waiter error:', err);
@@ -1321,6 +1324,31 @@ const App = () => {
           </div>
         ))}
       </div>
+
+      {/* Waiter Notified Top Banner */}
+      {waiterCalledSuccess && (
+        <div className="fixed top-4 left-4 right-4 z-50 p-4 bg-emerald-600 text-white rounded-2xl shadow-xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4">
+          <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+            ✓
+          </div>
+          <div className="flex-1 text-xs">
+            <p className="font-bold text-sm">
+              {lang === 'am' ? 'አስተናጋጅ ተጠርቷል!' : 'Waiter Notified!'}
+            </p>
+            <p className="text-emerald-100">
+              {lang === 'am'
+                ? 'እባክዎ የማረጋገጫ ስክሪንዎን ለአስተናጋጁ ያሳዩ ወይም ጥሬ ገንዘብ ይክፈሉ።'
+                : 'Please show your payment screen or hand cash to your server.'}
+            </p>
+          </div>
+          <button 
+            onClick={() => setWaiterCalledSuccess(false)} 
+            className="text-white/80 hover:text-white text-lg font-bold px-1"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Main Responsive Wrapper */}
       <div className="w-full max-w-md md:max-w-3xl lg:max-w-5xl px-4 md:px-6 lg:px-8 pt-4 md:pt-6 pb-36 space-y-4 flex flex-col flex-1 relative">
@@ -1619,7 +1647,7 @@ const App = () => {
           </div>
         )}
 
-                {/* Food Detail Modal */}
+        {/* Food Detail Modal */}
         {showFoodDetailModal && foodDetail.item && (
           <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center">
             <div className="absolute inset-0 bg-black/60 transition-opacity" onClick={closeFoodDetailModal} />
@@ -1737,9 +1765,9 @@ const App = () => {
                   { id: 'service', en: 'Call Waiter', am: 'አስተናጋጅ', icon: '🙋' },
                   { id: 'cleaning', en: 'Clean Table', am: 'ጠረጴዛ ማጽዳት', icon: '🧹' },
                 ].map((item) => (
-                  <button 
-                    key={item.id} 
-                    onClick={() => notifyWaiter(item.id)} 
+                  <button
+                    key={item.id}
+                    onClick={() => notifyWaiter(item.id)}
                     className="p-4 rounded-2xl border border-slate-100 bg-white hover:border-slate-300 hover:bg-slate-50 text-left transition-all active:scale-[0.98] flex flex-col items-start gap-2.5 shadow-xs"
                   >
                     <span className="text-2xl leading-none">{item.icon}</span>
@@ -1920,7 +1948,7 @@ const MenuTab = ({
   // 3. Action handler when user picks a specific reason
   const handleSelectCallReason = async (reasonKey, reasonLabel) => {
     if (!restaurant?.id) return;
-    
+
     try {
       setIsCallingWaiter(true);
       setShowCallModal(false);
@@ -1998,11 +2026,10 @@ const MenuTab = ({
             type="button"
             onClick={handleBellClick}
             disabled={waiterCalledSuccess}
-            className={`w-9 h-9 rounded-full flex items-center justify-center border transition-all active:scale-95 cursor-pointer ${
-              waiterCalledSuccess
+            className={`w-9 h-9 rounded-full flex items-center justify-center border transition-all active:scale-95 cursor-pointer ${waiterCalledSuccess
                 ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
                 : 'bg-gray-100 hover:bg-gray-200 border-gray-200 text-gray-800'
-            }`}
+              }`}
             title="Call Staff"
           >
             {waiterCalledSuccess ? (
@@ -2168,7 +2195,7 @@ const MenuTab = ({
       {/* 3. The Options Bottom Sheet JSX */}
       {showCallModal && (
         <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
-          <div 
+          <div
             className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-2xl p-6 shadow-2xl animate-in slide-in-from-bottom duration-200"
             onClick={(e) => e.stopPropagation()}
           >
@@ -2181,7 +2208,7 @@ const MenuTab = ({
                   {lang === 'am' ? `ጠረጴዛ ${tableNumber || 1}` : `Table ${tableNumber || 1}`}
                 </p>
               </div>
-              <button 
+              <button
                 onClick={() => setShowCallModal(false)}
                 className="p-1.5 text-gray-400 hover:text-gray-600 rounded-full bg-gray-100"
               >
@@ -2390,13 +2417,13 @@ const OrderCard = ({ order, kitchenStatusMap, lang, handleCancelOrder, restauran
           const isCompleted = activeStep >= stepIndex;
           return (
             <div key={stepIndex} className="flex flex-col items-center z-10 w-16">
-              <div 
+              <div
                 className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shadow-sm z-10 ${!isCompleted ? 'bg-white border border-gray-300 text-gray-400' : 'text-white'}`}
                 style={isCompleted ? { backgroundColor: primaryColor } : {}}
               >
                 {stepIndex + 1}
               </div>
-              <span 
+              <span
                 className={`text-[9px] font-bold mt-1 text-center truncate w-full ${!isCompleted ? 'text-gray-400' : ''}`}
                 style={isCompleted ? { color: primaryColor } : {}}
               >
@@ -2535,7 +2562,7 @@ const BillTab = ({
   return (
     <div className="w-full bg-[#F4F7F5] min-h-screen animate-in fade-in duration-200 pb-[160px]">
       {/* Header (Top App Header) */}
-      <div 
+      <div
         className="w-full px-4 pt-6 pb-8 shadow-sm"
         style={{ backgroundColor: primaryColor }}
       >
@@ -2742,9 +2769,8 @@ const BillTab = ({
               return (
                 <label
                   key={method.id}
-                  className={`relative p-3 rounded-xl border flex flex-col items-center justify-center text-center cursor-pointer transition-all active:scale-[0.99] ${
-                    isSelected ? 'shadow-sm border-2' : 'border-slate-200 bg-white hover:border-slate-300'
-                  }`}
+                  className={`relative p-3 rounded-xl border flex flex-col items-center justify-center text-center cursor-pointer transition-all active:scale-[0.99] ${isSelected ? 'shadow-sm border-2' : 'border-slate-200 bg-white hover:border-slate-300'
+                    }`}
                   style={isSelected ? {
                     borderColor: primaryColor,
                     backgroundColor: `${primaryColor}08`
@@ -2772,7 +2798,7 @@ const BillTab = ({
                   <span className={`font-bold text-xs ${isSelected ? 'text-slate-900 font-extrabold' : 'text-slate-600'}`}>
                     {method.label || t(method.nameKey) || method.nameKey}
                   </span>
-                  
+
                   {isSelected && (
                     <div className="absolute top-2 right-2 w-3.5 h-3.5 rounded-full flex items-center justify-center bg-white shadow-xs">
                       <div className="w-2 h-2 rounded-full" style={{ backgroundColor: primaryColor }} />
@@ -2836,19 +2862,19 @@ const BillTab = ({
                   >
                     <div className="space-y-1 min-w-0 flex-1 pr-3">
                       <div className="flex items-center gap-1.5 mb-1.5">
-                        <span 
-                          className="w-2 h-2 rounded-full" 
-                          style={{ backgroundColor: isTelebirr ? '#00B4D8' : isCbe ? '#7C3AED' : primaryColor }} 
+                        <span
+                          className="w-2 h-2 rounded-full"
+                          style={{ backgroundColor: isTelebirr ? '#00B4D8' : isCbe ? '#7C3AED' : primaryColor }}
                         />
                         <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                           {isTelebirr ? 'Telebirr Phone / Account' : isCbe ? 'CBE Birr / Bank Account' : 'Account Details'}
                         </p>
                       </div>
-                      
+
                       <p className="font-extrabold text-xs text-slate-900 truncate uppercase">
                         {accName || restaurant?.name || 'Restaurant Account'}
                       </p>
-                      
+
                       <p className="font-mono font-black text-base sm:text-lg text-slate-900 tracking-tight select-all">
                         {accNo || 'Not Configured'}
                       </p>
