@@ -6,6 +6,7 @@ import { compressImage } from '../utils/imageCompressor';
 import { QRCodeSVG } from 'qrcode.react';
 import { useParams } from 'react-router-dom';
 import Cashier from './Cashier';
+import { toEthiopianDate } from '../utils/ethiopianDate';
 import { 
   BarChart3, PieChart, Menu, Utensils, Boxes, Package, Users, Coins, 
   Wallet, DollarSign, Settings, Plus, Trash2, LogOut, Edit2, Shield, 
@@ -214,7 +215,9 @@ export default function Admin() {
           </button>
           <div>
             <h1 className="text-base font-extrabold text-gray-900 leading-tight">{pageTitle}</h1>
-            <p className="text-[11px] font-semibold text-gray-400 hidden sm:block">{restaurant?.name}</p>
+            <p className="text-[11px] font-semibold text-gray-400 hidden sm:block">
+              {restaurant?.name} • 📅 {toEthiopianDate().formatted(lang)}
+            </p>
           </div>
         </div>
 
@@ -402,7 +405,7 @@ function AdminLogin({ restaurant, onLogin, lang, setLang }) {
     // 2. Try RPC
     if (!isValid) {
       try {
-        const tenantSlug = slug || restaurant?.slug || window.location.pathname.split('/')[1] || 'bole';
+        const tenantSlug = slug || restaurant?.slug || window.location.pathname.split('/')[1] || null;
         
         const { data: rpcValid, error } = await supabase.rpc('verify_staff_pin', {
           p_restaurant_id: restaurant?.id || null,

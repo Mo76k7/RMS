@@ -17,7 +17,7 @@ const REFERENCE_PATTERNS = [
 export async function extractReceiptText(imageFile) {
   let worker;
   try {
-    worker = await createWorker('eng');
+    worker = await createWorker('eng+amh');
     const { data: { text } } = await worker.recognize(imageFile);
     await worker.terminate();
     return text || '';
@@ -34,7 +34,7 @@ export async function extractReceiptText(imageFile) {
 export async function extractReceiptReference(imageFile) {
   let worker;
   try {
-    worker = await createWorker('eng');
+    worker = await createWorker('eng+amh');
     const { data: { text } } = await worker.recognize(imageFile);
     await worker.terminate();
 

@@ -1451,7 +1451,7 @@ const App = () => {
                     {lang === 'am' ? 'ቅርጫት እይ' : 'View Basket'}
                   </p>
                   <p className="text-[11px] text-white/80 font-medium">
-                    ETB {cartTotal.toFixed(2)}
+                    {cartTotal.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}
                   </p>
                 </div>
               </div>
@@ -1573,7 +1573,7 @@ const App = () => {
                         <div className="flex-1 min-w-0">
                           <h4 className="font-extrabold text-xs text-slate-900 truncate leading-tight">{title}</h4>
                           <span className="font-bold text-xs text-[#143d2b] mt-0.5 block">
-                            {itemTotal.toLocaleString()} ETB
+                            {itemTotal.toLocaleString()} {lang === 'am' ? 'ብር' : 'Br'}
                           </span>
                           {item.notes && (
                             <p className="text-[10px] text-amber-700 italic truncate mt-0.5">Note: {item.notes}</p>
@@ -1626,7 +1626,7 @@ const App = () => {
                 <div className="flex justify-between items-center text-sm mb-3">
                   <span className="font-bold text-gray-500 text-xs uppercase tracking-wider">{t('orderTotal')}</span>
                   <span className="font-mono font-black text-xl text-[#143d2b]">
-                    {cartTotal.toFixed(2)} ETB
+                    {cartTotal.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}
                   </span>
                 </div>
                 <button
@@ -1664,7 +1664,7 @@ const App = () => {
                     <p className="text-sm font-bold text-[#143d2b]">{lang === 'en' ? foodDetail.item.nameAm : foodDetail.item.nameEn}</p>
                     <p className="text-xs text-gray-500 font-medium mt-1">{foodDetail.item.desc}</p>
                     <div className="flex items-center gap-2 mt-2">
-                      <span className="font-mono font-black text-xl text-[#143d2b]">{foodDetail.item.price.toFixed(2)} ETB</span>
+                      <span className="font-mono font-black text-xl text-[#143d2b]">{foodDetail.item.price.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
                       <span className="text-[10px] font-bold text-gray-400 flex items-center gap-0.5"><Clock className="w-3 h-3" /> {foodDetail.item.estimatedTime} min</span>
                     </div>
                   </div>
@@ -1718,7 +1718,7 @@ const App = () => {
               </div>
               <div className="p-4 border-t border-[#EFE6DD] bg-white rounded-b-[32px]">
                 <button onClick={addDetailedItemToCart} className="w-full bg-[#143d2b] hover:bg-[#0e2c1f] text-white py-3.5 rounded-xl font-bold text-xs uppercase shadow-lg flex items-center justify-center gap-2 transition-all">
-                  <PlusCircle className="w-4 h-4" /> {ctaLabel} · {(calculateUnitPrice(foodDetail.item, foodDetail.options) * foodDetail.quantity).toFixed(2)} ETB
+                  <PlusCircle className="w-4 h-4" /> {ctaLabel} · {(calculateUnitPrice(foodDetail.item, foodDetail.options) * foodDetail.quantity).toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}
                 </button>
               </div>
             </div>
@@ -1853,7 +1853,7 @@ const App = () => {
                         <span>{t('vat')}</span><span className="font-mono">{aggTax.toFixed(2)}</span>
                       </div>
                       <div className="flex justify-between text-sm font-black pt-1 mt-1 border-t border-[#EFE6DD]">
-                        <span className="text-[#1E1E1E]">{t('orderTotalLabel')}</span><span className="font-mono text-[#143d2b]">{aggTotal.toFixed(2)} ETB</span>
+                        <span className="text-[#1E1E1E]">{t('orderTotalLabel')}</span><span className="font-mono text-[#143d2b]">{aggTotal.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
                       </div>
                     </div>
                   );
@@ -1861,7 +1861,7 @@ const App = () => {
               </div>
               <div className="bg-[#1E1E1E] rounded-2xl p-4 mt-2 text-center">
                 <span className="text-white text-[10px] font-bold uppercase tracking-wider">{t('totalPaid')}</span>
-                <p className="font-mono font-black text-2xl text-[#143d2b]">{getTotalDue().toFixed(2)} ETB</p>
+                <p className="font-mono font-black text-2xl text-[#143d2b]">{getTotalDue().toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</p>
                 <p className="text-[10px] text-gray-400 font-medium mt-1">{t('paymentMethod')}: {payment.method?.toUpperCase()}</p>
               </div>
               <div className="text-center mt-4">
@@ -2168,7 +2168,7 @@ const MenuTab = ({
                   </p>
                   <div className="mt-2">
                     <span className="text-[13px] font-extrabold tracking-tight" style={{ color: brand.primary || '#143D2B' }}>
-                      ETB {Number(item.price || 0).toLocaleString()}
+                      {Number(item.price || 0).toLocaleString()} {lang === 'am' ? 'ብር' : 'Br'}
                     </span>
                   </div>
                 </div>
@@ -2304,7 +2304,7 @@ const FoodCard = ({ item, t, lang, openFoodDetailModal, decrementAnyCartLine, ca
         {/* Bottom Row: Price & Circular Orange + Button */}
         <div className="flex items-center justify-between pt-1 mt-auto">
           <span className="font-extrabold text-xs sm:text-sm font-mono text-[#E86315]" style={{ color: primaryColor }}>
-            {Number(item.price || 0).toFixed(0)} <span className="text-[10px] font-bold text-gray-500">ETB</span>
+            {Number(item.price || 0).toFixed(0)} <span className="text-[10px] font-bold text-gray-500">{lang === 'am' ? 'ብር' : 'Br'}</span>
           </span>
 
           {inCartQty === 0 ? (
@@ -2391,7 +2391,7 @@ const OrderCard = ({ order, kitchenStatusMap, lang, handleCancelOrder, restauran
             </span>
           </div>
           <p className="text-[11px] text-gray-400 font-medium">
-            {time} • {itemCount} items • {totalAmount} ETB
+            {time} • {itemCount} {lang === 'am' ? 'እቃዎች' : 'items'} • {totalAmount} {lang === 'am' ? 'ብር' : 'Br'}
           </p>
         </div>
         <div className="text-right flex flex-col items-end gap-1">
@@ -2639,7 +2639,7 @@ const BillTab = ({
                   </span>
                 </div>
                 <span className="font-bold font-mono text-slate-900 shrink-0 mt-1">
-                  {item.lineTotal.toFixed(2)} <span className="text-[10px] text-slate-400 font-medium">ETB</span>
+                  {item.lineTotal.toFixed(2)} <span className="text-[10px] text-slate-400 font-medium">{lang === 'am' ? 'ብር' : 'Br'}</span>
                 </span>
               </div>
             ))}
@@ -2669,32 +2669,32 @@ const BillTab = ({
           <div className="border-t border-dashed border-slate-300 pt-4 space-y-2.5">
             <div className="flex justify-between text-xs font-medium text-slate-500">
               <span>{lang === 'am' ? 'ንዑስ ድምር' : 'Subtotal'}</span>
-              <span className="font-mono font-medium text-slate-800">{subtotal.toFixed(2)} ETB</span>
+              <span className="font-mono font-medium text-slate-800">{subtotal.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
             </div>
 
             {serviceCharge > 0 && (
               <div className="flex justify-between text-xs font-medium text-slate-500">
                 <span>{lang === 'am' ? `የአገልግሎት ክፍያ (${rawServiceRate}%)` : `Service (${rawServiceRate}%)`}</span>
-                <span className="font-mono font-medium text-slate-800">+{serviceCharge.toFixed(2)} ETB</span>
+                <span className="font-mono font-medium text-slate-800">+{serviceCharge.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
               </div>
             )}
 
             <div className="flex justify-between text-xs font-medium text-slate-500">
               <span>{lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}%)` : `VAT (${rawTaxRate}%)`}</span>
-              <span className="font-mono font-medium text-slate-800">+{tax.toFixed(2)} ETB</span>
+              <span className="font-mono font-medium text-slate-800">+{tax.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
             </div>
 
             {tip > 0 && (
               <div className="flex justify-between text-xs font-medium text-slate-500">
                 <span>{lang === 'am' ? 'ጉርሻ' : 'Tip'}</span>
-                <span className="font-mono font-medium text-slate-800">+{tip.toFixed(2)} ETB</span>
+                <span className="font-mono font-medium text-slate-800">+{tip.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
               </div>
             )}
 
             <div className="flex justify-between items-center pt-3 border-t border-gray-100">
               <span className="font-bold text-sm text-slate-900">{lang === 'am' ? 'ጠቅላላ ዕዳ' : 'Total Due'}</span>
               <span className="font-black text-2xl tracking-tight" style={{ color: primaryColor }}>
-                {totalDue.toFixed(2)} <span className="text-xs font-bold text-slate-500">ETB</span>
+                {totalDue.toFixed(2)} <span className="text-xs font-bold text-slate-500">{lang === 'am' ? 'ብር' : 'Br'}</span>
               </span>
             </div>
           </div>

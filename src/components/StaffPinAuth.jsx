@@ -152,6 +152,24 @@ export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
     setPin(prev => prev.slice(0, -1));
   };
 
+  if (!restaurant?.id) {
+    return (
+      <div className="min-h-screen bg-[#FFFBF8] flex flex-col items-center justify-center p-6 text-center font-sans">
+        <div className="w-16 h-16 bg-amber-100 text-[#E5601F] rounded-2xl flex items-center justify-center text-2xl font-black mb-4">
+          !
+        </div>
+        <h2 className="text-xl font-bold text-stone-900 mb-2">
+          {lang === 'am' ? 'የሬስቶራንት ውቅረት አልተገኘም' : 'Tenant Configuration Missing'}
+        </h2>
+        <p className="text-sm text-stone-500 max-w-sm">
+          {lang === 'am'
+            ? 'እባክዎ በሬስቶራንትዎ ትክክለኛ አድራሻ ይግቡ።'
+            : "Tenant configuration missing. Please access via your restaurant's designated portal link."}
+        </p>
+      </div>
+    );
+  }
+
   if (!selectedStaff) {
     return (
       <div className="min-h-screen bg-[#FFFBF8] flex flex-col items-center justify-center p-4 relative font-sans">
