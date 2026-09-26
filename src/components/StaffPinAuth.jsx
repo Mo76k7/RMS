@@ -27,7 +27,7 @@ export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
       setLoading(true);
       const { data, error } = await supabase
         .from('staff')
-        .select('id, name, role, restaurant_id')
+        .select('id, name, role, avatar_url')
         .eq('restaurant_id', restaurant.id)
         .ilike('role', requiredRole)
         .order('name', { ascending: true });
@@ -71,77 +71,68 @@ export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
     }
   }, [lockoutSeconds]);
 
+  const handleFailedAttempt = () => {
+    setError(true);
+    setFailedAttempts((prev) => {
+      const newCount = prev + 1;
+      if (newCount >= 5) {
+        const unlockTime = Date.now() + 60 * 1000;
+        localStorage.setItem(lockoutKey, unlockTime.toString());
+        setLockoutSeconds(60);
+        setToast(lang === 'am' ? 'ብዙ ሙከራዎች. ለ 60 ሰከንድ ታግዷል.' : 'Too many attempts. Locked for 60s.');
+        return 0;
+      } else {
+        setLockoutSeconds(0);
+        setToast(
+          lang === 'am'
+            ? `የተሳሳተ ፒን! ${5 - newCount} ሙከራዎች ቀርተዋል።`
+            : `Incorrect PIN. ${5 - newCount} attempts remaining.`
+        );
+        return newCount;
+      }
+    });
+
+    setTimeout(() => {
+      setError(false);
+      setPin(''); // Reset PIN buffer on failure so they can immediately re-enter
+      setToast('');
+    }, 1500);
+  };
+
   const verifyPin = async (pinToTest) => {
     if (lockoutSeconds > 0) return;
+    if (!selectedStaff || !restaurant?.id) return;
 
     setLoading(true);
-    let isValid = false;
-    const entered = String(pinToTest).trim();
+    const enteredPin = String(pinToTest).trim();
 
-    // Check 1: Master restaurant admin_pin match
-    if (restaurant?.admin_pin && String(restaurant.admin_pin).trim() === entered) {
-      isValid = true;
-    }
-
-    // Check 2: Secure Supabase RPC
-    if (!isValid) {
-      try {
-        const tenantSlug = slug || restaurant?.slug || window.location.pathname.split('/')[1] || 'bole';
-        
-        const { data: rpcValid, error } = await supabase.rpc('verify_staff_pin', {
-          p_restaurant_id: restaurant?.id || null,
-          p_role: requiredRole,
-          p_pin: entered,
-          p_slug: tenantSlug
-        });
-        
-        if (error) {
-          console.error("RPC error:", error);
-        }
-        
-        if (rpcValid) isValid = true;
-      } catch (e) {
-        console.error("RPC failed", e);
-      }
-    }
-
-    // Check 3: Local staff array fallback
-    if (!isValid && restaurant?.staff) {
-      const localMatch = restaurant.staff.find(
-        s => String(s.pin).trim() === entered && s.role.toLowerCase() === requiredRole.toLowerCase()
-      );
-      if (localMatch) isValid = true;
-    }
-    
-    setLoading(false);
-
-    if (isValid) {
-      setFailedAttempts(0);
-      localStorage.removeItem(lockoutKey);
-      localStorage.setItem(`current_${requiredRole}_staff`, JSON.stringify(selectedStaff));
-      onAuthenticated(selectedStaff);
-    } else {
-      setError(true);
-      setFailedAttempts(prev => {
-        const newCount = prev + 1;
-        if (newCount >= 5) {
-          const unlockTime = Date.now() + 60 * 1000;
-          localStorage.setItem(lockoutKey, unlockTime.toString());
-          setLockoutSeconds(60);
-          setToast(lang === 'am' ? 'ብዙ ሙከራዎች. ለ 60 ሰከንድ ታግዷል.' : 'Too many attempts. Locked for 60s.');
-          return 0;
-        } else {
-          setLockoutSeconds(0);
-          setToast(lang === 'am' ? `የተሳሳተ ፒን! ${5 - newCount} ሙከራዎች ቀርተዋል።` : `Incorrect PIN. ${5 - newCount} attempts remaining.`);
-          return newCount;
-        }
+    try {
+      const { data, error } = await supabase.rpc('verify_staff_pin', {
+        p_restaurant_id: restaurant.id,
+        p_staff_id: selectedStaff.id,
+        p_pin: enteredPin
       });
-      
-      setTimeout(() => {
-        setError(false);
-        setPin(''); // Reset PIN buffer on failure so they can immediately re-enter
-        setToast('');
-      }, 1500);
+
+      if (error) {
+        console.error('RPC error verifying staff pin:', error);
+      }
+
+      if (data?.success || data === true) {
+        const staffPayload = (data && typeof data === 'object' && data.staff) ? data.staff : selectedStaff;
+        setFailedAttempts(0);
+        localStorage.removeItem(lockoutKey);
+        localStorage.setItem(`current_${requiredRole}_staff`, JSON.stringify(staffPayload));
+        if (onAuthenticated) {
+          onAuthenticated(staffPayload);
+        }
+      } else {
+        handleFailedAttempt();
+      }
+    } catch (err) {
+      console.error('RPC failed:', err);
+      handleFailedAttempt();
+    } finally {
+      setLoading(false);
     }
   };
 

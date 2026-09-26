@@ -12,6 +12,22 @@ const REFERENCE_PATTERNS = [
 ];
 
 /**
+ * Extracts raw text from an uploaded receipt image.
+ */
+export async function extractReceiptText(imageFile) {
+  let worker;
+  try {
+    worker = await createWorker('eng');
+    const { data: { text } } = await worker.recognize(imageFile);
+    await worker.terminate();
+    return text || '';
+  } catch (err) {
+    if (worker) await worker.terminate();
+    throw err;
+  }
+}
+
+/**
  * Extracts the transaction reference code from an uploaded receipt image.
  * Returns the extracted reference string, or throws an error if unreadable/invalid.
  */

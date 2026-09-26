@@ -1376,27 +1376,27 @@ function PaymentsView({ subscriptionPayments = [], onRefresh }) {
         </button>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-5 mb-6 w-full">
+        <div className="w-full min-w-0 p-4 rounded-2xl bg-white border border-gray-100 shadow-xs flex flex-col justify-between">
           <span className="text-xs text-slate-500 font-medium">Total Platform Revenue</span>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1">
+          <div className="text-2xl font-extrabold text-slate-900 mt-1 truncate">
             {totalSaaSCollected.toLocaleString()} <span className="text-xs font-normal text-slate-400">ETB</span>
           </div>
-          <span className="text-[10px] text-emerald-600 font-bold mt-1">Collected SaaS license fees</span>
+          <span className="text-[10px] text-emerald-600 font-bold mt-1 truncate">Collected SaaS license fees</span>
         </div>
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
+        <div className="w-full min-w-0 p-4 rounded-2xl bg-white border border-gray-100 shadow-xs flex flex-col justify-between">
           <span className="text-xs text-slate-500 font-medium">Telebirr Subscriptions</span>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1">
+          <div className="text-2xl font-extrabold text-slate-900 mt-1 truncate">
             {telebirrTotal.toLocaleString()} <span className="text-xs font-normal text-slate-400">ETB</span>
           </div>
-          <span className="text-[10px] text-blue-600 font-bold mt-1">Direct merchant deposits</span>
+          <span className="text-[10px] text-blue-600 font-bold mt-1 truncate">Direct merchant deposits</span>
         </div>
-        <div className="col-span-2 sm:col-span-1 bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
+        <div className="w-full min-w-0 p-4 rounded-2xl bg-white border border-gray-100 shadow-xs flex flex-col justify-between">
           <span className="text-xs text-slate-500 font-medium">CBE Birr &amp; Bank Transfers</span>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1">
+          <div className="text-2xl font-extrabold text-slate-900 mt-1 truncate">
             {cbeTotal.toLocaleString()} <span className="text-xs font-normal text-slate-400">ETB</span>
           </div>
-          <span className="text-[10px] text-purple-600 font-bold mt-1">Verified account transfers</span>
+          <span className="text-[10px] text-purple-600 font-bold mt-1 truncate">Verified account transfers</span>
         </div>
       </div>
 
@@ -2419,40 +2419,40 @@ function ClientsLeadsView({ leads, onRefresh }) {
       </div>
 
       {/* Pipeline Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 flex flex-col justify-between min-h-[100px] shadow-xs">
-          <span className="text-xs font-medium text-slate-500">Total Leads</span>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 md:gap-5 mb-6 w-full">
+        <div className="w-full min-w-0 p-4 rounded-2xl bg-white border border-gray-100 shadow-xs flex flex-col justify-between min-h-[100px]">
+          <span className="text-xs font-medium text-slate-500 truncate">Total Leads</span>
           <div>
             <div className="text-2xl font-extrabold text-slate-900">{leads.length}</div>
-            <div className="text-[11px] text-slate-400 font-medium">In pipeline</div>
+            <div className="text-[11px] text-slate-400 font-medium truncate">In pipeline</div>
           </div>
         </div>
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 flex flex-col justify-between min-h-[100px] shadow-xs">
-          <span className="text-xs font-medium text-slate-500">New (Uncontacted)</span>
+        <div className="w-full min-w-0 p-4 rounded-2xl bg-white border border-gray-100 shadow-xs flex flex-col justify-between min-h-[100px]">
+          <span className="text-xs font-medium text-slate-500 truncate">New (Uncontacted)</span>
           <div>
             <div className="text-2xl font-extrabold text-blue-600">{newCount}</div>
-            <div className="text-[11px] text-blue-600 font-medium">Awaiting outreach</div>
+            <div className="text-[11px] text-blue-600 font-medium truncate">Awaiting outreach</div>
           </div>
         </div>
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 flex flex-col justify-between min-h-[100px] shadow-xs">
-          <span className="text-xs font-medium text-slate-500">Qualified</span>
+        <div className="w-full min-w-0 p-4 rounded-2xl bg-white border border-gray-100 shadow-xs flex flex-col justify-between min-h-[100px]">
+          <span className="text-xs font-medium text-slate-500 truncate">Qualified</span>
           <div>
             <div className="text-2xl font-extrabold text-amber-600">{qualifiedCount}</div>
-            <div className="text-[11px] text-amber-600 font-medium">Ready to engage</div>
+            <div className="text-[11px] text-amber-600 font-medium truncate">Ready to engage</div>
           </div>
         </div>
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 flex flex-col justify-between min-h-[100px] shadow-xs">
-          <span className="text-xs font-medium text-slate-500">Won (Clients)</span>
+        <div className="w-full min-w-0 p-4 rounded-2xl bg-white border border-gray-100 shadow-xs flex flex-col justify-between min-h-[100px]">
+          <span className="text-xs font-medium text-slate-500 truncate">Won (Clients)</span>
           <div>
             <div className="text-2xl font-extrabold text-emerald-600">{wonCount}</div>
-            <div className="text-[11px] text-emerald-600 font-medium">Converted to active</div>
+            <div className="text-[11px] text-emerald-600 font-medium truncate">Converted to active</div>
           </div>
         </div>
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 flex flex-col justify-between min-h-[100px] shadow-xs">
-          <span className="text-xs font-medium text-slate-500">Lost</span>
+        <div className="w-full min-w-0 p-4 rounded-2xl bg-white border border-gray-100 shadow-xs flex flex-col justify-between min-h-[100px]">
+          <span className="text-xs font-medium text-slate-500 truncate">Lost</span>
           <div>
             <div className="text-2xl font-extrabold text-rose-600">{lostCount}</div>
-            <div className="text-[11px] text-rose-600 font-medium">Dropped out</div>
+            <div className="text-[11px] text-rose-600 font-medium truncate">Dropped out</div>
           </div>
         </div>
       </div>
