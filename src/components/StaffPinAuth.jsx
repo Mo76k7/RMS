@@ -9,7 +9,7 @@ export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
   const { restaurant } = useTenant();
   const { lang, setLang } = useLanguage();
   const { slug } = useParams();
-  const tenantSlug = slug || restaurant?.slug || (window.location.pathname.split('/')[1] !== 'bole' ? window.location.pathname.split('/')[1] : null);
+  const tenantSlug = slug || restaurant?.slug || window.location.pathname.split('/').filter(Boolean)[0] || null;
   
   const [staffList, setStaffList] = useState([]);
   const [selectedStaff, setSelectedStaff] = useState(null);

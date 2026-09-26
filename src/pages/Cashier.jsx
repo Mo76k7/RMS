@@ -945,6 +945,61 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
               </div>
             </div>
 
+            <div className="flex gap-2 mb-3">
+              <button
+                type="button"
+                onClick={async () => {
+                  const shiftDate = new Date().toLocaleDateString();
+                  let text = `${restaurant?.name || 'DineMaster'} Z-Report | ${shiftDate}\n` +
+                    `Total Sales: Br ${shiftTotal.toFixed(2)}\n` +
+                    `Cash: Br ${shiftCashTotal.toFixed(2)}\n` +
+                    `Telebirr: Br ${shiftTelebirrTotal.toFixed(2)}\n` +
+                    `CBE: Br ${shiftCbeTotal.toFixed(2)}`;
+                  if (Object.keys(customTenderBreakdown).length > 0) {
+                    Object.entries(customTenderBreakdown).forEach(([name, amt]) => {
+                      text += `\n${name}: Br ${Number(amt).toFixed(2)}`;
+                    });
+                  }
+
+                  try {
+                    if (navigator.clipboard?.writeText) {
+                      await navigator.clipboard.writeText(text);
+                    }
+                  } catch (e) {}
+
+                  const shareUrl = `https://t.me/share/url?text=${encodeURIComponent(text)}`;
+                  window.open(shareUrl, '_blank');
+                }}
+                className="flex-1 py-3 bg-[#E5601F] hover:bg-orange-700 text-white font-bold rounded-xl transition text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
+              >
+                <span>📤</span>
+                <span>{lang === 'am' ? 'ሪፖርት አጋራ (Telegram)' : 'Share Summary'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const shiftDate = new Date().toLocaleDateString();
+                  let text = `${restaurant?.name || 'DineMaster'} Z-Report | ${shiftDate}\n` +
+                    `Total Sales: Br ${shiftTotal.toFixed(2)}\n` +
+                    `Cash: Br ${shiftCashTotal.toFixed(2)}\n` +
+                    `Telebirr: Br ${shiftTelebirrTotal.toFixed(2)}\n` +
+                    `CBE: Br ${shiftCbeTotal.toFixed(2)}`;
+                  if (Object.keys(customTenderBreakdown).length > 0) {
+                    Object.entries(customTenderBreakdown).forEach(([name, amt]) => {
+                      text += `\n${name}: Br ${Number(amt).toFixed(2)}`;
+                    });
+                  }
+                  await copyToClipboard(text);
+                  alert(lang === 'am' ? 'የፈረቃ ሪፖርት ተቀድቷል!' : 'Z-Report copied to clipboard!');
+                }}
+                className="py-3 px-4 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold rounded-xl transition text-xs flex items-center justify-center gap-1 active:scale-95 border border-gray-200"
+                title="Copy Z-Report text"
+              >
+                <Copy className="w-4 h-4" />
+                <span>{lang === 'am' ? 'ቅዳ' : 'Copy'}</span>
+              </button>
+            </div>
+
             <button onClick={() => setShowShiftModal(false)} className="w-full py-3 bg-gray-900 text-white font-bold rounded-xl hover:bg-black transition text-xs">
               {lang === 'am' ? 'ዝጋ' : 'Close'}
             </button>

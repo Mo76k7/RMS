@@ -185,6 +185,17 @@ export default function Kitchen() {
     };
   }, [restaurant?.id]);
 
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        // Resubscribe channel and fetch active tickets when screen turns on
+        fetchKitchenOrders();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [restaurant?.id]);
+
   const updateOrderStatus = async (order, newStatus) => {
     setUpdatingOrders((prev) => [...prev, order.id]);
     try {
