@@ -19,43 +19,45 @@ import {
 // 1. Clean Light Table
 function LightTable({ title, subtitle, searchValue, onSearchChange, searchPlaceholder, actionButton, headers, children, minWidth = '800px' }) {
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden flex flex-col shadow-xs">
-      <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white">
-        <div>
-          <h2 className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">{title}</h2>
-          {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+    <div className="w-full overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0 mb-6">
+      <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden flex flex-col shadow-xs w-full">
+        <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white">
+          <div>
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">{title}</h2>
+            {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+          </div>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {onSearchChange && (
+              <div className="relative flex-1 sm:w-64">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input 
+                  type="text" 
+                  value={searchValue || ''} 
+                  onChange={onSearchChange}
+                  placeholder={searchPlaceholder || 'Search...'}
+                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:bg-white focus:border-blue-500 text-slate-800 placeholder-slate-400 transition-colors"
+                />
+              </div>
+            )}
+            {actionButton}
+          </div>
         </div>
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {onSearchChange && (
-            <div className="relative flex-1 sm:w-64">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input 
-                type="text" 
-                value={searchValue || ''} 
-                onChange={onSearchChange}
-                placeholder={searchPlaceholder || 'Search...'}
-                className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:bg-white focus:border-blue-500 text-slate-800 placeholder-slate-400 transition-colors"
-              />
-            </div>
-          )}
-          {actionButton}
+        <div className="overflow-x-auto w-full">
+          <table className="w-full text-left border-collapse" style={{ minWidth }}>
+            <thead>
+              <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider bg-slate-50/80">
+                {headers.map((h, i) => (
+                  <th key={i} className={`py-3.5 px-4 ${h.align === 'center' ? 'text-center' : 'text-left'}`}>
+                    {typeof h === 'string' ? h : h.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+              {children}
+            </tbody>
+          </table>
         </div>
-      </div>
-      <div className="overflow-x-auto w-full">
-        <table className="w-full text-left border-collapse" style={{ minWidth }}>
-          <thead>
-            <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider bg-slate-50/80">
-              {headers.map((h, i) => (
-                <th key={i} className={`py-3.5 px-4 ${h.align === 'center' ? 'text-center' : 'text-left'}`}>
-                  {typeof h === 'string' ? h : h.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-            {children}
-          </tbody>
-        </table>
       </div>
     </div>
   );
@@ -72,7 +74,7 @@ function LightInput({ label, value, onChange, placeholder, type = 'text', requir
         onChange={onChange} 
         placeholder={placeholder} 
         required={required} 
-        disabled={disabled}
+        disabled={disabled} 
         min={min} 
         max={max}
         maxLength={maxLength}
@@ -130,16 +132,16 @@ function StatusPill({ status }) {
 // 4. Metric Stat Card
 function LightStatCard({ title, value, sub, icon: Icon, iconColor = 'text-blue-600', bg = 'bg-blue-50' }) {
   return (
-    <div className="bg-white border border-slate-200/80 rounded-2xl p-4 flex flex-col justify-between min-h-[110px] shadow-xs">
-      <div className="flex items-start justify-between">
-        <span className="text-xs font-medium text-slate-500 leading-tight">{title}</span>
+    <div className="w-full min-w-0 p-4 rounded-2xl bg-white border border-gray-100 shadow-xs flex flex-col justify-between min-h-[110px]">
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-xs font-medium text-slate-500 leading-tight truncate">{title}</span>
         <div className={`w-8 h-8 rounded-lg ${bg} ${iconColor} flex items-center justify-center shrink-0`}>
           <Icon className="w-4 h-4" />
         </div>
       </div>
       <div className="mt-2">
-        <div className="text-2xl font-extrabold text-slate-900 leading-tight">{value}</div>
-        {sub && <div className="text-[11px] text-slate-400 font-medium mt-0.5">{sub}</div>}
+        <div className="text-2xl font-extrabold text-slate-900 leading-tight truncate">{value}</div>
+        {sub && <div className="text-[11px] text-slate-400 font-medium mt-0.5 truncate">{sub}</div>}
       </div>
     </div>
   );
@@ -510,31 +512,40 @@ export default function SuperAdminPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-800 flex overflow-x-hidden font-sans">
-      {/* Mobile Off-Canvas Backdrop */}
+    <div className="min-h-screen w-full overflow-x-hidden bg-gray-50 flex flex-col md:flex-row font-sans">
+      {/* Mobile Backdrop */}
       {sidebarOpen && (
         <div 
           onClick={() => setSidebarOpen(false)}
-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 md:hidden transition-opacity duration-300"
+          className="fixed inset-0 bg-black/40 z-40 md:hidden transition-opacity duration-300"
         />
       )}
 
       {/* ================= SIDEBAR ================= */}
       <aside 
-        className={`fixed top-0 bottom-0 left-0 z-50 w-72 bg-white border-r border-slate-200/80 flex flex-col justify-between py-5 px-4 transition-transform duration-300 ease-in-out md:translate-x-0 md:static md:z-10 shrink-0 shadow-xl md:shadow-none ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white shadow-2xl md:shadow-none border-r border-slate-200/80 flex flex-col justify-between py-5 px-4 transition-transform duration-300 md:static md:translate-x-0 md:flex ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >
         <div className="overflow-y-auto">
           {/* Brand Logo Header */}
-          <div className="flex items-center gap-3.5 px-2 mb-7">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center shadow-md shadow-blue-500/20 text-white shrink-0">
-              <Server className="w-5 h-5" />
+          <div className="flex items-center justify-between px-2 mb-7">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center shadow-md shadow-blue-500/20 text-white shrink-0">
+                <Server className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-base font-extrabold tracking-wide text-slate-900 leading-tight">DineMaster</h1>
+                <p className="text-[10px] font-bold text-blue-600 tracking-wider">COMMAND CENTER</p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-base font-extrabold tracking-wide text-slate-900 leading-tight">DineMaster</h1>
-              <p className="text-[10px] font-bold text-blue-600 tracking-wider">COMMAND CENTER</p>
-            </div>
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(false)}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 md:hidden"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
 
           {/* Section: Manage */}
@@ -658,15 +669,17 @@ export default function SuperAdminPage() {
       </aside>
 
       {/* ================= MAIN WRAPPER ================= */}
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+      <div className="flex-1 w-full min-w-0 flex flex-col min-h-screen overflow-x-hidden">
         {/* Top Header Bar */}
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md px-4 sm:px-6 py-3 border-b border-slate-200/80 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <button 
+              type="button"
               onClick={() => setSidebarOpen(true)}
-              className="p-2 -ml-1 text-slate-500 hover:text-slate-800 rounded-lg active:bg-slate-100 transition md:hidden"
+              className="p-2 -ml-1 text-slate-600 hover:text-slate-900 rounded-xl active:bg-slate-100 transition md:hidden border border-slate-200"
+              aria-label="Open menu"
             >
-              <Menu className="w-6 h-6" />
+              <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -680,8 +693,8 @@ export default function SuperAdminPage() {
               <span>{new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
             </div>
 
-
             <button 
+              type="button"
               onClick={() => handleTabSelect('support')}
               className="relative w-9 h-9 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 flex items-center justify-center hover:bg-slate-100 transition-colors"
             >
@@ -699,8 +712,8 @@ export default function SuperAdminPage() {
           </div>
         </header>
 
-        {/* Scrollable Main Body */}
-        <main className="flex-1 overflow-y-auto">
+        {/* Scrollable Main Content */}
+        <main className="flex-1 w-full min-w-0 px-4 py-4 md:px-8 md:py-6 overflow-x-hidden">
           {renderTabContent()}
         </main>
       </div>
@@ -746,7 +759,7 @@ function DashboardView({ totalRestaurants, activeSubs, trialCount, suspendedCoun
   return (
     <div className="p-4 sm:p-6 space-y-5 max-w-6xl mx-auto w-full">
       {/* Metrics Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-5 mb-6 w-full">
         <StatCard 
           title="Total Restaurants" 
           value={totalRestaurants} 
