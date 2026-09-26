@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTenant } from '../context/TenantContext';
 import { useLanguage } from '../context/LanguageContext';
 import { supabase } from '../lib/supabase';
-import { extractReceiptReference, extractReceiptText } from '../utils/receiptOcr';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { CURATED_TEMPLATES } from '../constants/templates';
 import {
@@ -366,54 +365,6 @@ const calculateUnitPrice = (item, options) => {
   return price;
 };
 
-// 4-Point Strict Ethiopian Receipt Validation Engine
-const validateReceiptData = (extractedText, orderTotal, restaurant) => {
-  const text = (extractedText || '').toUpperCase();
-  
-  // 1. Reference check (Telebirr & CBE patterns)
-  const cbeMatch = text.match(/\bFT[A-Z0-9]{8,14}\b/i);
-  const telebirrMatch = text.match(/\b(TF|PB|CLM)?[A-Z0-9]{10,14}\b/i);
-  const ref = cbeMatch ? cbeMatch[0] : (telebirrMatch ? telebirrMatch[0] : null);
-  
-  if (!ref || ref.length < 8) {
-    return { valid: false, error: 'Reference number not found. Please upload a clear receipt or enter the reference manually.' };
-  }
-
-  // 2. Amount Check
-  // Extract all decimal/integer money figures
-  const amounts = (text.match(/[\d,]+\.?\d*/g) || [])
-    .map(a => parseFloat(a.replace(/,/g, '')))
-    .filter(n => !isNaN(n));
-  
-  const expectedAmount = Number(orderTotal);
-  const hasMatchingAmount = amounts.some(a => Math.abs(a - expectedAmount) <= 1.0);
-  if (!hasMatchingAmount && amounts.length > 0) {
-    return { valid: false, error: `Amount mismatch: Receipt does not show ${expectedAmount} ETB.` };
-  }
-
-  // 3. Name Check (if configured by restaurant admin)
-  const creds = restaurant?.payment_credentials || {};
-  const targetName = (
-    creds?.telebirr_name ||
-    creds?.cbe_name ||
-    restaurant?.telebirr_name ||
-    restaurant?.cbe_name ||
-    restaurant?.name ||
-    ''
-  ).toUpperCase();
-  if (targetName && targetName.length > 2 && !text.includes(targetName)) {
-    return { valid: false, error: `Account name mismatch: Receipt must be paid to ${targetName}.` };
-  }
-
-  // 4. Date Check (Current Year/Day)
-  const currentYear = new Date().getFullYear().toString();
-  if (!text.includes(currentYear)) {
-    return { valid: false, error: 'Invalid receipt date: Receipt does not match today.' };
-  }
-
-  return { valid: true, ref };
-};
-
 // ============================================================
 // MAIN APP COMPONENT
 // ============================================================
@@ -471,7 +422,8 @@ const App = () => {
   const [selectedOrderForConfirm, setSelectedOrderForConfirm] = useState(null);
   const [showCallWaiterModal, setShowCallWaiterModal] = useState(false);
   const [isCallingWaiter, setIsCallingWaiter] = useState(false);
-  const [waiterCalledSuccess, setWaiterCalledSuccess] = useState(false);
+  const [waiterPaymentNotified, setWaiterPaymentNotified] = useState(false);
+  const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
   const [showPaymentAccountModal, setShowPaymentAccountModal] = useState(false);
   const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState(null);
   const [showPaymentVerification, setShowPaymentVerification] = useState(false);
@@ -1088,157 +1040,63 @@ const App = () => {
     return ordersTotal + (payment.tip || 0);
   }, [orders, payment.tip]);
 
-  const handleReceiptUpload = useCallback(async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    showToast(
-      lang === 'am' ? 'ደረሰኝን በመመርመር ላይ...' : 'Scanning & validating receipt...',
-      'info',
-      4000
-    );
-
-    let extractedRef = '';
-    try {
-      const rawText = await extractReceiptText(file);
-      const totalDue = getTotalDue();
-      const validation = validateReceiptData(rawText, totalDue, restaurant);
-
-      if (!validation.valid) {
-        showToast(validation.error, 'error', 6000);
-        e.target.value = '';
-        return;
-      }
-
-      extractedRef = validation.ref;
-      showToast(
-        lang === 'am' ? `ደረሰኝ ተረጋግጧል! ማጣቀሻ: ${extractedRef}` : `Receipt Validated! Ref: ${extractedRef}`,
-        'success',
-        4000
-      );
-    } catch (ocrErr) {
-      console.warn('OCR extraction error:', ocrErr);
-      showToast(
-        lang === 'am'
-          ? 'ደረሰኙን ማንበብ አልተቻለም። እባክዎ ጥራት ያለው ምስል ይስቀሉ ወይም ቁጥሩን በእጅ ያስገቡ።'
-          : 'Could not parse receipt image. Please upload a clear receipt or enter the reference manually.',
-        'error',
-        6000
-      );
-      e.target.value = '';
-      return;
-    }
-
-    const fileExt = file.name.split('.').pop();
-    const fileName = `${restaurant?.id || 'unknown'}/${tableNumber}_${Date.now()}.${fileExt}`;
-    const { data, error } = await supabase.storage.from('payment-receipts').upload(fileName, file);
-    if (!error) {
-      const { data: urlData } = supabase.storage.from('payment-receipts').getPublicUrl(fileName);
-      setPayment(prev => ({
-        ...prev,
-        reference: extractedRef || prev.reference || '',
-        uploadedReceiptUrl: urlData.publicUrl,
-        uploadedReceiptName: file.name
-      }));
-    } else {
-      showToast('Upload failed: ' + error.message, 'error');
-    }
-  }, [restaurant, tableNumber, showToast, lang, getTotalDue]);
-
-  const handleDigitalPayment = useCallback(async () => {
-    if (!payment.method || payment.method === 'cash') {
-      showToast('Select a payment method', 'warning');
-      return;
-    }
-    if (!payment.reference.trim() && !payment.uploadedReceiptUrl) {
-      showToast(
-        lang === 'am'
-          ? 'እባክዎ የግብይት ማጣቀሻ ያስገቡ ወይም ደረሰኝ ያይዙ'
-          : 'Please enter transaction reference or attach a receipt screenshot',
-        'warning'
-      );
-      return;
-    }
-
-    setPayment((prev) => ({ ...prev, status: 'pending' }));
-    setPaymentVerificationType('verifying');
-    setShowPaymentVerification(true);
-
-    try {
-      const orderIds = orders.map(o => o.id);
-      if (orderIds.length > 0) {
-        // Submit for cashier verification instead of marking 'paid' directly
-        const { error } = await supabase
-          .from('orders')
-          .update({
-            payment_status: 'pending_verification',
-            payment_method: payment.method,
-            payment_reference: payment.reference.trim(),
-            receipt_url: payment.uploadedReceiptUrl || null
-          })
-          .in('id', orderIds);
-
-        if (error) throw error;
-      }
-
-      // Keep UI in pending status awaiting cashier confirmation
-      setPayment((prev) => ({ ...prev, status: 'pending' }));
-      showToast(
-        lang === 'am'
-          ? 'ክፍያዎ ተልኳል! ገንዘብ ተቀባዩ እስኪያረጋግጥ ድረስ እባክዎ ይጠብቁ።'
-          : 'Payment submitted! Please wait while the cashier verifies.',
-        'info',
-        5000
-      );
-    } catch (err) {
-      console.error('Payment submission failed:', err);
-      showToast(lang === 'am' ? 'ክፍያ ማስገባት አልተቻለም' : 'Payment submission failed', 'error');
-      setShowPaymentVerification(false);
-    }
-  }, [payment, orders, showToast, lang]);
-
-  const handleCashPayment = useCallback(async () => {
+  const handlePayAndCallWaiter = useCallback(async () => {
     if (!restaurant?.id || !tableNumber) {
       showToast?.(lang === 'am' ? 'የጠረጴዛ መረጃ አልተገኘም' : 'Table information missing', 'error');
       return;
     }
+    if (!payment.method) {
+      showToast?.(lang === 'am' ? 'እባክዎ የክፍያ ዘዴ ይምረጡ' : 'Please select a payment method', 'warning');
+      return;
+    }
+
+    setIsSubmittingPayment(true);
+    const selectedMethod = payment.method;
 
     try {
-      // 1. Insert genuine notification for the waiter
-      const { error } = await supabase
+      const orderIds = orders.map(o => o.id);
+      // 1. Update order status in Supabase
+      if (orderIds.length > 0) {
+        await supabase
+          .from('orders')
+          .update({
+            payment_status: 'requested',
+            payment_method: selectedMethod
+          })
+          .in('id', orderIds);
+      }
+
+      // 2. Insert staff alert record
+      await supabase
         .from('table_calls')
         .insert({
           restaurant_id: restaurant.id,
           table_number: String(tableNumber),
           call_type: 'bill',
+          type: 'payment_ready',
           status: 'pending',
+          notes: `Customer ready to pay via ${selectedMethod}`,
           created_at: new Date().toISOString()
         });
 
-      if (error) throw error;
-
-      // 2. Provide feedback to the customer
-      setPaymentVerificationType?.('cash');
-      setShowPaymentVerification?.(true);
-      
-      setTimeout(() => {
-        setShowPaymentVerification?.(false);
-        showToast?.(
-          lang === 'am' 
-            ? 'አስተናጋጅ ተጠርቷል! በጥሬ ገንዘብ ክፍያዎን ይቀበላሉ።' 
-            : 'Server has been notified to collect cash at your table.',
-          'success'
-        );
-      }, 1200);
-
-    } catch (err) {
-      console.error('Failed to notify waiter:', err);
+      setWaiterPaymentNotified(true);
       showToast?.(
-        lang === 'am' ? 'አስተናጋጅ መጥራት አልተቻለም' : 'Failed to alert server. Please call directly.',
+        lang === 'am'
+          ? 'አስተናጋጅ ተጠርቷል! እባክዎ የማረጋገጫ ስክሪንዎን ለአስተናጋጁ ያሳዩ ወይም ጥሬ ገንዘብ ይስጡ።'
+          : 'Waiter has been notified! Please show your confirmation screen or hand cash to your server.',
+        'success',
+        6000
+      );
+    } catch (err) {
+      console.error('Payment request error:', err);
+      showToast?.(
+        lang === 'am' ? 'አስተናጋጅ መጥራት አልተቻለም::' : 'Could not alert server. Please try again.',
         'error'
       );
+    } finally {
+      setIsSubmittingPayment(false);
     }
-  }, [restaurant?.id, tableNumber, lang, showToast]);
+  }, [restaurant?.id, tableNumber, payment.method, orders, lang, showToast]);
 
   const closePaymentVerification = useCallback(() => {
     setShowPaymentVerification(false);
@@ -1506,13 +1364,13 @@ const App = () => {
               payment={payment}
               setPayment={setPayment}
               selectPayment={selectPayment}
-              handleDigitalPayment={handleDigitalPayment}
-              handleCashPayment={handleCashPayment}
+              handlePayAndCallWaiter={handlePayAndCallWaiter}
+              isSubmittingPayment={isSubmittingPayment}
+              waiterPaymentNotified={waiterPaymentNotified}
               openReceiptModal={openReceiptModal}
               setBillTip={setBillTip}
               getTotalDue={getTotalDue}
               paymentMethods={paymentMethods}
-              handleReceiptUpload={handleReceiptUpload}
               handleCancelOrder={handleCancelOrder}
               showToast={showToast}
               brand={brandColors}
@@ -1900,15 +1758,6 @@ const App = () => {
         {showPaymentVerification && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70">
             <div className="bg-white rounded-[32px] p-8 text-center shadow-2xl mx-4 max-w-sm w-full relative">
-              {paymentVerificationType === 'verifying' && (
-                <>
-                  <div className="w-16 h-16 rounded-full bg-[#143d2b]/10 mx-auto mb-4 flex items-center justify-center">
-                    <Loader2 className="w-8 h-8 text-[#143d2b] animate-spin" />
-                  </div>
-                  <h3 className="text-lg font-black text-[#1E1E1E]">{t('verifyingPayment')}</h3>
-                  <p className="text-xs text-gray-500 font-medium mt-2">{t('verifyingPaymentDesc')}</p>
-                </>
-              )}
               {paymentVerificationType === 'success' && (
                 <>
                   <div className="w-20 h-20 rounded-full bg-emerald-50 mx-auto mb-4 flex items-center justify-center">
@@ -1918,18 +1767,6 @@ const App = () => {
                   <p className="text-xs text-gray-500 font-medium mt-1">{payment.reference}</p>
                   <button onClick={() => { closePaymentVerification(); openReceiptModal(); }} className="mt-4 bg-[#143d2b] text-white px-6 py-3 rounded-full text-xs font-extrabold hover:bg-[#0e2c1f] transition-all">
                     {t('viewReceipt')}
-                  </button>
-                </>
-              )}
-              {paymentVerificationType === 'cash' && (
-                <>
-                  <div className="w-20 h-20 rounded-full bg-amber-50 mx-auto mb-4 flex items-center justify-center">
-                    <Banknote className="w-10 h-10 text-amber-500" />
-                  </div>
-                  <h3 className="text-lg font-black text-[#1E1E1E]">{t('callWaiterForCash')}</h3>
-                  <p className="text-xs text-gray-500 font-medium mt-1">A staff member will bring your bill shortly.</p>
-                  <button onClick={closePaymentVerification} className="mt-4 bg-[#1E1E1E] text-white px-6 py-3 rounded-full text-xs font-extrabold hover:bg-stone-800 transition-all">
-                    {t('cancel')}
                   </button>
                 </>
               )}
@@ -2600,6 +2437,7 @@ const BillTab = ({
   brand,
   t,
   lang,
+  setLang,
   restaurant,
   tableNumber,
   orders,
@@ -2607,13 +2445,13 @@ const BillTab = ({
   payment,
   setPayment,
   selectPayment,
-  handleDigitalPayment,
-  handleCashPayment,
+  handlePayAndCallWaiter,
+  isSubmittingPayment,
+  waiterPaymentNotified,
   openReceiptModal,
   setBillTip,
   getTotalDue,
   paymentMethods,
-  handleReceiptUpload,
   handleCancelOrder,
   showToast
 }) => {
@@ -2670,7 +2508,6 @@ const BillTab = ({
   const subtotal = orders.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0);
   const serviceCharge = orders.reduce((sum, o) => sum + Number(o.service_charge ?? 0), 0);
   const tax = orders.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
-  const orderTotal = orders.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
   const tip = Number(payment.tip || 0);
   const totalDue = getTotalDue();
 
@@ -2696,7 +2533,7 @@ const BillTab = ({
   const aggregatedItems = Object.values(aggregatedItemsMap);
 
   return (
-    <div className="w-full bg-[#F4F7F5] min-h-screen animate-in fade-in duration-200 pb-[140px]">
+    <div className="w-full bg-[#F4F7F5] min-h-screen animate-in fade-in duration-200 pb-[160px]">
       {/* Header (Top App Header) */}
       <div 
         className="w-full px-4 pt-6 pb-8 shadow-sm"
@@ -2704,16 +2541,13 @@ const BillTab = ({
       >
         <div className="flex justify-between items-center max-w-md mx-auto">
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => { /* back action */ }}
-              className="w-9 h-9 rounded-full flex items-center justify-center bg-white/10 hover:bg-white/20 text-white transition-colors"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
-            </button>
             <div>
-              <h1 className="font-bold text-lg text-white leading-tight">Bill</h1>
-              <p className="text-[11px] text-white/70 font-medium">{lang === 'am' ? 'ትዕዛዝዎን ይገምግሙ እና ክፍያዎን ያጠናቅቁ' : 'Review your order and complete payment'}</p>
+              <h1 className="font-bold text-lg text-white leading-tight">
+                {lang === 'am' ? 'የክፍያ ማጠቃለያ' : 'Bill & Payment'}
+              </h1>
+              <p className="text-[11px] text-white/70 font-medium">
+                {lang === 'am' ? 'ትዕዛዝዎን ይገምግሙ እና ክፍያዎን ያጠናቅቁ' : 'Review your order and complete payment'}
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -2721,14 +2555,31 @@ const BillTab = ({
               <Users className="w-3.5 h-3.5" />
               <span>{t('table')} {tableNumber}</span>
               <span className="opacity-50 ml-1">|</span>
-              <span className="font-mono">{aggregatedItems.length}</span>
+              <span className="font-mono">{aggregatedItems.length} items</span>
             </div>
           </div>
         </div>
       </div>
 
       <div className="max-w-md mx-auto px-4 -mt-4 space-y-4 w-full relative z-10">
-        {/* 1. RECEIPT CARD CONTAINER */}
+        {/* Instant Success Banner if Waiter Notified */}
+        {waiterPaymentNotified && (
+          <div className="bg-emerald-50 border-2 border-emerald-300 rounded-3xl p-5 text-center shadow-md animate-in fade-in slide-in-from-top-3 duration-300">
+            <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-2.5">
+              <CheckCircle2 className="w-7 h-7" />
+            </div>
+            <h3 className="font-black text-base text-emerald-900 leading-tight">
+              {lang === 'am' ? 'አስተናጋጅ ተጠርቷል!' : 'Waiter has been notified!'}
+            </h3>
+            <p className="text-xs text-emerald-800 mt-1.5 font-semibold leading-relaxed">
+              {lang === 'am'
+                ? 'እባክዎ የማረጋገጫ ስክሪንዎን ለአስተናጋጁ ያሳዩ ወይም ጥሬ ገንዘብ ይስጡ።'
+                : 'Please show your confirmation screen or hand cash to your server.'}
+            </p>
+          </div>
+        )}
+
+        {/* 1. RECEIPT / BILL BREAKDOWN CARD */}
         <div className="bg-white rounded-t-[32px] sm:rounded-2xl border border-gray-100 p-5 shadow-sm space-y-4">
           {/* Receipt Header */}
           <div className="flex justify-between items-center pb-3 border-b border-gray-100">
@@ -2822,7 +2673,7 @@ const BillTab = ({
           </div>
         </div>
 
-        {/* 2. COMPACT & SUBTLE TIPPING SECTION */}
+        {/* 2. OPTIONAL TIPPING SECTION */}
         <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm space-y-3">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-2">
@@ -2874,29 +2725,16 @@ const BillTab = ({
               {lang === 'am' ? 'ጉርሻ የለም' : 'No Tip'}
             </button>
           </div>
-
-          {/* Custom Tip Input */}
-          <div className="mt-3 relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">ETB</span>
-            <input
-              type="number"
-              min="0"
-              placeholder={lang === 'am' ? "የጉርሻ መጠን (ETB)" : "Custom Tip (ETB)"}
-              value={![0, 20, 50, 100].includes(payment.tip) && payment.tip ? payment.tip : ''}
-              onChange={(e) => setBillTip(e.target.value ? Number(e.target.value) : 0)}
-              className="w-full pl-10 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 outline-none focus:bg-white focus:border-slate-400 transition-colors placeholder:text-slate-400"
-            />
-          </div>
         </div>
 
-        {/* 3. BRANDED PAYMENT METHOD & ACCOUNT DETAILS */}
+        {/* 3. PAYMENT METHODS BREAKDOWN */}
         <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm space-y-4">
           <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
             {lang === 'am' ? 'የክፍያ ዘዴ ይምረጡ' : 'Select Payment Method'}
           </h3>
 
-          {/* Branded Payment Cards */}
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+          {/* Payment Method Selector Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {paymentMethods.map(method => {
               const isSelected = payment.method === method.id;
               const Icon = getPaymentIcon(method.id);
@@ -2905,11 +2743,11 @@ const BillTab = ({
                 <label
                   key={method.id}
                   className={`relative p-3 rounded-xl border flex flex-col items-center justify-center text-center cursor-pointer transition-all active:scale-[0.99] ${
-                    isSelected ? 'shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'
+                    isSelected ? 'shadow-sm border-2' : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                   style={isSelected ? {
                     borderColor: primaryColor,
-                    backgroundColor: `${primaryColor}05`
+                    backgroundColor: `${primaryColor}08`
                   } : {}}
                 >
                   <input
@@ -2920,7 +2758,7 @@ const BillTab = ({
                     onChange={() => selectPayment(method.id)}
                   />
                   <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center mb-2 transition-colors"
+                    className="w-8 h-8 rounded-full flex items-center justify-center mb-1.5 transition-colors"
                     style={isSelected ? {
                       backgroundColor: primaryColor,
                       color: '#FFFFFF'
@@ -2931,13 +2769,12 @@ const BillTab = ({
                   >
                     <Icon className="w-4 h-4" />
                   </div>
-                  <span className={`font-bold text-xs ${isSelected ? 'text-slate-900' : 'text-slate-600'}`}>
+                  <span className={`font-bold text-xs ${isSelected ? 'text-slate-900 font-extrabold' : 'text-slate-600'}`}>
                     {method.label || t(method.nameKey) || method.nameKey}
                   </span>
                   
-                  {/* Active Indicator (Top Right Corner) */}
                   {isSelected && (
-                    <div className="absolute top-2 right-2 w-3.5 h-3.5 rounded-full flex items-center justify-center bg-white shadow-sm">
+                    <div className="absolute top-2 right-2 w-3.5 h-3.5 rounded-full flex items-center justify-center bg-white shadow-xs">
                       <div className="w-2 h-2 rounded-full" style={{ backgroundColor: primaryColor }} />
                     </div>
                   )}
@@ -2946,9 +2783,22 @@ const BillTab = ({
             })}
           </div>
 
-          {/* Branded Account Details Card */}
+          {/* Selected Method Details */}
+          {payment.method === 'cash' && (
+            <div className="p-4 bg-amber-50 border border-amber-200/80 rounded-2xl text-xs font-semibold text-amber-900 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <Banknote className="w-5 h-5" />
+              </div>
+              <p className="leading-relaxed">
+                {lang === 'am'
+                  ? 'እባክዎ በጥሬ ገንዘብ ለአስተናጋጅዎ በቀጥታ ይክፈሉ።'
+                  : 'Please pay cash directly to your waiter.'}
+              </p>
+            </div>
+          )}
+
           {payment.method && payment.method !== 'cash' && (
-            <div className="space-y-4 pt-3 mt-1 border-t border-gray-100">
+            <div className="pt-2">
               {(() => {
                 const selected = paymentMethods.find(m => m.id === payment.method);
                 const creds = restaurant?.payment_credentials || {};
@@ -2968,31 +2818,38 @@ const BillTab = ({
                 }
 
                 const isTelebirr = normKey.includes('telebirr');
+                const isCbe = normKey.includes('cbe');
 
                 return (
                   <div
-                    className="rounded-xl p-4 border flex items-center justify-between shadow-sm relative overflow-hidden"
+                    className="rounded-2xl p-4 border flex items-center justify-between shadow-xs relative overflow-hidden"
                     style={isTelebirr ? {
                       backgroundColor: '#00B4D80A',
                       borderColor: '#00B4D830'
+                    } : isCbe ? {
+                      backgroundColor: '#7C3AED0A',
+                      borderColor: '#7C3AED30'
                     } : {
                       backgroundColor: `${primaryColor}08`,
                       borderColor: `${primaryColor}20`
                     }}
                   >
                     <div className="space-y-1 min-w-0 flex-1 pr-3">
-                      <div className="flex items-center gap-1.5 mb-2">
-                        <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: isTelebirr ? '#00B4D8' : primaryColor }} />
+                      <div className="flex items-center gap-1.5 mb-1.5">
+                        <span 
+                          className="w-2 h-2 rounded-full" 
+                          style={{ backgroundColor: isTelebirr ? '#00B4D8' : isCbe ? '#7C3AED' : primaryColor }} 
+                        />
                         <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                          {isTelebirr ? 'Telebirr Account Details' : (lang === 'am' ? 'የመለያ መረጃ' : 'Account Details')}
+                          {isTelebirr ? 'Telebirr Phone / Account' : isCbe ? 'CBE Birr / Bank Account' : 'Account Details'}
                         </p>
                       </div>
                       
-                      <p className="font-bold text-xs text-slate-900 truncate uppercase">
+                      <p className="font-extrabold text-xs text-slate-900 truncate uppercase">
                         {accName || restaurant?.name || 'Restaurant Account'}
                       </p>
                       
-                      <p className="font-mono font-bold text-base text-slate-900 tracking-tight select-all">
+                      <p className="font-mono font-black text-base sm:text-lg text-slate-900 tracking-tight select-all">
                         {accNo || 'Not Configured'}
                       </p>
                     </div>
@@ -3008,88 +2865,54 @@ const BillTab = ({
                             showToast(lang === 'am' ? 'መቅዳት አልተቻለም' : 'Could not copy', 'error');
                           }
                         }}
-                        className="px-3 py-2 rounded-lg text-[11px] font-bold border shadow-sm active:scale-95 transition-all shrink-0 flex items-center gap-1.5"
+                        className="px-3.5 py-2.5 rounded-xl text-xs font-bold border shadow-xs active:scale-95 transition-all shrink-0 flex items-center gap-1.5"
                         style={isTelebirr ? {
                           backgroundColor: '#00B4D8',
                           color: '#FFFFFF',
                           borderColor: '#00B4D8'
+                        } : isCbe ? {
+                          backgroundColor: '#7C3AED',
+                          color: '#FFFFFF',
+                          borderColor: '#7C3AED'
                         } : {
                           backgroundColor: primaryColor,
                           color: '#FFFFFF',
                           borderColor: primaryColor
                         }}
                       >
-                        <Copy className="w-3 h-3" />
+                        <Copy className="w-3.5 h-3.5" />
                         <span>{lang === 'am' ? 'ቅዳ' : 'Copy'}</span>
                       </button>
                     )}
                   </div>
                 );
               })()}
-              
-              {/* Transaction Reference Input */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                  {lang === 'am' ? 'የግብይት ማጣቀሻ (አማራጭ)' : 'Transaction Reference (Optional)'}
-                </label>
-                <input
-                  type="text"
-                  placeholder={lang === 'am' ? 'ምሳሌ: FT2938XYZ...' : 'e.g. FT2938XYZ...'}
-                  value={payment.reference || ''}
-                  onChange={(e) => setPayment(prev => ({ ...prev, reference: e.target.value }))}
-                  className="w-full bg-[#F8FAFC] border border-gray-200 px-4 py-3 rounded-xl text-xs font-bold text-slate-900 outline-none focus:bg-white focus:border-slate-300 transition"
-                />
-              </div>
-
-              {/* Receipt Upload Zone */}
-              <div className="border-2 border-dashed border-gray-300 hover:border-gray-400 py-6 px-4 rounded-xl text-center relative overflow-hidden bg-[#F8FAFC] transition-colors cursor-pointer group">
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleReceiptUpload}
-                  className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10"
-                />
-                <Upload className="w-6 h-6 text-slate-400 group-hover:text-slate-600 mx-auto mb-2 transition-colors" />
-                <p className="text-sm font-bold text-slate-700">
-                  {payment.uploadedReceiptName || (lang === 'am' ? 'የደረሰኝ ቅጽ ያያይዙ' : 'Upload Receipt Screenshot')}
-                </p>
-                <p className="text-[11px] text-slate-500 font-medium mt-1">
-                  {lang === 'am' ? 'PNG ወይም JPG እስከ 5MB (አማራጭ)' : 'PNG or JPG up to 5MB (Optional)'}
-                </p>
-              </div>
             </div>
           )}
         </div>
       </div>
 
-      {/* 4. Sticky Footer Actions */}
-      <div className="fixed bottom-0 left-0 right-0 md:bottom-4 md:left-1/2 md:-translate-x-1/2 w-full md:max-w-md bg-white border-t border-gray-100 p-4 drop-shadow-[0_-4px_10px_rgba(0,0,0,0.05)] z-20 rounded-t-3xl md:rounded-2xl">
+      {/* 4. Sticky Footer Action */}
+      <div className="fixed bottom-0 left-0 right-0 md:bottom-4 md:left-1/2 md:-translate-x-1/2 w-full md:max-w-md bg-white border-t border-gray-100 p-4 drop-shadow-[0_-4px_10px_rgba(0,0,0,0.06)] z-20 rounded-t-3xl md:rounded-2xl">
         <button
           type="button"
-          onClick={() => payment.method === 'cash' ? handleCashPayment() : handleDigitalPayment()}
-          disabled={!payment.method || (payment.method !== 'cash' && !payment.uploadedReceiptName)}
-          className="w-full py-3.5 rounded-xl font-bold text-[13px] uppercase tracking-wider text-white shadow-md active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-          style={{ backgroundColor: payment.method && (payment.method === 'cash' || payment.uploadedReceiptName) ? primaryColor : '#CBD5E1' }}
+          onClick={handlePayAndCallWaiter}
+          disabled={!payment.method || isSubmittingPayment}
+          className="w-full py-4 bg-[#E5601F] hover:bg-orange-700 text-white font-extrabold text-base rounded-2xl shadow-lg flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          {!payment.method
-            ? (lang === 'am' ? 'የክፍያ ዘዴ ይምረጡ' : 'Select Payment Method')
-            : payment.method === 'cash'
-              ? (lang === 'am' ? 'በጥሬ ገንዘብ ክፈሉ' : 'Settle with Cash')
-              : payment.uploadedReceiptName
-                ? (lang === 'am' ? 'ከፍያለሁ & ደረሰኝ አያይዣለሁ' : "I've Paid & Uploaded")
-                : (lang === 'am' ? 'ለማስቀጠል ደረሰኝ አያይዙ' : 'Attach Receipt to Continue')}
+          <Bell className="w-5 h-5 animate-bounce" />
+          <span>{lang === 'am' ? 'ክፍያ ለመክፈል አስተናጋጅ ጥራ' : "I've Paid · Call Waiter"}</span>
         </button>
         <button
           type="button"
           onClick={() => setLang(lang === 'en' ? 'am' : 'en')}
-          className="w-full mt-3 py-2 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors"
+          className="w-full mt-2.5 py-1.5 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors text-center"
         >
-          {lang === 'am' ? 'ተመለስ' : 'Cancel & Return to Menu'}
+          {lang === 'am' ? 'ቋንቋ ቀይር (English)' : 'Switch Language (አማርኛ)'}
         </button>
       </div>
     </div>
   );
-
 };
 
 export default App;
