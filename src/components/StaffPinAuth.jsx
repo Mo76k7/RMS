@@ -9,6 +9,7 @@ export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
   const { restaurant } = useTenant();
   const { lang, setLang } = useLanguage();
   const { slug } = useParams();
+  const tenantSlug = slug || restaurant?.slug || (window.location.pathname.split('/')[1] !== 'bole' ? window.location.pathname.split('/')[1] : null);
   
   const [staffList, setStaffList] = useState([]);
   const [selectedStaff, setSelectedStaff] = useState(null);
@@ -152,19 +153,19 @@ export default function StaffPinAuth({ requiredRole, onAuthenticated, title }) {
     setPin(prev => prev.slice(0, -1));
   };
 
-  if (!restaurant?.id) {
+  if (!restaurant?.id || !tenantSlug) {
     return (
       <div className="min-h-screen bg-[#FFFBF8] flex flex-col items-center justify-center p-6 text-center font-sans">
         <div className="w-16 h-16 bg-amber-100 text-[#E5601F] rounded-2xl flex items-center justify-center text-2xl font-black mb-4">
           !
         </div>
         <h2 className="text-xl font-bold text-stone-900 mb-2">
-          {lang === 'am' ? 'የሬስቶራንት ውቅረት አልተገኘም' : 'Tenant Configuration Missing'}
+          {lang === 'am' ? 'ምግብ ቤቱ አልተገኘም' : 'Restaurant Not Found'}
         </h2>
         <p className="text-sm text-stone-500 max-w-sm">
           {lang === 'am'
-            ? 'እባክዎ በሬስቶራንትዎ ትክክለኛ አድራሻ ይግቡ።'
-            : "Tenant configuration missing. Please access via your restaurant's designated portal link."}
+            ? "ምግብ ቤቱ አልተገኘም። እባክዎ የምግብ ቤትዎን ልዩ አድራሻ ተጠቅመው ይግቡ።"
+            : "Restaurant not found. Please access using your restaurant's unique URL."}
         </p>
       </div>
     );

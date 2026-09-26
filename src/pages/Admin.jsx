@@ -4212,7 +4212,7 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
       tax_rate: parseFloat(taxRate) || 0,
       tax_mode: taxMode || 'inclusive',
       service_charge: parseFloat(serviceCharge) || 0,
-      currency: currency.trim() || 'ETB (Br)',
+      currency: currency.trim() || 'Br',
       payment_methods: paymentMethods || {},
       payment_credentials: credentials || {},
       custom_payment_methods: customMethods || [],

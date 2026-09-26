@@ -1203,7 +1203,7 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
               <div key={item.id} className="bg-white p-3.5 rounded-2xl border border-border-tint shadow-sm flex flex-col justify-between hover:border-orange-200 transition">
                 <div>
                   <h4 className="font-bold text-xs text-gray-900 line-clamp-1">{itemName}</h4>
-                  <p className="font-extrabold text-xs text-brand-primary mt-1">{item.price} {restaurant?.currency || 'Br'}</p>
+                  <p className="font-extrabold text-xs text-brand-primary mt-1">{item.price} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</p>
                 </div>
                 <div className="mt-4 flex justify-between items-center">
                   <span className="text-[10px] font-bold text-gray-400">{qty > 0 ? `${qty} in cart` : ''}</span>
@@ -1461,7 +1461,7 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
                 <span className="font-medium text-gray-700">
                   <strong className="text-gray-900 mr-1">{it.quantity}x</strong> {it.name_en || it.name_am}
                 </span>
-                <span className="font-bold text-gray-900">{(it.price * it.quantity).toFixed(2)} {restaurant?.currency || 'Br'}</span>
+                <span className="font-bold text-gray-900">{(it.price * it.quantity).toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
               </div>
             ))
           )}
@@ -1486,7 +1486,7 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
         <div className="bg-gray-50 p-3 rounded-2xl border border-gray-100 space-y-1.5 text-xs">
           <div className="flex justify-between text-gray-500">
             <span>{lang === 'am' ? 'ንዑስ ድምር' : 'Subtotal'}</span>
-            <span className="font-bold">{subtotal.toFixed(2)} {restaurant?.currency || 'Br'}</span>
+            <span className="font-bold">{subtotal.toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
           </div>
           {isServiceEnabled && serviceAmount > 0 && (
             <div className="flex justify-between text-gray-500">
@@ -1502,7 +1502,7 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
           )}
           <div className="flex justify-between text-sm font-black text-gray-900 pt-2 border-t border-gray-200">
             <span>{lang === 'am' ? 'ጠቅላላ' : 'Total'}</span>
-            <span className="text-brand-primary">{grandTotal.toFixed(2)} {restaurant?.currency || 'Br'}</span>
+            <span className="text-brand-primary">{grandTotal.toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
           </div>
         </div>
 

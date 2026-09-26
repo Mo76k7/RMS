@@ -3156,7 +3156,7 @@ function PlatformSettingsView() {
   const [defaultBranchFee, setDefaultBranchFee] = useState(3500);
   const [defaultTrialDays, setDefaultTrialDays] = useState(14);
   const [supportPhone, setSupportPhone] = useState('0911223344');
-  const [currency, setCurrency] = useState('ETB (Br)');
+  const [currency, setCurrency] = useState('Br');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showToast, setShowToast] = useState(false);
@@ -3196,7 +3196,7 @@ function PlatformSettingsView() {
         default_branch_fee: Number(defaultBranchFee) || 3500,
         default_trial_days: Number(defaultTrialDays) || 14,
         support_phone: supportPhone.trim() || null,
-        currency: currency.trim() || 'ETB (Br)',
+        currency: currency.trim() || 'Br',
         updated_at: new Date().toISOString()
       };
 
@@ -3320,7 +3320,7 @@ function PlatformSettingsView() {
                   type="text" 
                   value={currency} 
                   onChange={e => setCurrency(e.target.value)} 
-                  placeholder="e.g. ETB (Br)"
+                  placeholder="e.g. Br"
                   className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 outline-none focus:border-blue-500 transition-colors"
                 />
               </div>

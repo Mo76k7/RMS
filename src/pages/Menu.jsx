@@ -121,7 +121,7 @@ const translations = {
     selectPayment: 'Select Payment Method',
     cbe: 'CBE Birr',
     telebirr: 'Telebirr',
-    abyssinia: 'Abyssinia',
+    abyssinia: 'Bank of Abyssinia (BoA Mobile)',
     cash: 'Cash',
     transactionRef: 'Transaction Reference',
     uploadReceipt: 'Receipt Screenshot (Optional)',
@@ -252,7 +252,7 @@ const translations = {
     selectPayment: 'የክፍያ ዘዴ ይምረጡ',
     cbe: 'ሲቢኢ ብር',
     telebirr: 'ቴሌብር',
-    abyssinia: 'አቢሲኒያ',
+    abyssinia: 'ባንክ ኦፍ አቢሲኒያ (BoA ሞባይል)',
     cash: 'በጥሬ ገንዘብ',
     transactionRef: 'የግብይት ማጣቀሻ',
     uploadReceipt: 'የደረሰኝ ቅጽ (አማራጭ)',
@@ -2752,6 +2752,9 @@ const BillTab = ({
               {lang === 'am' ? 'ጉርሻ የለም' : 'No Tip'}
             </button>
           </div>
+          <p className="text-[11px] text-gray-500 text-center mt-1">
+            {lang === 'am' ? 'ጉርሻው ሙሉ በሙሉ ለአስተናጋጆች ይደርሳል' : '100% of tips go directly to the service team'}
+          </p>
         </div>
 
         {/* 3. PAYMENT METHODS BREAKDOWN */}
