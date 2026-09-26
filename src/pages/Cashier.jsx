@@ -11,17 +11,7 @@ import {
 } from 'lucide-react';
 import StaffPinAuth from '../components/StaffPinAuth';
 import { copyTextToClipboard } from '../utils/clipboard';
-function timeAgo(dateString, lang) {
-  if (!dateString) return '';
-  const diffMs = new Date() - new Date(dateString);
-  const diffMins = Math.floor(diffMs / 60000);
-  if (diffMins < 1) return lang === 'am' ? 'አሁን' : 'just now';
-  if (diffMins < 60) return lang === 'am' ? `${diffMins} ደቂቃ በፊት` : `${diffMins}m ago`;
-  const diffHrs = Math.floor(diffMins / 60);
-  if (diffHrs < 24) return lang === 'am' ? `${diffHrs} ሰዓት በፊት` : `${diffHrs}h ago`;
-  const diffDays = Math.floor(diffHrs / 24);
-  return lang === 'am' ? `${diffDays} ቀን በፊት` : `${diffDays}d ago`;
-}
+import { timeAgo } from '../utils/time';
 
 function PaymentMethodBadge({ method }) {
   const map = {

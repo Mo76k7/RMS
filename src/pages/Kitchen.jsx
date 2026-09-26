@@ -4,6 +4,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { supabase } from '../lib/supabase';
 import { ChefHat, CheckCircle, Clock, Volume2, VolumeX, AlertTriangle, AlertCircle, RotateCcw } from 'lucide-react';
 import StaffPinAuth from '../components/StaffPinAuth';
+import { timeAgo } from '../utils/time';
 
 export default function Kitchen() {
   const { restaurant } = useTenant();
@@ -16,42 +17,35 @@ export default function Kitchen() {
   const [updatingOrders, setUpdatingOrders] = useState([]);
   const [now, setNow] = useState(Date.now());
   const [audioEnabled, setAudioEnabled] = useState(false);
-  const [completedItems, setCompletedItems] = useState(() => {
+
+  const toggleItemCompleted = async (orderId, itemIndex) => {
+    const order = orders.find((o) => o.id === orderId);
+    if (!order || !Array.isArray(order.items)) return;
+
+    const updatedItems = order.items.map((item, idx) => {
+      if (idx === itemIndex) {
+        return { ...item, completed: !item.completed };
+      }
+      return item;
+    });
+
+    // Optimistic local state update
+    setOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, items: updatedItems } : o))
+    );
+
+    // Cross-device sync via Supabase
     try {
-      const saved = localStorage.getItem('kitchen_completed_items');
-      return saved ? JSON.parse(saved) : {};
-    } catch (e) {
-      return {};
+      await supabase
+        .from('orders')
+        .update({
+          items: updatedItems,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', orderId);
+    } catch (err) {
+      console.error('Failed to sync item completion to Supabase:', err);
     }
-  });
-
-  const toggleItemCompleted = (orderId, itemIndex) => {
-    const itemKey = `${orderId}_${itemIndex}`;
-    setCompletedItems(prev => {
-      const updated = {
-        ...prev,
-        [itemKey]: !prev[itemKey]
-      };
-      try {
-        localStorage.setItem('kitchen_completed_items', JSON.stringify(updated));
-      } catch (e) {}
-      return updated;
-    });
-  };
-
-  const clearOrderCompletedItems = (orderId) => {
-    setCompletedItems(prev => {
-      const updated = { ...prev };
-      Object.keys(updated).forEach(k => {
-        if (k.startsWith(`${orderId}_`) || k.startsWith(`${orderId}-`)) {
-          delete updated[k];
-        }
-      });
-      try {
-        localStorage.setItem('kitchen_completed_items', JSON.stringify(updated));
-      } catch (e) {}
-      return updated;
-    });
   };
   
   const audioContextRef = useRef(null);
@@ -400,57 +394,36 @@ export default function Kitchen() {
                 )}
 
                 {/* Items List */}
-                {/* Consolidated Items List */}
                 <div className="p-4 flex-1">
-                  {(() => {
-                    // Aggregate duplicate items by item name/id
-                    const consolidated = (order.items || []).reduce((acc, item) => {
-                      const key = item.id || item.name || item.dish_name;
-                      const qty = Number(item.quantity) || 1;
-                      if (!acc[key]) {
-                        acc[key] = { ...item, quantity: qty };
-                      } else {
-                        acc[key].quantity += qty;
-                        // Merge notes if both have them
-                        if (item.notes && acc[key].notes && item.notes !== acc[key].notes) {
-                          acc[key].notes = `${acc[key].notes}; ${item.notes}`;
-                        } else if (item.notes && !acc[key].notes) {
-                          acc[key].notes = item.notes;
-                        }
-                      }
-                      return acc;
-                    }, {});
-
-                    return Object.values(consolidated).map((item, idx) => {
-                      const isDone = Boolean(completedItems[`${order.id}_${idx}`] || completedItems[`${order.id}-${idx}`]);
-                      const isStruck = isDone || isReadyCard;
-                      return (
-                        <div
-                          key={idx}
-                          onClick={() => !isReadyCard && toggleItemCompleted(order.id, idx)}
-                          className={`flex items-center justify-between py-2 border-b border-gray-100 last:border-0 select-none transition-all cursor-pointer ${
-                            isReadyCard ? 'opacity-80' : isStruck ? 'bg-gray-100/60 opacity-50' : 'hover:bg-gray-50 opacity-100'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className={`w-7 h-7 rounded-lg font-extrabold text-xs flex items-center justify-center shrink-0 border transition-all ${
-                              isStruck ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60' : 'bg-orange-50 text-orange-600 border-orange-200/60'
-                            }`}>
-                              {isStruck ? '✓' : `${item.quantity}×`}
-                            </span>
-                            <span className={`text-sm font-bold truncate ${isStruck ? 'line-through text-gray-400' : 'text-gray-900'}`}>
-                              {item.name || item.name_en || item.dish_name || 'Item'}
-                            </span>
-                          </div>
-                          {item.notes && (
-                            <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 ml-2 shrink-0">
-                              {item.notes}
-                            </span>
-                          )}
+                  {(Array.isArray(order.items) ? order.items : []).map((item, idx) => {
+                    const isDone = Boolean(item.completed);
+                    const isStruck = isDone || isReadyCard;
+                    return (
+                      <div
+                        key={idx}
+                        onClick={() => !isReadyCard && toggleItemCompleted(order.id, idx)}
+                        className={`flex items-center justify-between py-2 border-b border-gray-100 last:border-0 select-none transition-all cursor-pointer ${
+                          isReadyCard ? 'opacity-80' : isStruck ? 'bg-gray-100/60 opacity-50' : 'hover:bg-gray-50 opacity-100'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className={`w-7 h-7 rounded-lg font-extrabold text-xs flex items-center justify-center shrink-0 border transition-all ${
+                            isStruck ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60' : 'bg-orange-50 text-orange-600 border-orange-200/60'
+                          }`}>
+                            {isStruck ? '✓' : `${item.quantity || 1}×`}
+                          </span>
+                          <span className={`text-sm font-bold truncate ${isStruck ? 'line-through text-gray-400' : 'text-gray-900'}`}>
+                            {item.name || item.name_en || item.dish_name || 'Item'}
+                          </span>
                         </div>
-                      );
-                    });
-                  })()}
+                        {item.notes && (
+                          <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 ml-2 shrink-0">
+                            {item.notes}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {/* Actions */}

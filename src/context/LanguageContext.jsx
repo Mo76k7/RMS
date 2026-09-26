@@ -172,10 +172,26 @@ const dictionary = {
 };
 
 export const LanguageProvider = ({ children }) => {
-  const [lang, setLang] = useState('en');
+  const [lang, setLangState] = useState(() => {
+    try {
+      return localStorage.getItem('rms_lang') || 'en';
+    } catch (e) {
+      return 'en';
+    }
+  });
+
+  const setLang = (newLang) => {
+    setLangState((prev) => {
+      const nextLang = typeof newLang === 'function' ? newLang(prev) : newLang;
+      try {
+        localStorage.setItem('rms_lang', nextLang);
+      } catch (e) {}
+      return nextLang;
+    });
+  };
 
   const t = (key) => {
-    return dictionary[lang][key] || key;
+    return dictionary[lang]?.[key] || dictionary.en?.[key] || key;
   };
 
   return (

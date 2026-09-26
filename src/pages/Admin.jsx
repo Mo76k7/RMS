@@ -54,6 +54,9 @@ export default function Admin() {
     if (!restaurant?.id) return;
     setLoadingData(true);
     try {
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+
       const [
         { data: ordersData },
         { data: catsData },
@@ -63,7 +66,12 @@ export default function Admin() {
         { data: invData },
         { data: callsData }
       ] = await Promise.all([
-        supabase.from('orders').select('*').eq('restaurant_id', restaurant.id).order('created_at', { ascending: false }).limit(100),
+        supabase
+          .from('orders')
+          .select('*')
+          .eq('restaurant_id', restaurant.id)
+          .gte('created_at', startOfDay.toISOString())
+          .order('created_at', { ascending: false }),
         supabase.from('categories').select('*').eq('restaurant_id', restaurant.id).order('display_order', { ascending: true }),
         supabase.from('menu_items').select('*').eq('restaurant_id', restaurant.id),
         supabase.from('staff').select('*').eq('restaurant_id', restaurant.id),

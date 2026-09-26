@@ -61,10 +61,67 @@ function LandingPage() {
   );
 }
 
+function useNetworkStatus() {
+  const [isOnline, setIsOnline] = React.useState(
+    typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean' ? navigator.onLine : true
+  );
+  const [showRestored, setShowRestored] = React.useState(false);
+
+  React.useEffect(() => {
+    let timer;
+    const handleOnline = () => {
+      setIsOnline(true);
+      setShowRestored(true);
+      timer = setTimeout(() => setShowRestored(false), 4000);
+    };
+
+    const handleOffline = () => {
+      setIsOnline(false);
+      setShowRestored(false);
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  return { isOnline, showRestored };
+}
+
+function NetworkStatusBanner() {
+  const { isOnline, showRestored } = useNetworkStatus();
+
+  if (!isOnline) {
+    return (
+      <div className="fixed top-0 left-0 right-0 z-[99999] bg-red-600 text-white text-xs sm:text-sm font-bold py-2 px-4 text-center shadow-lg flex items-center justify-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <span>⚠️</span>
+        <span>Connection lost. Trying to reconnect... Please check local Wi-Fi.</span>
+      </div>
+    );
+  }
+
+  if (showRestored) {
+    return (
+      <div className="fixed top-0 left-0 right-0 z-[99999] bg-emerald-600 text-white text-xs sm:text-sm font-bold py-2 px-4 text-center shadow-lg flex items-center justify-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <span>✓</span>
+        <span>Connection restored.</span>
+      </div>
+    );
+  }
+
+  return null;
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
       <LanguageProvider>
+        <NetworkStatusBanner />
         <BrowserRouter>
         <Routes>
           {/* 1. Global Super Admin Route (Must be outside TenantLayout) */}
