@@ -2860,6 +2860,7 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
   const [staffPhone, setStaffPhone] = useState('');
   const [staffRole, setStaffRole] = useState('waiter');
   const [staffPin, setStaffPin] = useState('');
+  const [noPinRequired, setNoPinRequired] = useState(false);
   const [showPin, setShowPin] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [permissions, setPermissions] = useState({
@@ -2886,6 +2887,7 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
       setStaffPhone(member.phone || '');
       setStaffRole(member.role || 'waiter');
       setStaffPin(member.pin || '');
+      setNoPinRequired(!member.pin || member.pin.trim() === '');
       setPermissions(member.permissions || { discount: false, void: false, financials: false, stock: false });
     } else {
       setEditingStaff(null);
@@ -2895,6 +2897,7 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
       setStaffPhone('');
       setStaffRole('waiter');
       setStaffPin('');
+      setNoPinRequired(false);
       setPermissions({ discount: false, void: false, financials: false, stock: false });
     }
     setShowPin(false);
@@ -2915,25 +2918,31 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
       return;
     }
 
-    const trimmedPin = staffPin.trim();
-    if (!trimmedPin || trimmedPin.length !== 4) {
-      alert(lang === 'am' ? 'እባክዎ ባለ 4-አሃዝ ፒን ያስገቡ' : 'Please enter a 4-digit PIN.');
-      return;
-    }
+    let pinValue = null;
 
-    // 1. Client-Side Pre-Check (Prevent request if PIN is already taken in this venue)
-    const isPinTaken = staffList.some(s => 
-      String(s.pin).trim() === trimmedPin && (!editingStaff || s.id !== editingStaff.id)
-    );
-    const matchesAdminPin = String(restaurant?.admin_pin).trim() === trimmedPin;
+    if (!noPinRequired) {
+      const trimmedPin = staffPin.trim();
+      if (!trimmedPin || trimmedPin.length !== 4) {
+        alert(lang === 'am' ? 'እባክዎ ባለ 4-አሃዝ ፒን ያስገቡ' : 'Please enter a 4-digit PIN.');
+        return;
+      }
 
-    if (isPinTaken || matchesAdminPin) {
-      alert(
-        lang === 'am'
-          ? 'ይህ ፒን (PIN) አስቀድሞ በሌላ ሰራተኛ ተይዟል! እባክዎ ሌላ 4-አሃዝ ፒን ይምረጡ።'
-          : 'This PIN is already assigned to another staff member. Please choose a different 4-digit PIN.'
+      // 1. Client-Side Pre-Check (Prevent request if PIN is already taken in this venue)
+      const isPinTaken = staffList.some(s => 
+        s.pin && String(s.pin).trim() === trimmedPin && (!editingStaff || s.id !== editingStaff.id)
       );
-      return;
+      const matchesAdminPin = String(restaurant?.admin_pin).trim() === trimmedPin;
+
+      if (isPinTaken || matchesAdminPin) {
+        alert(
+          lang === 'am'
+            ? 'ይህ ፒን (PIN) አስቀድሞ በሌላ ሰራተኛ ተይዟል! እባክዎ ሌላ 4-አሃዝ ፒን ይምረጡ።'
+            : 'This PIN is already assigned to another staff member. Please choose a different 4-digit PIN.'
+        );
+        return;
+      }
+
+      pinValue = trimmedPin;
     }
 
     setIsSubmitting(true);
@@ -2945,7 +2954,7 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
       name_am: staffNameAmh.trim() || null,
       phone: staffPhone.trim() || null,
       role: staffRole,
-      pin: trimmedPin,
+      pin: pinValue,
       permissions: permissions
     };
 
@@ -3078,24 +3087,30 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
 
               {/* PIN glance & Action row */}
               <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs">
-                <div className="flex items-center gap-1.5 bg-gray-50 border border-gray-200/80 px-2 py-0.5 rounded-lg">
-                  <KeyRound className="w-3.5 h-3.5 text-amber-500" />
-                  <span className="text-xs font-mono font-bold text-gray-700 tracking-wider">
-                    PIN: {visiblePins[member.id] ? member.pin : '••••'}
+                {!member.pin || member.pin.trim() === '' ? (
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 font-medium">
+                    {lang === 'am' ? 'ፒን የለም' : 'No PIN'}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => togglePinVisibility(member.id)}
-                    className="text-gray-400 hover:text-gray-600 p-0.5 ml-0.5 rounded active:scale-95 transition-transform"
-                    aria-label={visiblePins[member.id] ? "Hide PIN" : "Show PIN"}
-                  >
-                    {visiblePins[member.id] ? (
-                      <EyeOff className="w-3.5 h-3.5" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 bg-gray-50 border border-gray-200/80 px-2 py-0.5 rounded-lg">
+                    <KeyRound className="w-3.5 h-3.5 text-amber-500" />
+                    <span className="text-xs font-mono font-bold text-gray-700 tracking-wider">
+                      PIN: {visiblePins[member.id] ? member.pin : '••••'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => togglePinVisibility(member.id)}
+                      className="text-gray-400 hover:text-gray-600 p-0.5 ml-0.5 rounded active:scale-95 transition-transform"
+                      aria-label={visiblePins[member.id] ? "Hide PIN" : "Show PIN"}
+                    >
+                      {visiblePins[member.id] ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                )}
 
                 <div className="flex items-center gap-1">
                   <button
@@ -3215,40 +3230,67 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
 
               {/* 4-Digit PIN */}
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider">
-                    {lang === 'am' ? 'ባለ 4-አሃዝ የሲስተም ፒን (PIN)' : '4-Digit Terminal PIN'}
-                  </label>
-                  <button 
-                    type="button" 
-                    onClick={handleGeneratePin} 
-                    className="text-[11px] font-bold text-orange-600 hover:text-orange-700"
-                  >
-                    {lang === 'am' ? 'አዲስ ፒን ፍጠር' : 'Generate PIN'}
-                  </button>
-                </div>
-                <div className="flex items-center gap-2">
+                <label className="flex items-center gap-2 cursor-pointer text-sm font-semibold mb-2.5 p-2.5 rounded-xl bg-gray-50 border border-gray-100">
                   <input 
-                    type={showPin ? "text" : "password"} 
-                    maxLength={4} 
-                    pattern="[0-9]{4}" 
-                    required 
-                    value={staffPin} 
-                    onChange={e => setStaffPin(e.target.value)}
-                    placeholder="••••" 
-                    className="flex-1 bg-[#fdfcfb] border border-gray-200 rounded-xl px-3 py-2 text-center text-lg font-black tracking-widest focus:outline-none focus:border-orange-500"
+                    type="checkbox" 
+                    checked={noPinRequired} 
+                    onChange={(e) => {
+                      setNoPinRequired(e.target.checked);
+                      if (e.target.checked) setStaffPin('');
+                    }}
+                    className="w-4 h-4 rounded text-orange-500 focus:ring-orange-400"
                   />
-                  <button 
-                    type="button" 
-                    onClick={() => setShowPin(!showPin)} 
-                    className="p-2.5 border border-gray-200 rounded-xl text-gray-500 hover:text-gray-800 transition"
-                  >
-                    {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-                <p className="text-[10px] text-gray-400 mt-1">
-                  {lang === 'am' ? 'በታብሌት ወይም በካሳ ላይ ትዕዛዝ ለማስገባት የሚያገልግል' : 'Used to unlock POS tablets and place orders'}
-                </p>
+                  <span className="text-xs font-bold text-gray-700">
+                    {lang === 'am' ? 'የይለፍ ቃል (PIN) አያስፈልግም' : 'No PIN required for this staff member'}
+                  </span>
+                </label>
+
+                {!noPinRequired && (
+                  <>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                        {lang === 'am' ? 'ባለ 4-አሃዝ የሲስተም ፒን (PIN)' : '4-Digit Terminal PIN'}
+                      </label>
+                      <button 
+                        type="button" 
+                        onClick={handleGeneratePin} 
+                        className="text-[11px] font-bold text-orange-600 hover:text-orange-700"
+                      >
+                        {lang === 'am' ? 'አዲስ ፒን ፍጠር' : 'Generate PIN'}
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input 
+                        type={showPin ? "text" : "password"} 
+                        maxLength={4} 
+                        pattern="[0-9]{4}" 
+                        required 
+                        value={staffPin} 
+                        onChange={e => setStaffPin(e.target.value)}
+                        placeholder="••••" 
+                        className="flex-1 bg-[#fdfcfb] border border-gray-200 rounded-xl px-3 py-2 text-center text-lg font-black tracking-widest focus:outline-none focus:border-orange-500"
+                      />
+                      <button 
+                        type="button" 
+                        onClick={() => setShowPin(!showPin)} 
+                        className="p-2.5 border border-gray-200 rounded-xl text-gray-500 hover:text-gray-800 transition"
+                      >
+                        {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-gray-400 mt-1">
+                      {lang === 'am' ? 'በታብሌት ወይም በካሳ ላይ ትዕዛዝ ለማስገባት የሚያገልግል' : 'Used to unlock POS tablets and place orders'}
+                    </p>
+                  </>
+                )}
+
+                {noPinRequired && (
+                  <p className="text-[10px] text-amber-600 font-medium mt-0.5">
+                    {lang === 'am' 
+                      ? 'ይህ ሰራተኛ ስሙን ብቻ በመጫን ወደ ተርሚናል ይገባል — ፒን አያስፈልግም።' 
+                      : 'This staff member will log in by tapping their name — no PIN entry needed.'}
+                  </p>
+                )}
               </div>
 
               {/* Access Permissions */}
