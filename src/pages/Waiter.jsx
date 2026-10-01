@@ -231,7 +231,8 @@ export default function Waiter() {
       const { error } = await supabase
         .from('orders')
         .update({ status: 'served', updated_at: new Date().toISOString() })
-        .eq('id', orderId);
+        .eq('id', orderId)
+        .eq('restaurant_id', restaurant.id);
 
       if (error) {
         console.error("Failed to mark order as served:", error);
@@ -240,6 +241,7 @@ export default function Waiter() {
           .from('orders')
           .select('*')
           .eq('id', orderId)
+          .eq('restaurant_id', restaurant.id)
           .single();
         if (data) {
           setOrders((prev) => prev.map((ord) => (ord.id === orderId ? data : ord)));
@@ -269,7 +271,11 @@ export default function Waiter() {
     if (!confirmAction?.payload) return;
     const callId = confirmAction.payload;
     setConfirmAction(null);
-    await supabase.from('table_calls').update({ status: 'resolved' }).eq('id', callId);
+    await supabase
+      .from('table_calls')
+      .update({ status: 'resolved' })
+      .eq('id', callId)
+      .eq('restaurant_id', restaurant.id);
   };
 
   const handleOpenPaymentModal = (orderId) => {
@@ -746,15 +752,31 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
     if (existingIdx !== -1) {
       const existing = orders[existingIdx];
       finalOrderId = existing.id;
-      finalTotal = existing.total_amount + cartTotal;
 
-      const newItems = [...(existing.items || []), ...itemsWithNotes];
-      const newSubtotal = existing.subtotal + cartSubtotal;
-      const newTax = existing.tax_amount + taxAmount;
-      const newService = existing.service_charge + serviceAmount;
+      // Fetch absolute latest order state from Supabase to prevent race conditions
+      let baseOrder = existing;
+      try {
+        const { data: latestOrder } = await supabase
+          .from('orders')
+          .select('items, subtotal, tax_amount, service_charge, total_amount')
+          .eq('id', existing.id)
+          .eq('restaurant_id', restaurant.id)
+          .single();
+        if (latestOrder) {
+          baseOrder = latestOrder;
+        }
+      } catch (fetchErr) {
+        console.warn('Could not fetch latest order state before update, falling back to local state:', fetchErr);
+      }
+
+      const mergedItems = [...(baseOrder?.items || []), ...itemsWithNotes];
+      const newSubtotal = (Number(baseOrder?.subtotal) || 0) + cartSubtotal;
+      const newTax = (Number(baseOrder?.tax_amount) || 0) + taxAmount;
+      const newService = (Number(baseOrder?.service_charge) || 0) + serviceAmount;
+      finalTotal = (Number(baseOrder?.total_amount) || 0) + cartTotal;
 
       const updatePayload = {
-        items: newItems,
+        items: mergedItems,
         subtotal: newSubtotal,
         tax_amount: newTax,
         service_charge: newService,
@@ -763,7 +785,11 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
       };
 
       try {
-        const { error } = await supabase.from('orders').update(updatePayload).eq('id', existing.id);
+        const { error } = await supabase
+          .from('orders')
+          .update(updatePayload)
+          .eq('id', existing.id)
+          .eq('restaurant_id', restaurant.id);
         if (error) throw error;
       } catch (err) {
         if (isNetworkError(err)) {

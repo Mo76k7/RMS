@@ -5,8 +5,9 @@ import { supabase } from '../lib/supabase';
 import { ChevronLeft, Delete } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 
-export default function StaffPinAuth({ role: propRole, requiredRole, onAuthenticated, title }) {
+export default function StaffPinAuth({ role: propRole, requiredRole, onAuthenticated, onSuccess: propOnSuccess, title }) {
   const role = propRole || requiredRole;
+  const onSuccess = propOnSuccess || onAuthenticated;
   const { restaurant } = useTenant();
   const { lang, setLang } = useLanguage();
   const { slug } = useParams();
@@ -14,6 +15,7 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
   
   const [staffList, setStaffList] = useState([]);
   const [selectedStaff, setSelectedStaff] = useState(null);
+  const [showPinPad, setShowPinPad] = useState(false);
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
   const [toast, setToast] = useState('');
@@ -36,7 +38,11 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
       if (error) {
         console.error('Error fetching staff from staff table:', error);
       } else if (data) {
-        setStaffList(data);
+        const staffWithIndicator = data.map(s => ({
+          ...s,
+          has_pin: s.has_pin !== undefined ? s.has_pin : Boolean(s.pin && String(s.pin).trim() !== '')
+        }));
+        setStaffList(staffWithIndicator);
       }
       setLoading(false);
     };
@@ -100,6 +106,55 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
     }, 1500);
   };
 
+  const handleSelectStaff = async (member) => {
+    setSelectedStaff(member);
+    setPin('');
+    setError(false);
+
+    setLoading(true);
+    try {
+      // Test direct login in case staff has no PIN configured
+      const { data, error } = await supabase.rpc('verify_staff_pin', {
+        p_restaurant_id: restaurant.id,
+        p_staff_id: member.id,
+        p_pin: null
+      });
+
+      if (error) {
+        console.error('RPC check for no-pin direct login:', error);
+      }
+
+      if (data?.success || data === true) {
+        const staffPayload = (data && typeof data === 'object' && data.staff) ? data.staff : member;
+        setFailedAttempts(0);
+        localStorage.removeItem(lockoutKey);
+        localStorage.setItem(`current_${role || requiredRole}_staff`, JSON.stringify(staffPayload));
+        if (onSuccess) {
+          onSuccess(staffPayload);
+        }
+        return;
+      }
+
+      // If PIN is required, open PIN input modal/keypad
+      setShowPinPad(true);
+    } catch (err) {
+      console.error('Direct login check failed:', err);
+      // Fallback: If staff has no PIN configured locally, direct login
+      if (member.has_pin === false || !member.pin || String(member.pin).trim() === '') {
+        const staffPayload = member;
+        localStorage.removeItem(lockoutKey);
+        localStorage.setItem(`current_${role || requiredRole}_staff`, JSON.stringify(staffPayload));
+        if (onSuccess) {
+          onSuccess(staffPayload);
+        }
+        return;
+      }
+      setShowPinPad(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const verifyPin = async (pinToTest) => {
     if (lockoutSeconds > 0) return;
     if (!selectedStaff || !restaurant?.id) return;
@@ -123,8 +178,8 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
         setFailedAttempts(0);
         localStorage.removeItem(lockoutKey);
         localStorage.setItem(`current_${role || requiredRole}_staff`, JSON.stringify(staffPayload));
-        if (onAuthenticated) {
-          onAuthenticated(staffPayload);
+        if (onSuccess) {
+          onSuccess(staffPayload);
         }
       } else {
         handleFailedAttempt();
@@ -171,49 +226,7 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
     );
   }
 
-  const staffHasPin = (s) => s.pin && String(s.pin).trim() !== '';
-
-  const handleNoPinLogin = async (staffMember) => {
-    setLoading(true);
-    try {
-      const { data, error } = await supabase.rpc('verify_staff_pin', {
-        p_restaurant_id: restaurant.id,
-        p_staff_id: staffMember.id,
-        p_pin: null
-      });
-
-      if (error) {
-        console.error('RPC error (no-pin login):', error);
-      }
-
-      if (data?.success || data === true) {
-        const staffPayload = (data && typeof data === 'object' && data.staff) ? data.staff : staffMember;
-        localStorage.setItem(`current_${role}_staff`, JSON.stringify(staffPayload));
-        if (onAuthenticated) {
-          onAuthenticated(staffPayload);
-        }
-      } else {
-        setToast(lang === 'am' ? 'ለመግባት አልተቻለም' : 'Login failed. Please contact your manager.');
-        setTimeout(() => setToast(''), 3000);
-      }
-    } catch (err) {
-      console.error('No-pin login failed:', err);
-      setToast(lang === 'am' ? 'ለመግባት አልተቻለም' : 'Login failed. Please try again.');
-      setTimeout(() => setToast(''), 3000);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleStaffSelect = (s) => {
-    if (!staffHasPin(s)) {
-      handleNoPinLogin(s);
-    } else {
-      setSelectedStaff(s);
-    }
-  };
-
-  if (!selectedStaff) {
+  if (!selectedStaff || !showPinPad) {
     return (
       <div className="min-h-screen bg-[#FFFBF8] flex flex-col items-center justify-center p-4 relative font-sans">
         <div className="absolute top-4 right-4 z-10">
@@ -244,12 +257,12 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
             {staffList.map(s => (
               <button
                 key={s.id}
-                onClick={() => handleStaffSelect(s)}
+                onClick={() => handleSelectStaff(s)}
                 disabled={loading}
                 className="w-full py-4 px-5 rounded-2xl bg-[#FFFBF8] hover:bg-[#F7ECE1] border border-[#E8DCD2] text-[#1E1E1E] font-bold text-sm text-center transition-all active:scale-[0.98] disabled:opacity-60 flex items-center justify-center gap-2"
               >
                 <span>{s.name}</span>
-                {!staffHasPin(s) && (
+                {(s.has_pin === false || !s.pin || String(s.pin).trim() === '') && (
                   <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 font-medium">
                     {lang === 'am' ? 'ፒን የለም' : 'No PIN'}
                   </span>
@@ -270,7 +283,7 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
       {/* Back Button */}
       <div className="absolute top-4 left-4 z-10">
         <button
-          onClick={() => { setSelectedStaff(null); setPin(''); }}
+          onClick={() => { setSelectedStaff(null); setShowPinPad(false); setPin(''); }}
           className="flex items-center gap-1 text-[#1E1E1E] font-bold text-sm bg-white px-4 py-2 rounded-full shadow-xs border border-[#E8DCD2] hover:bg-[#F7ECE1] transition-all active:scale-95"
         >
           <ChevronLeft className="w-4 h-4" />

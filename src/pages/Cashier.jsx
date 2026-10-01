@@ -169,7 +169,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
 
   // ── Verify tab: approve or reject ──
   const handleApproveReceipt = async (orderId) => {
-    if (isSettling) return;
+    if (isSettling || !restaurant?.id) return;
     setIsSettling(true);
     try {
       const { error } = await supabase
@@ -179,7 +179,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           cashier_name: staff?.name || 'Cashier',
           updated_at: new Date().toISOString()
         })
-        .eq('id', orderId);
+        .eq('id', orderId)
+        .eq('restaurant_id', restaurant.id);
 
       if (error) throw error;
       setVerifyOrders(prev => prev.filter(o => o.id !== orderId));
@@ -192,7 +193,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   };
 
   const handleRejectReceipt = async (orderId) => {
-    if (isSettling) return;
+    if (isSettling || !restaurant?.id) return;
     
     const reason = window.prompt(lang === 'am' ? "የክፍያ ውድቅ ማድረጊያ ምክንያት:" : "Reason for rejecting receipt (e.g., Invalid transaction ID, wrong amount):");
     if (reason === null) return;
@@ -207,7 +208,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           rejection_reason: reason || 'Receipt verification failed',
           updated_at: new Date().toISOString()
         })
-        .eq('id', orderId);
+        .eq('id', orderId)
+        .eq('restaurant_id', restaurant.id);
 
       if (error) throw error;
       setVerifyOrders(prev => prev.filter(o => o.id !== orderId));

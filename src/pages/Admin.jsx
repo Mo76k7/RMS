@@ -84,7 +84,13 @@ export default function Admin() {
       if (ordersData) setOrders(ordersData);
       if (catsData) setCategories(catsData);
       if (itemsData) setMenuItems(itemsData);
-      if (staffData) setStaffList(staffData);
+      if (staffData) {
+        const enriched = staffData.map(s => ({
+          ...s,
+          has_pin: s.has_pin !== undefined ? s.has_pin : Boolean(s.pin && String(s.pin).trim() !== '')
+        }));
+        setStaffList(enriched);
+      }
       if (expData) setExpenses(expData);
       if (invData) setInventory(invData);
       if (callsData) setWaiterCalls(callsData);
@@ -2860,7 +2866,7 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
   const [staffPhone, setStaffPhone] = useState('');
   const [staffRole, setStaffRole] = useState('waiter');
   const [staffPin, setStaffPin] = useState('');
-  const [noPinRequired, setNoPinRequired] = useState(false);
+  const [noPin, setNoPin] = useState(false);
   const [showPin, setShowPin] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [permissions, setPermissions] = useState({
@@ -2887,7 +2893,7 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
       setStaffPhone(member.phone || '');
       setStaffRole(member.role || 'waiter');
       setStaffPin(member.pin || '');
-      setNoPinRequired(!member.pin || member.pin.trim() === '');
+      setNoPin(member.has_pin === false || !member.pin || String(member.pin).trim() === '');
       setPermissions(member.permissions || { discount: false, void: false, financials: false, stock: false });
     } else {
       setEditingStaff(null);
@@ -2897,7 +2903,7 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
       setStaffPhone('');
       setStaffRole('waiter');
       setStaffPin('');
-      setNoPinRequired(false);
+      setNoPin(false);
       setPermissions({ discount: false, void: false, financials: false, stock: false });
     }
     setShowPin(false);
@@ -2920,7 +2926,7 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
 
     let pinValue = null;
 
-    if (!noPinRequired) {
+    if (!noPin) {
       const trimmedPin = staffPin.trim();
       if (!trimmedPin || trimmedPin.length !== 4) {
         alert(lang === 'am' ? 'እባክዎ ባለ 4-አሃዝ ፒን ያስገቡ' : 'Please enter a 4-digit PIN.');
@@ -2943,6 +2949,8 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
       }
 
       pinValue = trimmedPin;
+    } else {
+      pinValue = null;
     }
 
     setIsSubmitting(true);
@@ -3087,8 +3095,8 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
 
               {/* PIN glance & Action row */}
               <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs">
-                {!member.pin || member.pin.trim() === '' ? (
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 font-medium">
+                {(member.has_pin === false || !member.pin || String(member.pin).trim() === '') ? (
+                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-600 font-medium">
                     {lang === 'am' ? 'ፒን የለም' : 'No PIN'}
                   </span>
                 ) : (
@@ -3233,19 +3241,19 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
                 <label className="flex items-center gap-2 cursor-pointer text-sm font-semibold mb-2.5 p-2.5 rounded-xl bg-gray-50 border border-gray-100">
                   <input 
                     type="checkbox" 
-                    checked={noPinRequired} 
+                    checked={noPin} 
                     onChange={(e) => {
-                      setNoPinRequired(e.target.checked);
+                      setNoPin(e.target.checked);
                       if (e.target.checked) setStaffPin('');
                     }}
                     className="w-4 h-4 rounded text-orange-500 focus:ring-orange-400"
                   />
                   <span className="text-xs font-bold text-gray-700">
-                    {lang === 'am' ? 'የይለፍ ቃል (PIN) አያስፈልግም' : 'No PIN required for this staff member'}
+                    {lang === 'am' ? 'ፒን አያስፈልግም' : 'No PIN Required'}
                   </span>
                 </label>
 
-                {!noPinRequired && (
+                {!noPin && (
                   <>
                     <div className="flex items-center justify-between mb-1">
                       <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider">
@@ -3264,7 +3272,7 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
                         type={showPin ? "text" : "password"} 
                         maxLength={4} 
                         pattern="[0-9]{4}" 
-                        required 
+                        required={!noPin} 
                         value={staffPin} 
                         onChange={e => setStaffPin(e.target.value)}
                         placeholder="••••" 
@@ -3284,7 +3292,7 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
                   </>
                 )}
 
-                {noPinRequired && (
+                {noPin && (
                   <p className="text-[10px] text-amber-600 font-medium mt-0.5">
                     {lang === 'am' 
                       ? 'ይህ ሰራተኛ ስሙን ብቻ በመጫን ወደ ተርሚናል ይገባል — ፒን አያስፈልግም።' 

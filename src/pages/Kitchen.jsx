@@ -42,7 +42,8 @@ export default function Kitchen() {
           items: updatedItems,
           updated_at: new Date().toISOString()
         })
-        .eq('id', orderId);
+        .eq('id', orderId)
+        .eq('restaurant_id', restaurant.id);
     } catch (err) {
       console.error('Failed to sync item completion to Supabase:', err);
     }
@@ -206,6 +207,7 @@ export default function Kitchen() {
           updated_at: new Date().toISOString()
         })
         .eq('id', order.id)
+        .eq('restaurant_id', restaurant.id)
         .select()
         .single();
 
@@ -233,6 +235,7 @@ export default function Kitchen() {
   };
 
   const recallOrderToKitchen = async (orderId) => {
+    if (!restaurant?.id) return;
     const { data, error } = await supabase
       .from('orders')
       .update({
@@ -240,6 +243,7 @@ export default function Kitchen() {
         updated_at: new Date().toISOString()
       })
       .eq('id', orderId)
+      .eq('restaurant_id', restaurant.id)
       .select()
       .single();
 
