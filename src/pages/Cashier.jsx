@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTenant } from '../context/TenantContext';
 import { useLanguage } from '../context/LanguageContext';
 import { supabase } from '../lib/supabase';
@@ -7,7 +7,7 @@ import {
   Image as ImageIcon, X, ChevronRight, CheckSquare, 
   Landmark, Lock, Receipt, Smartphone, Check, 
   Plus, Minus, MessageSquare, PlusCircle, ZoomIn, Copy,
-  Upload, Utensils, CheckCircle
+  Upload, Utensils, CheckCircle, Volume2, VolumeX
 } from 'lucide-react';
 import StaffPinAuth from '../components/StaffPinAuth';
 import { copyTextToClipboard } from '../utils/clipboard';
@@ -48,6 +48,25 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   const [settledOrders, setSettledOrders] = useState([]);
   
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Persistent Sound Toggle State
+  const [soundEnabled, setSoundEnabled] = useState(() => {
+    const saved = localStorage.getItem('rms_sound_enabled');
+    return saved !== null ? JSON.parse(saved) : true;
+  });
+
+  const soundEnabledRef = useRef(soundEnabled);
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+
+  const toggleSound = () => {
+    setSoundEnabled(prev => {
+      const next = !prev;
+      localStorage.setItem('rms_sound_enabled', JSON.stringify(next));
+      return next;
+    });
+  };
   // showDigitalModal stores the table_number string (not order id) for table-wide settlement
   const [showDigitalModal, setShowDigitalModal] = useState(null);
 
@@ -110,16 +129,18 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         if (rid && String(rid) !== String(restaurant.id)) return;
 
         // Sound alert for cashier: new orders or payment status changes
-        if (payload.eventType === 'INSERT') {
-          playAlertSound('bill');
-        } else if (payload.eventType === 'UPDATE') {
-          const newPaymentStatus = payload.new?.payment_status;
-          const oldPaymentStatus = payload.old?.payment_status;
-          if (
-            ['requested', 'pending_verification'].includes(newPaymentStatus) &&
-            oldPaymentStatus !== newPaymentStatus
-          ) {
+        if (soundEnabledRef.current) {
+          if (payload.eventType === 'INSERT') {
             playAlertSound('bill');
+          } else if (payload.eventType === 'UPDATE') {
+            const newPaymentStatus = payload.new?.payment_status;
+            const oldPaymentStatus = payload.old?.payment_status;
+            if (
+              ['requested', 'pending_verification'].includes(newPaymentStatus) &&
+              oldPaymentStatus !== newPaymentStatus
+            ) {
+              playAlertSound('bill');
+            }
           }
         }
 
@@ -453,6 +474,18 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                   : (lang === 'am' ? 'ራስ-ሰር ደረሰኝ: ጠፍቷል' : 'Auto-Print: OFF')}
               </span>
             </button>
+            <button 
+              type="button"
+              onClick={toggleSound}
+              title={soundEnabled ? "Mute notification sounds" : "Enable notification sounds"}
+              className="p-2 rounded-xl border border-gray-200 hover:bg-gray-100 dark:border-neutral-700 dark:hover:bg-neutral-800 transition-colors flex items-center justify-center w-10 h-10"
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-5 h-5 text-emerald-600"/>
+              ) : (
+                <VolumeX className="w-5 h-5 text-gray-400"/>
+              )}
+            </button>
             <button onClick={() => setLang(lang === 'en' ? 'am' : 'en')} className="px-3 h-10 bg-white border border-border-tint text-text-dark hover:bg-gray-50 rounded-xl font-bold text-sm transition shadow-sm flex items-center justify-center">
               {lang === 'en' ? 'አማ' : 'EN'}
             </button>
@@ -522,18 +555,32 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={toggleAutoPrint}
-            className={`px-3 py-2 border rounded-xl font-extrabold text-xs transition shadow-2xs flex items-center gap-1.5 shrink-0 ${
-              autoPrint 
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-300' 
-                : 'bg-gray-50 text-gray-500 border-gray-200'
-            }`}
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>{autoPrint ? 'Auto-Print: ON' : 'Auto-Print: OFF'}</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleSound}
+              title={soundEnabled ? "Mute notification sounds" : "Enable notification sounds"}
+              className="p-2 border border-gray-200 hover:bg-gray-100 rounded-xl transition-colors flex items-center justify-center"
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-4 h-4 text-emerald-600"/>
+              ) : (
+                <VolumeX className="w-4 h-4 text-gray-400"/>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={toggleAutoPrint}
+              className={`px-3 py-2 border rounded-xl font-extrabold text-xs transition shadow-2xs flex items-center gap-1.5 shrink-0 ${
+                autoPrint 
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-300' 
+                  : 'bg-gray-50 text-gray-500 border-gray-200'
+              }`}
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>{autoPrint ? 'Auto-Print: ON' : 'Auto-Print: OFF'}</span>
+            </button>
+          </div>
         </div>
       )}
 

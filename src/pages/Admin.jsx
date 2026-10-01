@@ -651,9 +651,65 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
 
   const netProfit = totalRevenue - totalExpensesAmount;
   const isLoss = netProfit < 0;
-  const profitMargin = totalRevenue > 0 ? ((netProfit / totalRevenue) * 100).toFixed(1) : '38.0';
+  const profitMargin = totalRevenue > 0 ? ((netProfit / totalRevenue) * 100).toFixed(1) : '0.0';
   const orderCount = orders.length;
   const avgTicketFormatted = orderCount > 0 ? (totalRevenue / orderCount).toFixed(2) : '0.00';
+
+  // Live KPI calculations
+  const todayStart = useMemo(() => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }, []);
+
+  const todayOrders = useMemo(() => {
+    return orders.filter(o => {
+      if (!o.created_at) return true;
+      return new Date(o.created_at) >= todayStart;
+    });
+  }, [orders, todayStart]);
+
+  // Total Revenue Today: Sum of total_amount for orders where created_at >= today and payment_status = 'paid'
+  const totalRevenueToday = useMemo(() => {
+    return todayOrders
+      .filter(o => o.payment_status === 'paid' || o.status === 'completed' || o.status === 'paid')
+      .reduce((sum, o) => {
+        const amt = Number(o.total_amount) || o?.items?.reduce((s, i) => s + (Number(i?.price) * Number(i?.quantity) || 0), 0) || 0;
+        return sum + amt;
+      }, 0);
+  }, [todayOrders]);
+
+  // Total Orders Today: Count of orders where created_at >= today
+  const totalOrdersToday = todayOrders.length;
+
+  // Active Open Orders: Count of orders where status is in ('pending', 'preparing', 'ready')
+  const activeOpenOrders = useMemo(() => {
+    return orders.filter(o => ['pending', 'preparing', 'in_prep', 'cooking', 'confirmed', 'ready'].includes(o.status)).length;
+  }, [orders]);
+
+  // Average Order Value: Total Revenue Today / Total Orders Today (or 0 if 0 orders)
+  const averageOrderValue = totalOrdersToday > 0 ? (totalRevenueToday / totalOrdersToday) : 0;
+
+  const displayRevenue = useMemo(() => {
+    if (timeframe === 'today') {
+      return totalRevenueToday > 0 ? totalRevenueToday : (metrics.totalRevenue || 0);
+    }
+    return metrics.totalRevenue || 0;
+  }, [timeframe, totalRevenueToday, metrics.totalRevenue]);
+
+  const displayOrders = useMemo(() => {
+    if (timeframe === 'today') {
+      return totalOrdersToday;
+    }
+    return metrics.paidCount || orders.length;
+  }, [timeframe, totalOrdersToday, metrics.paidCount, orders.length]);
+
+  const displayAov = useMemo(() => {
+    if (timeframe === 'today') {
+      return averageOrderValue;
+    }
+    return displayOrders > 0 ? (displayRevenue / displayOrders) : 0;
+  }, [timeframe, averageOrderValue, displayOrders, displayRevenue]);
 
   // Tender breakdowns
   const tenders = metrics.tenders;
@@ -866,82 +922,86 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
 
       {/* KPI METRIC CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
-        {/* Total Revenue */}
+        {/* Total Revenue Today */}
         <div className="bg-white border border-gray-200/80 rounded-2xl p-4 shadow-2xs">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
-              {lang === 'am' ? 'ጠቅላላ ገቢ' : 'Total Revenue'}
+              {timeframe === 'today'
+                ? (lang === 'am' ? 'የዛሬ ጠቅላላ ገቢ' : 'Total Revenue Today')
+                : (lang === 'am' ? 'ጠቅላላ ገቢ' : 'Total Revenue')}
             </span>
             <div className="w-7 h-7 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xs">
               <TrendingUp className="w-3.5 h-3.5" />
             </div>
           </div>
           <h3 className="text-2xl font-black text-gray-950 tracking-tight">
-            {totalRevenue.toLocaleString()} Br
+            {displayRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Br
           </h3>
           <div className="flex items-center gap-1 mt-1">
-            <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">+14.2%</span>
-            <span className="text-[10px] text-gray-400">{lang === 'am' ? 'ከዕቅድ አንጻር' : 'vs target'}</span>
+            <span className="text-[10px] font-bold text-gray-400">
+              {lang === 'am' ? 'ከተከፈሉ ትዕዛዞች' : 'Paid settlements'}
+            </span>
           </div>
         </div>
 
-        {/* Net Profit */}
+        {/* Total Orders Today */}
         <div className="bg-white border border-gray-200/80 rounded-2xl p-4 shadow-2xs">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
-              {lang === 'am' ? 'የተጣራ ትርፍ' : 'Net Profit'}
-            </span>
-            <div className={`w-7 h-7 rounded-xl flex items-center justify-center text-xs ${isLoss ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-600'}`}>
-              <Coins className="w-3.5 h-3.5" />
-            </div>
-          </div>
-          <h3 className={`text-2xl font-black tracking-tight ${isLoss ? 'text-red-600' : 'text-emerald-600'}`}>
-            {isLoss ? '-' : ''}{Math.abs(netProfit).toLocaleString()} Br
-          </h3>
-          <div className="flex items-center gap-1.5 mt-1">
-            <span className={`text-[10px] font-bold ${isLoss ? 'text-red-500' : 'text-emerald-500'}`}>
-              {isLoss ? (lang === 'am' ? 'የጊዜው ኪሳራ' : 'Net Loss for Period') : (lang === 'am' ? 'የስራ ማስኬጃ ትርፍ' : 'Operating Profit')}
-            </span>
-            <span className="text-[10px] font-extrabold text-gray-400">({profitMargin}%)</span>
-          </div>
-        </div>
-
-        {/* Total Orders */}
-        <div className="bg-white border border-gray-200/80 rounded-2xl p-4 shadow-2xs">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
-              {lang === 'am' ? 'ጠቅላላ ትዕዛዞች' : 'Total Orders'}
+              {timeframe === 'today'
+                ? (lang === 'am' ? 'የዛሬ ጠቅላላ ትዕዛዞች' : 'Total Orders Today')
+                : (lang === 'am' ? 'ጠቅላላ ትዕዛዞች' : 'Total Orders')}
             </span>
             <div className="w-7 h-7 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-xs">
               <Receipt className="w-3.5 h-3.5" />
             </div>
           </div>
           <h3 className="text-2xl font-black text-gray-950 tracking-tight">
-            {orderCount}
+            {displayOrders}
           </h3>
           <div className="flex items-center gap-1 mt-1">
-            <span className="text-[10px] font-bold text-gray-500">
-              Avg Ticket: ETB {avgTicketFormatted}
+            <span className="text-[10px] font-bold text-gray-400">
+              {lang === 'am' ? 'በሲስተም የተመዘገቡ' : 'Logged in system'}
             </span>
           </div>
         </div>
 
-        {/* Total Expenses */}
+        {/* Active Open Orders */}
         <div className="bg-white border border-gray-200/80 rounded-2xl p-4 shadow-2xs">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
-              {lang === 'am' ? 'ጠቅላላ ወጪዎች' : 'Total Expenses'}
+              {lang === 'am' ? 'ንቁ ክፍት ትዕዛዞች' : 'Active Open Orders'}
             </span>
-            <div className="w-7 h-7 rounded-xl bg-red-50 text-red-600 flex items-center justify-center text-xs">
-              <TrendingUp className="w-3.5 h-3.5 rotate-180" />
+            <div className="w-7 h-7 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xs">
+              <Clock className="w-3.5 h-3.5" />
             </div>
           </div>
-          <h3 className="text-2xl font-black text-red-600 tracking-tight">
-            {totalExpensesAmount.toLocaleString()} Br
+          <h3 className="text-2xl font-black text-amber-600 tracking-tight">
+            {activeOpenOrders}
           </h3>
           <div className="flex items-center gap-1 mt-1">
             <span className="text-[10px] font-bold text-gray-400">
-              {lang === 'am' ? 'ወጪ እና አቅርቦቶች' : 'Outflow & Supplies'}
+              {lang === 'am' ? 'በዝግጅት እና በመጠባበቅ ላይ' : 'Pending, preparing & ready'}
+            </span>
+          </div>
+        </div>
+
+        {/* Average Order Value */}
+        <div className="bg-white border border-gray-200/80 rounded-2xl p-4 shadow-2xs">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+              {lang === 'am' ? 'አማካይ የትዕዛዝ ዋጋ' : 'Average Order Value'}
+            </span>
+            <div className="w-7 h-7 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-xs">
+              <Coins className="w-3.5 h-3.5" />
+            </div>
+          </div>
+          <h3 className="text-2xl font-black text-gray-950 tracking-tight">
+            {displayAov.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Br
+          </h3>
+          <div className="flex items-center gap-1 mt-1">
+            <span className="text-[10px] font-bold text-gray-400">
+              {lang === 'am' ? 'በአንድ ትዕዛዝ አማካይ' : 'Revenue per order'}
             </span>
           </div>
         </div>

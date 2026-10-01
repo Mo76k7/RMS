@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTenant } from '../context/TenantContext';
 import { useLanguage } from '../context/LanguageContext';
 import { supabase } from '../lib/supabase';
@@ -8,7 +8,7 @@ import {
   MenuSquare, Receipt, BellRing, CheckCircle, Plus, Minus, Search,
   Utensils, Lock, Image as ImageIcon, Check, SlidersHorizontal, ChevronRight, Clock, PlusCircle, MessageSquare,
   HelpCircle, Droplets, MoreHorizontal, ClipboardCheck, X, Camera, Copy, CheckSquare, Upload, ArrowLeft,
-  Banknote, Smartphone, Building2, CheckCheck, BellOff, HandCoins, FileImage
+  Banknote, Smartphone, Building2, CheckCheck, BellOff, HandCoins, FileImage, Volume2, VolumeX
 } from 'lucide-react';
 import StaffPinAuth from '../components/StaffPinAuth';
 import { timeAgo } from '../utils/time';
@@ -53,7 +53,27 @@ export default function Waiter() {
   // Confirmation Modals State
   const [confirmAction, setConfirmAction] = useState(null); // { type: 'serve' | 'pay' | 'call', payload: any }
 
+  // Persistent Sound Toggle State
+  const [soundEnabled, setSoundEnabled] = useState(() => {
+    const saved = localStorage.getItem('rms_sound_enabled');
+    return saved !== null ? JSON.parse(saved) : true;
+  });
+
+  const soundEnabledRef = useRef(soundEnabled);
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+
+  const toggleSound = () => {
+    setSoundEnabled(prev => {
+      const next = !prev;
+      localStorage.setItem('rms_sound_enabled', JSON.stringify(next));
+      return next;
+    });
+  };
+
   const playReadyChime = () => {
+    if (!soundEnabledRef.current) return;
     try {
       playAlertSound('ping');
       if ('vibrate' in navigator) navigator.vibrate([150, 80, 150]);
@@ -162,7 +182,9 @@ export default function Waiter() {
         const rid = payload.new?.restaurant_id ?? payload.old?.restaurant_id;
         if (rid && String(rid) !== String(restaurant.id)) return;
         if (payload.eventType === 'INSERT' && payload.new?.status === 'pending') {
-          playAlertSound('ping');
+          if (soundEnabledRef.current) {
+            playAlertSound('ping');
+          }
           if ('vibrate' in navigator) navigator.vibrate([200, 100, 200]);
         }
         fetchCalls();
@@ -415,6 +437,18 @@ export default function Waiter() {
           </div>
 
           <div className="flex gap-2">
+            <button 
+              type="button"
+              onClick={toggleSound}
+              title={soundEnabled ? "Mute notification sounds" : "Enable notification sounds"}
+              className="p-2 rounded-xl border border-gray-200 hover:bg-gray-100 dark:border-neutral-700 dark:hover:bg-neutral-800 transition-colors flex items-center justify-center w-10 h-10"
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-5 h-5 text-emerald-600"/>
+              ) : (
+                <VolumeX className="w-5 h-5 text-gray-400"/>
+              )}
+            </button>
             <button onClick={() => setLang(lang === 'en' ? 'am' : 'en')} className="px-3 h-10 bg-white border border-border-tint text-text-dark hover:bg-gray-50 rounded-xl font-bold text-sm shadow-sm flex items-center justify-center">
               {lang === 'en' ? 'አማ' : 'EN'}
             </button>
