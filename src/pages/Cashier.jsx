@@ -12,6 +12,7 @@ import {
 import StaffPinAuth from '../components/StaffPinAuth';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { timeAgo } from '../utils/time';
+import { playAlertSound } from '../utils/audio';
 
 function PaymentMethodBadge({ method }) {
   const map = {
@@ -107,6 +108,21 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
         const rid = payload.new?.restaurant_id ?? payload.old?.restaurant_id;
         if (rid && String(rid) !== String(restaurant.id)) return;
+
+        // Sound alert for cashier: new orders or payment status changes
+        if (payload.eventType === 'INSERT') {
+          playAlertSound('bill');
+        } else if (payload.eventType === 'UPDATE') {
+          const newPaymentStatus = payload.new?.payment_status;
+          const oldPaymentStatus = payload.old?.payment_status;
+          if (
+            ['requested', 'pending_verification'].includes(newPaymentStatus) &&
+            oldPaymentStatus !== newPaymentStatus
+          ) {
+            playAlertSound('bill');
+          }
+        }
+
         fetchOrders();
       })
       .subscribe((status) => {

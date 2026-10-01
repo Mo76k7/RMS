@@ -13,6 +13,7 @@ import {
 import StaffPinAuth from '../components/StaffPinAuth';
 import { timeAgo } from '../utils/time';
 import { queueOfflineOrder, isNetworkError, syncPendingOrders } from '../utils/orderQueue';
+import { playAlertSound } from '../utils/audio';
 
 function getCallTypeLabel(type, lang) {
   const map = { help: { en: 'Need Help', am: 'እርዳታ ያስፈልጋል' }, bill: { en: 'Request Bill', am: 'ሂሳብ ይፈልጋል' }, water: { en: 'Need Water', am: 'ውሃ ይፈልጋል' }, more: { en: 'Order More', am: 'ተጨማሪ ማዘዝ' }, other: { en: 'Other', am: 'ሌላ' } };
@@ -54,20 +55,7 @@ export default function Waiter() {
 
   const playReadyChime = () => {
     try {
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContext) return;
-      const ctx = new AudioContext();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
-      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.15);
-      gain.setValueAtTime(0.3, ctx.currentTime);
-      gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.5);
+      playAlertSound('ping');
       if ('vibrate' in navigator) navigator.vibrate([150, 80, 150]);
     } catch (e) {
       console.log('Audio chime error:', e);
@@ -174,6 +162,7 @@ export default function Waiter() {
         const rid = payload.new?.restaurant_id ?? payload.old?.restaurant_id;
         if (rid && String(rid) !== String(restaurant.id)) return;
         if (payload.eventType === 'INSERT' && payload.new?.status === 'pending') {
+          playAlertSound('ping');
           if ('vibrate' in navigator) navigator.vibrate([200, 100, 200]);
         }
         fetchCalls();

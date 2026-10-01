@@ -1505,6 +1505,21 @@ function MenuQRStudio({ restaurant, categories = [], menuItems = [], onUpdate, l
             </button>
           </div>
 
+          {/* Total Menu Items Secondary Summary Badge */}
+          <div className="bg-white border border-gray-200/80 rounded-2xl px-4 py-2.5 flex items-center justify-between shadow-2xs">
+            <div className="flex items-center gap-2">
+              <Utensils className="w-4 h-4 text-orange-500" />
+              <span className="text-xs font-bold text-gray-700">
+                {lang === 'am' 
+                  ? `ጠቅላላ ምግቦች፡ ${menuItems.length} በ ${categories.length} ምድቦች ውስጥ` 
+                  : `Total Items: ${menuItems.length} across ${categories.length} categories`}
+              </span>
+            </div>
+            <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-orange-100 text-orange-700">
+              {menuItems.length} {lang === 'am' ? 'ምግቦች' : 'Items'}
+            </span>
+          </div>
+
           {/* Categories Filter Bar */}
           <div className="flex items-center gap-2">
             <button
@@ -1675,7 +1690,7 @@ function MenuQRStudio({ restaurant, categories = [], menuItems = [], onUpdate, l
           {/* BRANDED QR CARDS GRID (Acrylic Stand Style) */}
           <div id="printableQrArea" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {tablesList.map(tableNo => {
-              const qrUrl = `${qrConfig.baseUrl}/menu?table=${tableNo}`;
+              const tableUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}/${restaurant?.slug || ''}/menu?table=${tableNo}`;
               return (
                 <div 
                   key={tableNo} 
@@ -1697,15 +1712,28 @@ function MenuQRStudio({ restaurant, categories = [], menuItems = [], onUpdate, l
                   </div>
 
                   {/* QR Box */}
-                  <div className="p-3 bg-white rounded-2xl border border-gray-100 shadow-xs mb-3 flex items-center justify-center">
+                  <div className="p-3 bg-white rounded-2xl border border-gray-100 shadow-xs mb-2 flex items-center justify-center">
                     <QRCodeSVG
                       id={`qr-code-svg-${tableNo}`}
-                      value={qrUrl}
-                      size={140}
+                      value={tableUrl}
+                      size={180}
                       fgColor={qrConfig.fgColor}
                       level="H"
                       includeMargin={false}
                     />
+                  </div>
+
+                  {/* Dynamic Table URL Display */}
+                  <div className="w-full mb-3 px-2">
+                    <a
+                      href={tableUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[10.5px] font-mono text-gray-500 hover:text-orange-600 transition break-all line-clamp-1 block underline decoration-gray-300"
+                      title={tableUrl}
+                    >
+                      {tableUrl}
+                    </a>
                   </div>
 
                   {/* Tagline */}

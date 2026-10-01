@@ -1456,7 +1456,7 @@ const App = () => {
                 </div>
               </div>
               <div className="flex items-center space-x-1.5 text-xs font-semibold bg-white/10 px-3 py-1.5 rounded-xl">
-                <span>{lang === 'am' ? 'ወደ ክፍያ ሂድ' : 'Proceed to Pay'}</span>
+                <span>{lang === 'am' ? 'ትዕዛዝ ላክ' : 'Send Order'}</span>
                 <ChevronRight className="w-4 h-4" />
               </div>
             </div>
@@ -1634,7 +1634,7 @@ const App = () => {
                   disabled={isSubmittingOrder || cart.length === 0}
                   className="w-full bg-[#143d2b] hover:bg-[#0e2c1f] text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 disabled:opacity-60 transition-all"
                 >
-                  {isSubmittingOrder ? <><Loader2 className="w-4 h-4 animate-spin" /> Sending...</> : <><ChefHat className="w-4 h-4" /> {t('confirmSend')}</>}
+                  {isSubmittingOrder ? <><Loader2 className="w-4 h-4 animate-spin" /> {lang === 'am' ? 'በመላክ ላይ...' : 'Sending...'}</> : <><ChefHat className="w-4 h-4" /> {lang === 'am' ? 'ትዕዛዝ ላክ' : 'Send Order'}</>}
                 </button>
                 <button
                   onClick={closeCartModal}
@@ -2122,8 +2122,8 @@ const MenuTab = ({
         ) : (
           filteredItems.map((item) => {
             const title = lang === 'am' && (item.name_am || item.nameAm) ? (item.name_am || item.nameAm) : (item.name_en || item.nameEn || item.name || item.nameAm);
-            const desc = lang === 'am' && (item.description_am || item.desc) ? (item.description_am || item.desc) : (item.description_en || item.desc || item.description);
             const imageUrl = item.image_url || item.img;
+            const cartItem = cart.find(c => c.id === item.id || c.itemId === item.id);
 
             const handleAddToCart = (targetItem) => {
               if (!targetItem) return;
@@ -2133,6 +2133,14 @@ const MenuTab = ({
                 openFoodDetailModal(itemId);
               } else {
                 addToCart(itemId, 1, { addOns: [], notes: '' });
+              }
+            };
+
+            const updateQuantity = (itemId, delta) => {
+              if (delta > 0) {
+                handleAddToCart(itemId);
+              } else {
+                decrementAnyCartLine(itemId);
               }
             };
 
@@ -2163,9 +2171,11 @@ const MenuTab = ({
                   <h3 className="font-extrabold text-[14px] leading-snug text-gray-950 truncate">
                     {title}
                   </h3>
-                  <p className="text-[11.5px] text-gray-400 font-normal leading-tight mt-0.5 line-clamp-2">
-                    {desc || (lang === 'am' ? 'ትኩስ የተዘጋጀ' : 'Freshly prepared daily.')}
-                  </p>
+                  {(item.description || item.description_am) && (
+                    <p className="text-xs text-gray-500 line-clamp-2 mt-0.5">
+                      {lang === 'am' ? (item.description_am || item.description) : (item.description || item.description_am)}
+                    </p>
+                  )}
                   <div className="mt-2">
                     <span className="text-[13px] font-extrabold tracking-tight" style={{ color: brand.primary || '#143D2B' }}>
                       {Number(item.price || 0).toLocaleString()} {lang === 'am' ? 'ብር' : 'Br'}
@@ -2173,19 +2183,41 @@ const MenuTab = ({
                   </div>
                 </div>
 
-                {/* Right: Circular '+' Add Button */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleAddToCart(item);
-                  }}
-                  aria-label={`Add ${title}`}
-                  className="w-8 h-8 rounded-full text-white flex items-center justify-center shrink-0 shadow-xs active:scale-90 transition-transform mr-1 cursor-pointer border-0"
-                  style={{ backgroundColor: brand.primary || '#143D2B', color: '#FFFFFF' }}
-                >
-                  <Plus className="w-4 h-4 stroke-[2.6]" />
-                </button>
+                {/* Right: Stepper or Circular '+' Add Button */}
+                {cartItem && cartItem.quantity > 0 ? (
+                  <div className="flex items-center gap-2 bg-orange-50 border border-orange-200 rounded-full px-2 py-1 shrink-0 mr-1">
+                    <button 
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); updateQuantity(item.id, -1); }}
+                      className="w-6 h-6 rounded-full bg-white shadow-sm flex items-center justify-center font-bold text-orange-600 hover:bg-orange-100"
+                    >
+                      -
+                    </button>
+                    <span className="text-xs font-black text-orange-950 px-1">
+                      {cartItem.quantity}
+                    </span>
+                    <button 
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); updateQuantity(item.id, 1); }}
+                      className="w-6 h-6 rounded-full bg-[#E5601F] text-white shadow-sm flex items-center justify-center font-bold hover:bg-orange-700"
+                    >
+                      +
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleAddToCart(item);
+                    }}
+                    aria-label={`Add ${title}`}
+                    className="w-8 h-8 rounded-full text-white flex items-center justify-center shrink-0 shadow-xs active:scale-90 transition-transform mr-1 cursor-pointer border-0"
+                    style={{ backgroundColor: brand.primary || '#143D2B', color: '#FFFFFF' }}
+                  >
+                    <Plus className="w-4 h-4 stroke-[2.6]" />
+                  </button>
+                )}
               </div>
             );
           })
