@@ -489,23 +489,38 @@ const App = () => {
             return acc;
           }, {});
 
-          const mappedItems = itemRes.data.map(item => ({
-            id: item.id,
-            nameEn: item.name_en,
-            nameAm: item.name_am || item.name_en,
-            price: parseFloat(item.price),
-            desc: item.description,
-            img: item.image_url || null,
-            category: item.category_id,
-            isPopular: item.is_popular,
-            isAvailable: item.is_available,
-            estimatedTime: item.estimated_prep_time || 15,
-            addOns: (addonsByItem[item.id] || []).map(a => ({
-              id: a.id,
-              name: a.name_en,
-              price: parseFloat(a.price)
-            }))
-          }));
+          const mappedItems = itemRes.data.map(item => {
+            const desc = item.description || item.description_en || item.desc || '';
+            const descAm = item.description_am || item.desc_am || '';
+            const nameEn = item.name_en || item.name || '';
+            const nameAm = item.name_am || item.nameAm || nameEn;
+
+            return {
+              ...item,
+              id: item.id,
+              name: nameEn,
+              nameEn: nameEn,
+              nameAm: nameAm,
+              name_en: nameEn,
+              name_am: nameAm,
+              price: parseFloat(item.price) || 0,
+              desc: desc,
+              description: desc,
+              description_en: item.description_en || desc,
+              description_am: descAm,
+              img: item.image_url || item.img || null,
+              image_url: item.image_url || item.img || null,
+              category: item.category_id,
+              isPopular: item.is_popular,
+              isAvailable: item.is_available,
+              estimatedTime: item.estimated_prep_time || 15,
+              addOns: (addonsByItem[item.id] || []).map(a => ({
+                id: a.id,
+                name: a.name_en || a.name,
+                price: parseFloat(a.price) || 0
+              }))
+            };
+          });
           setMenuItems(mappedItems);
         }
 
@@ -678,9 +693,10 @@ const App = () => {
       const query = searchQuery.trim().toLowerCase();
       items = items.filter(
         (i) =>
-          (i.nameEn || '').toLowerCase().includes(query) ||
-          (i.nameAm || '').includes(query) ||
-          (i.desc || '').toLowerCase().includes(query)
+          (i.nameEn || i.name || '').toLowerCase().includes(query) ||
+          (i.nameAm || i.name_am || '').includes(query) ||
+          (i.description || i.desc || '').toLowerCase().includes(query) ||
+          (i.description_am || '').includes(query)
       );
     }
     return items;
@@ -1662,7 +1678,13 @@ const App = () => {
                   <div className="flex-1">
                     <h2 className="text-lg font-black text-[#1E1E1E] leading-tight">{lang === 'en' ? foodDetail.item.nameEn : foodDetail.item.nameAm}</h2>
                     <p className="text-sm font-bold text-[#143d2b]">{lang === 'en' ? foodDetail.item.nameAm : foodDetail.item.nameEn}</p>
-                    <p className="text-xs text-gray-500 font-medium mt-1">{foodDetail.item.desc}</p>
+                    {(foodDetail.item.description || foodDetail.item.description_am || foodDetail.item.desc) && (
+                      <p className="text-xs text-gray-500 font-medium mt-1">
+                        {lang === 'am'
+                          ? (foodDetail.item.description_am || foodDetail.item.description || foodDetail.item.desc)
+                          : (foodDetail.item.description || foodDetail.item.description_am || foodDetail.item.desc)}
+                      </p>
+                    )}
                     <div className="flex items-center gap-2 mt-2">
                       <span className="font-mono font-black text-xl text-[#143d2b]">{foodDetail.item.price.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
                       <span className="text-[10px] font-bold text-gray-400 flex items-center gap-0.5"><Clock className="w-3 h-3" /> {foodDetail.item.estimatedTime} min</span>
@@ -2168,12 +2190,17 @@ const MenuTab = ({
 
                 {/* Middle: Dish Text & Price */}
                 <div className="flex-1 min-w-0 px-3 py-0.5">
-                  <h3 className="font-extrabold text-[14px] leading-snug text-gray-950 truncate">
-                    {title}
+                  {/* Item Title */}
+                  <h3 className="font-bold text-gray-900 text-sm sm:text-base leading-snug">
+                    {lang === 'am' ? (item.name_am || item.name) : (item.name || item.name_am)}
                   </h3>
+
+                  {/* Item Description */}
                   {(item.description || item.description_am) && (
-                    <p className="text-xs text-gray-500 line-clamp-2 mt-0.5">
-                      {lang === 'am' ? (item.description_am || item.description) : (item.description || item.description_am)}
+                    <p className="text-xs text-gray-500 line-clamp-2 mt-0.5 mb-1 leading-relaxed">
+                      {lang === 'am'
+                        ? (item.description_am || item.description)
+                        : (item.description || item.description_am)}
                     </p>
                   )}
                   <div className="mt-2">
