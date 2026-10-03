@@ -18,6 +18,7 @@ import {
   Filter, ChevronDown, CheckSquare, Square, FolderPlus, ShoppingCart, ShoppingBag,
   Layers, UserPlus, FileText, ArrowRightLeft, Flame, Coffee, Percent
 } from 'lucide-react';
+import heroBanner from '../assets/hero.png';
 
 // =============================================================================
 // ROOT ADMIN COMPONENT
@@ -3466,6 +3467,7 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
   const [ledgerFilter, setLedgerFilter] = useState('all'); // 'all' | 'expense' | 'income'
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [isInflowModalOpen, setIsInflowModalOpen] = useState(false);
+  const setShowInflowModal = setIsInflowModalOpen;
   const [isCashAuditModalOpen, setIsCashAuditModalOpen] = useState(false);
   const [isTenderEditModalOpen, setIsTenderEditModalOpen] = useState(false);
   const [selectedTenderKey, setSelectedTenderKey] = useState('telebirr');
@@ -3617,32 +3619,39 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
 
   return (
     <div className="space-y-4">
-      {/* Top Action Buttons */}
-      <div className="grid grid-cols-2 gap-3">
-        <button
-          onClick={() => setIsExpenseModalOpen(true)}
-          className="bg-red-50 hover:bg-red-100 text-red-700 font-bold text-sm py-3 px-4 rounded-2xl flex items-center justify-center gap-2 border border-red-200/80 transition active:scale-[0.98]"
+      {/* Wood / Textured Header Banner Container */}
+      {(restaurant?.hero_image_url || restaurant?.banner_url || heroBanner) && (
+        <div className="relative w-full overflow-hidden rounded-2xl mb-4">
+          <img 
+            src={restaurant?.hero_image_url || restaurant?.banner_url || heroBanner} 
+            alt="Finances & Ledger" 
+            className="w-full h-28 sm:h-36 object-cover rounded-2xl" 
+          />
+        </div>
+      )}
+
+      {/* Header Actions */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+        <div>
+          <h2 className="text-xl font-bold text-gray-900 dark:text-white">Finances & Ledger</h2>
+          <p className="text-xs text-gray-500">Realtime operating cash flow & reconciliation</p>
+        </div>
+        <button 
+          onClick={() => setShowInflowModal(true)}
+          className="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-semibold hover:bg-emerald-100"
         >
-          <ArrowUpRight className="w-4 h-4 text-red-600" />
-          <span>{lang === 'am' ? '- ወጪ መዝግብ' : '- Record Expense'}</span>
-        </button>
-        <button
-          onClick={() => setIsInflowModalOpen(true)}
-          className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-sm py-3 px-4 rounded-2xl flex items-center justify-center gap-2 border border-emerald-200/80 transition active:scale-[0.98]"
-        >
-          <ArrowDownLeft className="w-4 h-4 text-emerald-600" />
-          <span>{lang === 'am' ? '+ ገቢ መዝግብ' : '+ Add Inflow'}</span>
+          <span>↓</span> + Add Inflow
         </button>
       </div>
 
       {/* NET OPERATING CASH FLOW SUMMARY CARD */}
-      <div className="bg-white border border-gray-200/80 rounded-3xl p-5 shadow-2xs space-y-3">
+      <div className="w-full bg-white dark:bg-neutral-900 border border-gray-100 dark:border-neutral-800 rounded-2xl p-5 shadow-sm mb-6 space-y-3">
         <div className="flex items-center justify-between">
           <div>
             <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block">
               {lang === 'am' ? 'የዕለቱ የተጣራ ጥሬ ገንዘብ ፍሰት' : 'Net Operating Cash Flow'}
             </span>
-            <h2 className="text-2xl font-black text-gray-900 mt-0.5 tracking-tight">
+            <h2 className="text-2xl font-black text-gray-900 dark:text-white mt-0.5 tracking-tight">
               {netOperatingCash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Br
             </h2>
           </div>
@@ -3651,7 +3660,7 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-gray-100">
+        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-gray-100 dark:border-neutral-800">
           <div className="p-2.5 rounded-xl bg-emerald-50/50 border border-emerald-100">
             <span className="text-[10px] font-bold text-emerald-700 uppercase block">
               {lang === 'am' ? 'ጠቅላላ ገቢ (Inflow)' : 'Collections (Inflow)'}
@@ -3660,10 +3669,19 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
               +{(totalCollections + totalInflows).toLocaleString(undefined, { minimumFractionDigits: 2 })} Br
             </h4>
           </div>
-          <div className="p-2.5 rounded-xl bg-red-50/50 border border-red-100">
-            <span className="text-[10px] font-bold text-red-700 uppercase block">
-              {lang === 'am' ? 'ጠቅላላ ወጪ (Outflow)' : 'Expenses (Outflow)'}
-            </span>
+          <div 
+            onClick={() => setIsExpenseModalOpen(true)}
+            className="p-2.5 rounded-xl bg-red-50/50 border border-red-100 cursor-pointer hover:bg-red-100/60 transition"
+            title={lang === 'am' ? 'ወጪ መዝግብ' : 'Record Expense'}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold text-red-700 uppercase block">
+                {lang === 'am' ? 'ጠቅላላ ወጪ (Outflow)' : 'Expenses (Outflow)'}
+              </span>
+              <span className="text-[10px] font-bold text-red-600 underline">
+                {lang === 'am' ? '+ ወጪ' : '+ Record'}
+              </span>
+            </div>
             <h4 className="text-sm font-extrabold text-red-800 mt-0.5">
               -{totalExpenses.toLocaleString(undefined, { minimumFractionDigits: 2 })} Br
             </h4>
@@ -3770,7 +3788,16 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
               {lang === 'am' ? 'ማንኛውንም መዝገብ ለማስተካከል ይጫኑ' : 'Tap any record to inspect or delete'}
             </p>
           </div>
-          <span className="text-[11px] font-bold text-gray-400">{filteredLedger.length} records</span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setIsExpenseModalOpen(true)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 bg-red-50 text-red-700 border border-red-200 rounded-xl text-xs font-semibold hover:bg-red-100 transition active:scale-95"
+            >
+              <ArrowUpRight className="w-3.5 h-3.5" />
+              <span>{lang === 'am' ? '- ወጪ መዝግብ' : '- Record Expense'}</span>
+            </button>
+            <span className="text-[11px] font-bold text-gray-400">{filteredLedger.length} records</span>
+          </div>
         </div>
 
         {/* Filter Pills */}
