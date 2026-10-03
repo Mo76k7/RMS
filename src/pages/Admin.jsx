@@ -18,7 +18,6 @@ import {
   Filter, ChevronDown, CheckSquare, Square, FolderPlus, ShoppingCart, ShoppingBag,
   Layers, UserPlus, FileText, ArrowRightLeft, Flame, Coffee, Percent
 } from 'lucide-react';
-import heroBanner from '../assets/hero.png';
 
 // =============================================================================
 // ROOT ADMIN COMPONENT
@@ -3619,29 +3618,23 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
 
   return (
     <div className="space-y-4">
-      {/* Wood / Textured Header Banner Container */}
-      {(restaurant?.hero_image_url || restaurant?.banner_url || heroBanner) && (
-        <div className="relative w-full overflow-hidden rounded-2xl mb-4">
-          <img 
-            src={restaurant?.hero_image_url || restaurant?.banner_url || heroBanner} 
-            alt="Finances & Ledger" 
-            className="w-full h-28 sm:h-36 object-cover rounded-2xl" 
-          />
-        </div>
-      )}
-
-      {/* Header Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
         <div>
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white">Finances & Ledger</h2>
-          <p className="text-xs text-gray-500">Realtime operating cash flow & reconciliation</p>
+          <h1 className="text-xl sm:text-2xl font-black text-gray-900 dark:text-white tracking-tight">
+            Finances & Ledger
+          </h1>
+          <p className="text-xs text-gray-500 dark:text-neutral-400 mt-0.5">
+            Realtime cash flow, digital tenders, and expense reconciliation
+          </p>
         </div>
-        <button 
-          onClick={() => setShowInflowModal(true)}
-          className="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-semibold hover:bg-emerald-100"
-        >
-          <span>↓</span> + Add Inflow
-        </button>
+        <div className="flex items-center gap-2">
+          <button 
+            onClick={() => setShowInflowModal(true)}
+            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1.5"
+          >
+            <span>+</span> Add Inflow
+          </button>
+        </div>
       </div>
 
       {/* NET OPERATING CASH FLOW SUMMARY CARD */}
