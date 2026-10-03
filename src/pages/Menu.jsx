@@ -1954,6 +1954,7 @@ const MenuTab = ({
   const templateId = restaurant?.template_id || restaurant?.dna_config?.template || 'nordic_oat';
   const defaultTemplate = CURATED_TEMPLATES.find(t => t.id === templateId) || CURATED_TEMPLATES[0];
   const brand = restaurant?.brand_colors || propBrand || defaultTemplate.colors;
+  const layoutStyle = restaurant?.menu_layout_style || 'row';
 
   const filteredItems = getFilteredMenuItems();
   const cartItemCount = cart.reduce((sum, line) => sum + (line.quantity || 1), 0);
@@ -2130,95 +2131,168 @@ const MenuTab = ({
       </div>
 
       {/* ========================================================================= */}
-      {/* 3. MINIMAL DISH LIST CARDS                                                */}
+      {/* 3. DISH ITEMS CONTAINER (DYNAMIC LAYOUT: ROW VS 2-COL GRID)               */}
       {/* ========================================================================= */}
-      <div className="space-y-3 mb-28">
+      <div className="mb-28">
         {filteredItems.length === 0 ? (
           <div className="py-16 text-center text-gray-400 text-xs">
             {lang === 'am' ? 'በዚህ ክፍል ውስጥ ምንም ምግብ አልተገኘም።' : 'No dishes available in this section.'}
           </div>
         ) : (
-          filteredItems.map((item) => {
-            const cartItem = cart.find(c => c.id === item.id || c.itemId === item.id);
+          <div className={layoutStyle === 'grid' ? "grid grid-cols-2 gap-2.5" : "flex flex-col gap-3"}>
+            {filteredItems.map((item) => {
+              const cartItem = cart.find(c => c.id === item.id || c.itemId === item.id);
 
-            const updateQuantity = (itemId, delta) => {
-              if (delta > 0) {
-                addToCart(item);
-              } else {
-                decrementAnyCartLine(itemId);
-              }
-            };
+              const updateQuantity = (itemId, delta) => {
+                if (delta > 0) {
+                  addToCart(item);
+                } else {
+                  decrementAnyCartLine(itemId);
+                }
+              };
 
-            return (
-              <div 
-                key={item.id}
-                onClick={() => openFoodDetailModal(item.id)}
-                className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden flex items-stretch h-36 w-full mb-3 cursor-pointer"
-              >
-                {/* Flush Left Image - Zero padding, zero gap, flush to top/bottom/left edges */}
-                <div className="w-[38%] shrink-0 h-full relative bg-gray-50 overflow-hidden">
-                  <img 
-                    src={item.image_url || '/placeholder-dish.png'} 
-                    alt={item.name} 
-                    className="w-full h-full object-cover"
-                    loading="lazy"
-                  />
-                </div>
-
-                {/* Right Info Section - White background, crisp dark typography */}
-                <div className="flex-1 min-w-0 p-3 flex flex-col justify-between">
-                  <div>
-                    <h3 className="font-bold text-gray-900 text-sm leading-tight truncate">
-                      {lang === 'am' ? (item.name_am || item.name) : (item.name || item.name_am)}
-                    </h3>
-                    
-                    {(item.description || item.description_am) && (
-                      <p className="text-[11px] text-gray-500 line-clamp-2 mt-1 leading-snug">
-                        {lang === 'am' ? (item.description_am || item.description) : (item.description || item.description_am)}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-between pt-1">
-                    <div className="text-sm font-black text-gray-900">
-                      {item.price} <span className="text-[11px] font-normal text-gray-500">Br</span>
+              if (layoutStyle === 'grid') {
+                return (
+                  <div 
+                    key={item.id}
+                    onClick={() => openFoodDetailModal(item.id)}
+                    className="bg-white border border-gray-100 rounded-2xl shadow-xs overflow-hidden flex flex-col justify-between cursor-pointer"
+                  >
+                    {/* Top Image: Fixed aspect ratio, full width */}
+                    <div className="relative w-full aspect-square bg-gray-50 overflow-hidden">
+                      <img 
+                        src={item.image_url || '/placeholder-dish.png'} 
+                        alt={item.name} 
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                      />
                     </div>
 
-                    {/* Stepper or Add Button */}
-                    {cartItem ? (
-                      <div className="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-2 py-1">
-                        <button 
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); updateQuantity(item.id, -1); }}
-                          className="w-6 h-6 rounded-lg bg-white text-emerald-800 border border-emerald-100 flex items-center justify-center font-bold text-xs shadow-xs active:scale-95"
-                        >
-                          -
-                        </button>
-                        <span className="text-xs font-black text-emerald-950 min-w-3 text-center">
-                          {cartItem.quantity}
-                        </span>
-                        <button 
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); updateQuantity(item.id, 1); }}
-                          className="w-6 h-6 rounded-lg bg-[#144734] text-white flex items-center justify-center font-bold text-xs shadow-xs active:scale-95"
-                        >
-                          +
-                        </button>
+                    {/* Bottom Details */}
+                    <div className="p-2.5 flex flex-col justify-between flex-1">
+                      <div>
+                        <h3 className="font-bold text-gray-900 text-xs sm:text-sm line-clamp-1 leading-tight">
+                          {lang === 'am' ? (item.name_am || item.name) : (item.name || item.name_am)}
+                        </h3>
+                        {(item.description || item.description_am) && (
+                          <p className="text-[10px] text-gray-500 line-clamp-1 mt-0.5 leading-snug">
+                            {lang === 'am' ? (item.description_am || item.description) : (item.description || item.description_am)}
+                          </p>
+                        )}
                       </div>
-                    ) : (
-                      <button 
-                        type="button"
-                        onClick={(e) => { e.stopPropagation(); addToCart(item); }}
-                        className="px-3.5 py-1.5 bg-[#144734] hover:bg-[#0f3627] text-white text-xs font-bold rounded-xl shadow-xs active:scale-95 transition-all"
-                      >
-                        + Add
-                      </button>
-                    )}
+
+                      <div className="flex items-center justify-between pt-2 mt-auto">
+                        <span className="text-xs sm:text-sm font-black text-gray-900">
+                          {item.price} <span className="text-[10px] font-normal text-gray-500">Br</span>
+                        </span>
+
+                        {/* Stepper or Compact Add Button */}
+                        {cartItem ? (
+                          <div className="inline-flex items-center gap-1 bg-emerald-50 border border-emerald-200 rounded-lg p-0.5">
+                            <button 
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); updateQuantity(item.id, -1); }}
+                              className="w-5 h-5 rounded bg-white text-emerald-800 border border-emerald-100 flex items-center justify-center font-bold text-xs shadow-xs"
+                            >
+                              -
+                            </button>
+                            <span className="text-[11px] font-black text-emerald-950 px-1">
+                              {cartItem.quantity}
+                            </span>
+                            <button 
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); updateQuantity(item.id, 1); }}
+                              className="w-5 h-5 rounded bg-[#144734] text-white flex items-center justify-center font-bold text-xs shadow-xs"
+                            >
+                              +
+                            </button>
+                          </div>
+                        ) : (
+                          <button 
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); addToCart(item); }}
+                            className="w-7 h-7 rounded-lg bg-[#144734] hover:bg-[#0f3627] text-white font-bold flex items-center justify-center text-sm shadow-xs transition-transform active:scale-95"
+                          >
+                            +
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div 
+                  key={item.id}
+                  onClick={() => openFoodDetailModal(item.id)}
+                  className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden flex items-stretch h-36 w-full cursor-pointer"
+                >
+                  {/* Flush Left Image - Zero padding, zero gap, flush to top/bottom/left edges */}
+                  <div className="w-[38%] shrink-0 h-full relative bg-gray-50 overflow-hidden">
+                    <img 
+                      src={item.image_url || '/placeholder-dish.png'} 
+                      alt={item.name} 
+                      className="w-full h-full object-cover"
+                      loading="lazy"
+                    />
+                  </div>
+
+                  {/* Right Info Section - White background, crisp dark typography */}
+                  <div className="flex-1 min-w-0 p-3 flex flex-col justify-between">
+                    <div>
+                      <h3 className="font-bold text-gray-900 text-sm leading-tight truncate">
+                        {lang === 'am' ? (item.name_am || item.name) : (item.name || item.name_am)}
+                      </h3>
+                      
+                      {(item.description || item.description_am) && (
+                        <p className="text-[11px] text-gray-500 line-clamp-2 mt-1 leading-snug">
+                          {lang === 'am' ? (item.description_am || item.description) : (item.description || item.description_am)}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <div className="text-sm font-black text-gray-900">
+                        {item.price} <span className="text-[11px] font-normal text-gray-500">Br</span>
+                      </div>
+
+                      {/* Stepper or Add Button */}
+                      {cartItem ? (
+                        <div className="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-2 py-1">
+                          <button 
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); updateQuantity(item.id, -1); }}
+                            className="w-6 h-6 rounded-lg bg-white text-emerald-800 border border-emerald-100 flex items-center justify-center font-bold text-xs shadow-xs active:scale-95"
+                          >
+                            -
+                          </button>
+                          <span className="text-xs font-black text-emerald-950 min-w-3 text-center">
+                            {cartItem.quantity}
+                          </span>
+                          <button 
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); updateQuantity(item.id, 1); }}
+                            className="w-6 h-6 rounded-lg bg-[#144734] text-white flex items-center justify-center font-bold text-xs shadow-xs active:scale-95"
+                          >
+                            +
+                          </button>
+                        </div>
+                      ) : (
+                        <button 
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); addToCart(item); }}
+                          className="px-3.5 py-1.5 bg-[#144734] hover:bg-[#0f3627] text-white text-xs font-bold rounded-xl shadow-xs active:scale-95 transition-all"
+                        >
+                          + Add
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })
+              );
+            })}
+          </div>
         )}
       </div>
 

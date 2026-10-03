@@ -14,7 +14,7 @@ export const TenantLayout = () => {
     if (!restaurant?.id) return;
     const { data } = await supabase
       .from('restaurants')
-      .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, payment_methods, payment_credentials, custom_payment_methods, total_tables')
+      .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, payment_methods, payment_credentials, custom_payment_methods, total_tables, menu_layout_style')
       .eq('id', restaurant.id)
       .single();
     if (data) setRestaurant(data);
@@ -32,7 +32,7 @@ export const TenantLayout = () => {
     setLoading(true);
     const { data, error } = await supabase
       .from('restaurants')
-      .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, payment_methods, payment_credentials, custom_payment_methods, total_tables')
+      .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, payment_methods, payment_credentials, custom_payment_methods, total_tables, menu_layout_style')
       .ilike('slug', targetSlug)
       .single();
 
@@ -78,7 +78,8 @@ export const TenantLayout = () => {
               payment_methods: payload.new.payment_methods,
               payment_credentials: payload.new.payment_credentials,
               custom_payment_methods: payload.new.custom_payment_methods,
-              total_tables: payload.new.total_tables
+              total_tables: payload.new.total_tables,
+              menu_layout_style: payload.new.menu_layout_style
             }));
           }
         }

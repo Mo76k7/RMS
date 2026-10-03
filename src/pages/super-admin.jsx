@@ -1661,6 +1661,7 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
   const [fontChoice, setFontChoice] = useState('sans');
   const [cardRadius, setCardRadius] = useState('rounded-2xl');
   const [imageRatio, setImageRatio] = useState('aspect-square');
+  const [menuLayoutStyle, setMenuLayoutStyle] = useState('row');
   const [language, setLanguage] = useState('en');
   const [ctaText, setCtaText] = useState('Add to Order');
   const [tagline, setTagline] = useState('Modern fresh, organic green, calm dining');
@@ -1711,6 +1712,7 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
       setBrandColors(colors);
       setPrimaryColor(colors.primary || foundTmpl.colors.primary);
       setAccentColor(colors.accent || foundTmpl.colors.accent);
+      setMenuLayoutStyle(selectedRestaurant.menu_layout_style || selectedRestaurant.dna_config?.menuLayoutStyle || 'row');
 
       if (selectedRestaurant.dna_config) {
         const dna = selectedRestaurant.dna_config;
@@ -1777,6 +1779,7 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
       fontChoice,
       cardRadius,
       imageRatio,
+      menuLayoutStyle,
       language,
       ctaText,
       tagline: tagline.trim() || null,
@@ -1789,6 +1792,7 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
       template_id: activeTemplate,
       brand_colors: activeBrand,
       dna_config: dnaPayload,
+      menu_layout_style: menuLayoutStyle,
       updated_at: new Date().toISOString()
     };
 
@@ -1816,6 +1820,7 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
     fontChoice: 'sans',
     cardRadius: 'rounded-[26px]',
     imageRatio: 'aspect-square',
+    menuLayoutStyle: 'row',
     language: 'both',
     ctaText: 'Add to Order',
     tagline: 'Taste At Its Best',
@@ -1839,6 +1844,7 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
       setFontChoice(DEFAULT_DNA.fontChoice);
       setCardRadius(DEFAULT_DNA.cardRadius);
       setImageRatio(DEFAULT_DNA.imageRatio);
+      setMenuLayoutStyle('row');
       setLanguage(DEFAULT_DNA.language);
       setCtaText(DEFAULT_DNA.ctaText);
       setTagline(DEFAULT_DNA.tagline);
@@ -1850,7 +1856,8 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
         .update({
           theme_color: DEFAULT_DNA.primaryColor,
           tagline: DEFAULT_DNA.tagline,
-          dna_config: DEFAULT_DNA
+          dna_config: DEFAULT_DNA,
+          menu_layout_style: 'row'
         })
         .eq('id', selectedRestaurant.id);
 
@@ -2053,6 +2060,96 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
                 </select>
               </div>
             </div>
+
+            {/* Menu Layout Style */}
+            <div className="pt-3 border-t border-slate-100">
+              <label className="block text-xs font-semibold text-slate-700 mb-2">
+                Menu Layout Style
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setMenuLayoutStyle('row')}
+                  className={`p-3.5 rounded-2xl border text-left transition-all flex items-start gap-3 cursor-pointer ${
+                    menuLayoutStyle === 'row'
+                      ? 'border-blue-600 bg-blue-50/60 ring-2 ring-blue-500/20 shadow-xs'
+                      : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100/80 hover:border-slate-300'
+                  }`}
+                >
+                  <div className={`p-2 rounded-xl shrink-0 ${
+                    menuLayoutStyle === 'row' ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-600'
+                  }`}>
+                    {/* Visual wireframe icon for row layout */}
+                    <div className="w-5 h-5 flex flex-col justify-between py-0.5">
+                      <div className="h-1.5 w-full bg-current rounded-xs opacity-90 flex gap-0.5">
+                        <div className="w-1.5 h-full bg-current rounded-xs"></div>
+                        <div className="flex-1 h-full bg-current rounded-xs opacity-60"></div>
+                      </div>
+                      <div className="h-1.5 w-full bg-current rounded-xs opacity-90 flex gap-0.5">
+                        <div className="w-1.5 h-full bg-current rounded-xs"></div>
+                        <div className="flex-1 h-full bg-current rounded-xs opacity-60"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between">
+                      <span className={`text-xs font-bold ${
+                        menuLayoutStyle === 'row' ? 'text-blue-900' : 'text-slate-800'
+                      }`}>
+                        List Rows
+                      </span>
+                      {menuLayoutStyle === 'row' && (
+                        <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      )}
+                    </div>
+                    <p className={`text-[11px] mt-0.5 leading-snug ${
+                      menuLayoutStyle === 'row' ? 'text-blue-700/80' : 'text-slate-500'
+                    }`}>
+                      Full-width horizontal split cards
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMenuLayoutStyle('grid')}
+                  className={`p-3.5 rounded-2xl border text-left transition-all flex items-start gap-3 cursor-pointer ${
+                    menuLayoutStyle === 'grid'
+                      ? 'border-blue-600 bg-blue-50/60 ring-2 ring-blue-500/20 shadow-xs'
+                      : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100/80 hover:border-slate-300'
+                  }`}
+                >
+                  <div className={`p-2 rounded-xl shrink-0 ${
+                    menuLayoutStyle === 'grid' ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-600'
+                  }`}>
+                    {/* Visual wireframe icon for 2-column grid */}
+                    <div className="w-5 h-5 grid grid-cols-2 gap-1 p-0.5">
+                      <div className="bg-current rounded-xs opacity-90"></div>
+                      <div className="bg-current rounded-xs opacity-90"></div>
+                      <div className="bg-current rounded-xs opacity-90"></div>
+                      <div className="bg-current rounded-xs opacity-90"></div>
+                    </div>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between">
+                      <span className={`text-xs font-bold ${
+                        menuLayoutStyle === 'grid' ? 'text-blue-900' : 'text-slate-800'
+                      }`}>
+                        2-Column Grid
+                      </span>
+                      {menuLayoutStyle === 'grid' && (
+                        <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      )}
+                    </div>
+                    <p className={`text-[11px] mt-0.5 leading-snug ${
+                      menuLayoutStyle === 'grid' ? 'text-blue-700/80' : 'text-slate-500'
+                    }`}>
+                      Side-by-side cards with image on top
+                    </p>
+                  </div>
+                </button>
+              </div>
+            </div>
           </div>
 
           {/* 3. Experience, Culture & Wording */}
@@ -2222,83 +2319,153 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
                     <h2 className="font-extrabold text-xs px-0.5" style={{ color: activeBrand.text || '#111827' }}>Our Menu</h2>
 
                     {/* Real Dish Cards Styled Exactly Like Menu.jsx */}
-                    <div className="space-y-2.5">
-                      {tenantMenuItems.length > 0 ? (
-                        tenantMenuItems.map((item) => {
-                          const dishName = language === 'am' && item.name_am ? item.name_am : (item.name_en || item.name_am || 'Dish Item');
-                          return (
+                    {menuLayoutStyle === 'grid' ? (
+                      <div className="grid grid-cols-2 gap-2">
+                        {tenantMenuItems.length > 0 ? (
+                          tenantMenuItems.map((item) => {
+                            const dishName = language === 'am' && item.name_am ? item.name_am : (item.name_en || item.name_am || 'Dish Item');
+                            return (
+                              <div 
+                                key={item.id} 
+                                className={`border shadow-2xs overflow-hidden flex flex-col justify-between ${cardRadius}`}
+                                style={{ backgroundColor: activeBrand.card || '#FFFFFF', borderColor: activeBrand.border || '#E5E7EB' }}
+                              >
+                                <div className="w-full aspect-square bg-slate-100 overflow-hidden relative">
+                                  {item.image_url ? (
+                                    <img src={item.image_url} alt="" className="w-full h-full object-cover" />
+                                  ) : (
+                                    <div className="w-full h-full flex items-center justify-center text-sm">🍽️</div>
+                                  )}
+                                </div>
+                                <div className="p-2 flex flex-col justify-between flex-1">
+                                  <div>
+                                    <h3 className="font-bold text-[11px] leading-tight truncate" style={{ color: activeBrand.text || '#111827' }}>
+                                      {dishName}
+                                    </h3>
+                                  </div>
+                                  <div className="flex items-center justify-between pt-1.5 mt-auto">
+                                    <span className="font-extrabold text-[10px]" style={{ color: activeBrand.primary || '#143D2B' }}>
+                                      {Number(item.price || 0).toFixed(0)} Br
+                                    </span>
+                                    <button 
+                                      type="button" 
+                                      className="w-5 h-5 rounded-md text-white flex items-center justify-center font-bold text-[10px]"
+                                      style={{ backgroundColor: activeBrand.primary || '#143D2B' }}
+                                    >
+                                      +
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })
+                        ) : (
+                          [
+                            { name: 'Special Tibs', price: '450 Br', img: null },
+                            { name: 'House Burger', price: '380 Br', img: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=150' }
+                          ].map((sample, idx) => (
                             <div 
-                              key={item.id} 
-                              className={`p-2.5 flex items-stretch justify-between gap-2.5 border shadow-2xs ${cardRadius}`}
+                              key={idx} 
+                              className={`border shadow-2xs overflow-hidden flex flex-col justify-between ${cardRadius}`}
+                              style={{ backgroundColor: activeBrand.card || '#FFFFFF', borderColor: activeBrand.border || '#E5E7EB' }}
+                            >
+                              <div className="w-full aspect-square bg-slate-100 overflow-hidden relative">
+                                {sample.img ? (
+                                  <img src={sample.img} alt="" className="w-full h-full object-cover" />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-sm">🍽️</div>
+                                )}
+                              </div>
+                              <div className="p-2 flex flex-col justify-between flex-1">
+                                <h3 className="font-bold text-[11px] truncate" style={{ color: activeBrand.text || '#111827' }}>{sample.name}</h3>
+                                <div className="flex items-center justify-between pt-1.5 mt-auto">
+                                  <span className="font-extrabold text-[10px]" style={{ color: activeBrand.primary || '#143D2B' }}>{sample.price}</span>
+                                  <button type="button" className="w-5 h-5 rounded-md text-white flex items-center justify-center font-bold text-[10px]" style={{ backgroundColor: activeBrand.primary || '#143D2B' }}>+</button>
+                                </div>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {tenantMenuItems.length > 0 ? (
+                          tenantMenuItems.map((item) => {
+                            const dishName = language === 'am' && item.name_am ? item.name_am : (item.name_en || item.name_am || 'Dish Item');
+                            return (
+                              <div 
+                                key={item.id} 
+                                className={`p-2.5 flex items-stretch justify-between gap-2.5 border shadow-2xs ${cardRadius}`}
+                                style={{ backgroundColor: activeBrand.card || '#FFFFFF', borderColor: activeBrand.border || '#E5E7EB' }}
+                              >
+                                <div className="flex-1 flex flex-col justify-between py-0.5 min-w-0">
+                                  <div>
+                                    <h3 className="font-bold text-xs leading-tight truncate" style={{ color: activeBrand.text || '#111827' }}>
+                                      {dishName}
+                                    </h3>
+                                    {item.description_en && (
+                                      <p className="text-[9px] line-clamp-1 mt-0.5 font-normal" style={{ color: activeBrand.muted_text || '#6B7280' }}>
+                                        {item.description_en}
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  <div className="flex items-center justify-between pt-1.5 mt-auto">
+                                    <span className="font-extrabold text-xs" style={{ color: activeBrand.primary || '#143D2B' }}>
+                                      {Number(item.price || 0).toFixed(0)} ETB
+                                    </span>
+                                    <button 
+                                      type="button"
+                                      className="w-6 h-6 rounded-full text-white flex items-center justify-center font-bold text-xs shadow-2xs shrink-0"
+                                      style={{ backgroundColor: activeBrand.primary || '#143D2B', color: '#FFFFFF' }}
+                                    >
+                                      +
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {item.image_url && (
+                                  <div className="w-16 h-16 rounded-[14px] overflow-hidden shrink-0 bg-white shadow-2xs self-center">
+                                    <img src={item.image_url} alt="" className="w-full h-full object-cover" />
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })
+                        ) : (
+                          [
+                            { name: 'Special Tibs', price: '450 ETB', img: null },
+                            { name: 'Doro Wat', price: '560 ETB', img: null },
+                            { name: 'House Burger', price: '380 ETB', img: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=150' }
+                          ].map((sample, idx) => (
+                            <div 
+                              key={idx} 
+                              className={`p-2.5 flex items-stretch justify-between gap-2.5 border ${cardRadius}`}
                               style={{ backgroundColor: activeBrand.card || '#FFFFFF', borderColor: activeBrand.border || '#E5E7EB' }}
                             >
                               <div className="flex-1 flex flex-col justify-between py-0.5 min-w-0">
-                                <div>
-                                  <h3 className="font-bold text-xs leading-tight truncate" style={{ color: activeBrand.text || '#111827' }}>
-                                    {dishName}
-                                  </h3>
-                                  {item.description_en && (
-                                    <p className="text-[9px] line-clamp-1 mt-0.5 font-normal" style={{ color: activeBrand.muted_text || '#6B7280' }}>
-                                      {item.description_en}
-                                    </p>
-                                  )}
-                                </div>
-
+                                <h3 className="font-bold text-xs truncate" style={{ color: activeBrand.text || '#111827' }}>{sample.name}</h3>
                                 <div className="flex items-center justify-between pt-1.5 mt-auto">
-                                  <span className="font-extrabold text-xs" style={{ color: activeBrand.primary || '#143D2B' }}>
-                                    {Number(item.price || 0).toFixed(0)} ETB
-                                  </span>
+                                  <span className="font-extrabold text-xs" style={{ color: activeBrand.primary || '#143D2B' }}>{sample.price}</span>
                                   <button 
-                                    type="button"
-                                    className="w-6 h-6 rounded-full text-white flex items-center justify-center font-bold text-xs shadow-2xs shrink-0"
+                                    type="button" 
+                                    className="w-6 h-6 rounded-full text-white flex items-center justify-center font-bold text-xs"
                                     style={{ backgroundColor: activeBrand.primary || '#143D2B', color: '#FFFFFF' }}
                                   >
                                     +
                                   </button>
                                 </div>
                               </div>
-
-                              {item.image_url && (
-                                <div className="w-16 h-16 rounded-[14px] overflow-hidden shrink-0 bg-white shadow-2xs self-center">
-                                  <img src={item.image_url} alt="" className="w-full h-full object-cover" />
+                              {sample.img && (
+                                <div className="w-16 h-16 rounded-[14px] overflow-hidden shrink-0 bg-white self-center">
+                                  <img src={sample.img} alt="" className="w-full h-full object-cover" />
                                 </div>
                               )}
                             </div>
-                          );
-                        })
-                      ) : (
-                        [
-                          { name: 'Special Tibs', price: '450 ETB', img: null },
-                          { name: 'Doro Wat', price: '560 ETB', img: null },
-                          { name: 'House Burger', price: '380 ETB', img: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=150' }
-                        ].map((sample, idx) => (
-                          <div 
-                            key={idx} 
-                            className={`p-2.5 flex items-stretch justify-between gap-2.5 border ${cardRadius}`}
-                            style={{ backgroundColor: activeBrand.card || '#FFFFFF', borderColor: activeBrand.border || '#E5E7EB' }}
-                          >
-                            <div className="flex-1 flex flex-col justify-between py-0.5 min-w-0">
-                              <h3 className="font-bold text-xs truncate" style={{ color: activeBrand.text || '#111827' }}>{sample.name}</h3>
-                              <div className="flex items-center justify-between pt-1.5 mt-auto">
-                                <span className="font-extrabold text-xs" style={{ color: activeBrand.primary || '#143D2B' }}>{sample.price}</span>
-                                <button 
-                                  type="button" 
-                                  className="w-6 h-6 rounded-full text-white flex items-center justify-center font-bold text-xs"
-                                  style={{ backgroundColor: activeBrand.primary || '#143D2B', color: '#FFFFFF' }}
-                                >
-                                  +
-                                </button>
-                              </div>
-                            </div>
-                            {sample.img && (
-                              <div className="w-16 h-16 rounded-[14px] overflow-hidden shrink-0 bg-white self-center">
-                                <img src={sample.img} alt="" className="w-full h-full object-cover" />
-                              </div>
-                            )}
-                          </div>
-                        ))
-                      )}
-                    </div>
+                          ))
+                        )}
+                      </div>
+                    )}
 
                     {/* Floating Cart Simulation Bar */}
                     <div 
@@ -3434,7 +3601,8 @@ function AddRestaurantModal({ onClose, onRefresh }) {
       expiration_date: formattedExpiration,
       total_tables: 10,
       status: 'active',
-      admin_pin: adminPin.trim() || null
+      admin_pin: adminPin.trim() || null,
+      menu_layout_style: 'row'
     };
 
     try {
