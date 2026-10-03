@@ -1668,115 +1668,131 @@ const App = () => {
 
         {/* Food Detail Modal */}
         {showFoodDetailModal && foodDetail.item && (
-          <div className="fixed inset-0 z-[70] bg-white flex flex-col animate-in slide-in-from-bottom duration-300">
-            
-            {/* 1. Edge-to-Edge Image Header */}
-            <div className="relative w-full h-[35vh] min-h-[250px] shrink-0 bg-gray-100">
-              {foodDetail.item.img ? (
-                <img src={foodDetail.item.img} className="w-full h-full object-cover" alt="" />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center bg-[#F7ECE1] text-gray-400">
-                  <Utensils className="w-12 h-12 opacity-30"/>
+          <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center">
+            <div className="absolute inset-0 bg-black/60 transition-opacity" onClick={closeFoodDetailModal} />
+            <div className="relative bg-white rounded-t-[32px] md:rounded-[32px] shadow-2xl flex flex-col max-h-[85vh] w-full md:max-w-lg mx-auto overflow-hidden animate-in slide-in-from-bottom duration-200">
+              
+              {/* Scrollable Body */}
+              <div className="flex-1 overflow-y-auto p-6 pb-2">
+                <div className="flex items-start gap-4 mb-4">
+                  {foodDetail.item.img && (
+                    <div className="w-24 h-24 rounded-2xl overflow-hidden shrink-0 shadow-sm bg-gray-50 border border-gray-100">
+                      <img src={foodDetail.item.img} className="w-full h-full object-cover" alt="" />
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <h2 className="text-lg font-black text-gray-900 leading-tight truncate">
+                      {lang === 'en' ? foodDetail.item.nameEn : foodDetail.item.nameAm}
+                    </h2>
+                    <p className="text-sm font-bold text-[#144734]">
+                      {lang === 'en' ? foodDetail.item.nameAm : foodDetail.item.nameEn}
+                    </p>
+                    {(foodDetail.item.description || foodDetail.item.description_am || foodDetail.item.desc) && (
+                      <p className="text-xs text-gray-500 font-medium mt-1 line-clamp-3">
+                        {lang === 'am'
+                          ? (foodDetail.item.description_am || foodDetail.item.description || foodDetail.item.desc)
+                          : (foodDetail.item.description || foodDetail.item.description_am || foodDetail.item.desc)}
+                      </p>
+                    )}
+                    <div className="flex items-center gap-2 mt-2">
+                      <span className="font-mono font-black text-xl text-[#144734]">
+                        {foodDetail.item.price.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}
+                      </span>
+                      <span className="text-[10px] font-bold text-gray-400 flex items-center gap-0.5">
+                        <Clock className="w-3 h-3" /> {foodDetail.item.estimatedTime || 15} min
+                      </span>
+                    </div>
+                  </div>
+                  <button 
+                    onClick={closeFoodDetailModal} 
+                    className="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600 transition-colors shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-              )}
-              
-              {/* Top Navigation Overlay */}
-              <div className="absolute top-0 inset-x-0 p-4 flex items-center justify-between bg-gradient-to-b from-black/60 via-black/20 to-transparent pb-10">
-                <button 
-                  onClick={closeFoodDetailModal} 
-                  className="w-10 h-10 rounded-full bg-black/20 backdrop-blur-md flex items-center justify-center text-white hover:bg-black/40 transition-colors"
-                >
-                  <ChevronLeft className="w-6 h-6"/>
-                </button>
-              </div>
-            </div>
 
-            {/* 2. Scrollable Body Content */}
-            <div className="flex-1 overflow-y-auto pb-28 bg-white rounded-t-[32px] -mt-8 relative z-10 px-5 pt-6 shadow-[0_-8px_20px_rgba(0,0,0,0.08)]">
-              
-              {/* Title & Meta */}
-              <div className="flex justify-between items-start mb-2">
-                <h2 className="text-2xl font-black text-gray-900 leading-tight pr-4">
-                  {lang === 'en' ? foodDetail.item.nameEn : foodDetail.item.nameAm}
-                </h2>
-                {foodDetail.item.isPopular && (
-                  <span className="bg-orange-100 text-orange-700 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider shrink-0">
-                    {lang === 'am' ? 'ተወዳጅ' : 'Popular'}
-                  </span>
+                {/* Addons Section */}
+                {foodDetail.item.addOns?.length > 0 && (
+                  <div className="mb-4">
+                    <label className="block text-[11px] font-extrabold text-gray-900 uppercase mb-2 flex items-center gap-1.5">
+                      <PlusCircle className="w-3.5 h-3.5 text-[#144734]" /> {t('addOns')}
+                    </label>
+                    <div className="space-y-2">
+                      {foodDetail.item.addOns.map((addOn) => {
+                        const isSelected = (foodDetail.options.addOns || []).includes(addOn.id);
+                        return (
+                          <button 
+                            key={addOn.id} 
+                            type="button"
+                            onClick={() => toggleAddOn(addOn.id)} 
+                            className={`w-full flex items-center justify-between p-3 rounded-xl border transition-all ${isSelected ? 'border-[#144734] bg-emerald-50/50' : 'border-gray-200 bg-white'}`}
+                          >
+                            <span className="flex items-center gap-2">
+                              <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center ${isSelected ? 'border-[#144734] bg-[#144734]' : 'border-gray-300'}`}>
+                                {isSelected && <Check className="w-3.5 h-3.5 text-white" />}
+                              </div>
+                              <span className="text-xs font-bold text-gray-900">{addOn.name}</span>
+                            </span>
+                            <span className={`font-mono font-bold text-xs ${isSelected ? 'text-[#144734]' : 'text-gray-500'}`}>
+                              +{addOn.price.toFixed(2)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 )}
-              </div>
 
-              <p className="text-xl font-black mb-3" style={{ color: brand.primary || '#143D2B' }}>
-                {foodDetail.item.price.toFixed(2)} <span className="text-sm font-bold text-gray-500">{lang === 'am' ? 'ብር' : 'Br'}</span>
-              </p>
+                {/* Special Instructions */}
+                <div className="mb-4">
+                  <label className="block text-[11px] font-extrabold text-gray-900 uppercase mb-2 flex items-center gap-1.5">
+                    <Edit3 className="w-3.5 h-3.5 text-[#144734]" /> {t('itemInstructions')}
+                  </label>
+                  <input
+                    type="text"
+                    placeholder={lang === 'am' ? 'ለምሳሌ፡ ሽንኩርት አይግባበት...' : 'E.g., No onions, extra chili...'}
+                    value={foodDetail.options.notes || ''}
+                    onChange={(e) => setFoodDetail((prev) => ({ ...prev, options: { ...prev.options, notes: e.target.value } }))}
+                    className="w-full bg-gray-50 border border-gray-200 px-4 py-3 rounded-xl text-xs font-bold text-gray-900 outline-none focus:border-[#144734]"
+                  />
+                </div>
 
-              {(foodDetail.item.description || foodDetail.item.description_am || foodDetail.item.desc) && (
-                <p className="text-[13px] text-gray-500 font-medium leading-relaxed mb-6">
-                  {lang === 'am' 
-                    ? (foodDetail.item.description_am || foodDetail.item.description || foodDetail.item.desc) 
-                    : (foodDetail.item.description || foodDetail.item.description_am || foodDetail.item.desc)}
-                </p>
-              )}
-
-              {/* Add-ons (Customize Section) */}
-              {foodDetail.item.addOns?.length > 0 && (
-                <div className="mb-6 pt-5 border-t border-gray-100">
-                  <h3 className="font-extrabold text-sm text-gray-900 mb-4">{t('customize')}</h3>
-                  <div className="space-y-4">
-                    {foodDetail.item.addOns.map((addOn) => {
-                      const isSelected = (foodDetail.options.addOns || []).includes(addOn.id);
-                      return (
-                        <label key={addOn.id} onClick={() => toggleAddOn(addOn.id)} className="flex items-center justify-between cursor-pointer group">
-                          <div className="flex items-center gap-3">
-                            <div 
-                              className="w-5 h-5 rounded border flex items-center justify-center transition-colors"
-                              style={isSelected ? { backgroundColor: brand.primary || '#143D2B', borderColor: brand.primary || '#143D2B' } : { borderColor: '#D1D5DB' }}
-                            >
-                              {isSelected && <Check className="w-3.5 h-3.5 text-white"/>}
-                            </div>
-                            <span className="text-sm font-bold text-gray-800">{addOn.name}</span>
-                          </div>
-                          <span className="text-sm font-bold text-gray-500">+{addOn.price.toFixed(2)} Br</span>
-                        </label>
-                      );
-                    })}
+                {/* Quantity Stepper */}
+                <div className="flex items-center justify-between py-3 border-t border-gray-100">
+                  <span className="text-xs font-extrabold text-gray-500 uppercase">{t('quantity')}</span>
+                  <div className="flex items-center gap-3 bg-gray-100 rounded-full p-1.5">
+                    <button 
+                      type="button"
+                      onClick={() => updateFoodDetailQty(-1)} 
+                      className="w-8 h-8 rounded-full bg-white text-gray-900 flex items-center justify-center shadow-xs active:scale-95"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="font-mono font-black text-base text-gray-900 w-8 text-center">
+                      {foodDetail.quantity}
+                    </span>
+                    <button 
+                      type="button"
+                      onClick={() => updateFoodDetailQty(1)} 
+                      className="w-8 h-8 rounded-full bg-white text-gray-900 flex items-center justify-center shadow-xs active:scale-95"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
-              )}
-
-              {/* Special Instructions */}
-              <div className="mb-6 pt-5 border-t border-gray-100">
-                <label className="block text-xs font-bold text-gray-900 mb-2">
-                  {t('specialInstructions')}
-                </label>
-                <input
-                  type="text"
-                  placeholder="E.g., No onions, extra spicy..."
-                  value={foodDetail.options.notes || ''}
-                  onChange={(e) => setFoodDetail((prev) => ({ ...prev, options: { ...prev.options, notes: e.target.value } }))}
-                  className="w-full bg-gray-50 border border-gray-200 px-4 py-3.5 rounded-xl text-sm font-medium text-gray-900 outline-none focus:border-gray-400 transition-colors"
-                />
               </div>
 
-              {/* Quantity Stepper */}
-              <div className="flex justify-center mt-8">
-                <div className="flex items-center gap-6 bg-gray-50 border border-gray-200 rounded-full px-5 py-2.5">
-                  <button onClick={() => updateFoodDetailQty(-1)} className="w-9 h-9 rounded-full bg-white shadow-sm flex items-center justify-center text-gray-600 active:scale-95 transition-transform"><Minus className="w-4 h-4"/></button>
-                  <span className="font-black text-xl w-8 text-center text-gray-900">{foodDetail.quantity}</span>
-                  <button onClick={() => updateFoodDetailQty(1)} className="w-9 h-9 rounded-full bg-white shadow-sm flex items-center justify-center text-gray-600 active:scale-95 transition-transform"><Plus className="w-4 h-4"/></button>
-                </div>
+              {/* Footer Add Button */}
+              <div className="p-4 border-t border-gray-100 bg-white">
+                <button 
+                  type="button"
+                  onClick={addDetailedItemToCart} 
+                  className="w-full bg-[#144734] hover:bg-[#0e3526] text-white py-3.5 rounded-xl font-bold text-xs uppercase shadow-sm flex items-center justify-center gap-2 active:scale-95 transition-all"
+                >
+                  <PlusCircle className="w-4 h-4" /> 
+                  {ctaLabel} · {(calculateUnitPrice(foodDetail.item, foodDetail.options) * foodDetail.quantity).toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}
+                </button>
               </div>
-            </div>
-
-            {/* 3. Sticky Bottom Action Bar */}
-            <div className="absolute bottom-0 inset-x-0 p-4 bg-white border-t border-gray-100 pb-safe">
-              <button 
-                onClick={addDetailedItemToCart} 
-                style={{ backgroundColor: brand.primary || '#143D2B' }}
-                className="w-full text-white py-4 rounded-2xl font-extrabold text-sm shadow-lg flex justify-center items-center gap-2 active:scale-[0.98] transition-transform"
-              >
-                {t('addToOrder')} — {(calculateUnitPrice(foodDetail.item, foodDetail.options) * foodDetail.quantity).toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}
-              </button>
             </div>
           </div>
         )}
