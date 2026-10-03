@@ -1815,7 +1815,7 @@ const App = () => {
                   </div>
                   <h3 className="text-lg font-black text-emerald-700">{t('paymentConfirmed')}</h3>
                   <p className="text-xs text-gray-500 font-medium mt-1">{payment.reference}</p>
-                  <button onClick={() => { closePaymentVerification(); openReceiptModal(); }} className="mt-4 bg-[#143d2b] text-white px-6 py-3 rounded-full text-xs font-extrabold hover:bg-[#0e2c1f] transition-all">
+                  <button onClick={() => { closePaymentVerification(); openReceiptModal(); }} className="mt-4 bg-[#144734] hover:bg-[#0e3526] text-white px-6 py-3 rounded-full text-xs font-semibold shadow-sm transition-all">
                     {t('viewReceipt')}
                   </button>
                 </>
@@ -2212,21 +2212,21 @@ const MenuTab = ({
 
                 {/* Right: Stepper or Circular '+' Add Button */}
                 {cartItem && cartItem.quantity > 0 ? (
-                  <div className="flex items-center gap-2 bg-orange-50 border border-orange-200 rounded-full px-2 py-1 shrink-0 mr-1">
+                  <div className="flex items-center gap-2 bg-emerald-50/80 border border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-800 rounded-full px-2 py-1 shrink-0 mr-1">
                     <button 
                       type="button"
                       onClick={(e) => { e.stopPropagation(); updateQuantity(item.id, -1); }}
-                      className="w-6 h-6 rounded-full bg-white shadow-sm flex items-center justify-center font-bold text-orange-600 hover:bg-orange-100"
+                      className="w-6 h-6 rounded-full bg-white dark:bg-neutral-800 text-emerald-800 dark:text-emerald-200 border border-emerald-100 hover:bg-emerald-100 shadow-sm flex items-center justify-center font-bold"
                     >
                       -
                     </button>
-                    <span className="text-xs font-black text-orange-950 px-1">
+                    <span className="text-xs text-emerald-950 dark:text-emerald-100 font-bold px-1">
                       {cartItem.quantity}
                     </span>
                     <button 
                       type="button"
                       onClick={(e) => { e.stopPropagation(); updateQuantity(item.id, 1); }}
-                      className="w-6 h-6 rounded-full bg-[#E5601F] text-white shadow-sm flex items-center justify-center font-bold hover:bg-orange-700"
+                      className="w-6 h-6 rounded-full bg-[#144734] hover:bg-[#0f3627] text-white shadow-sm flex items-center justify-center font-bold"
                     >
                       +
                     </button>
@@ -2360,7 +2360,7 @@ const FoodCard = ({ item, t, lang, openFoodDetailModal, decrementAnyCartLine, ca
           </p>
         </div>
 
-        {/* Bottom Row: Price & Circular Orange + Button */}
+        {/* Bottom Row: Price & Circular '+' Button */}
         <div className="flex items-center justify-between pt-1 mt-auto">
           <span className="font-extrabold text-xs sm:text-sm font-mono text-[#E86315]" style={{ color: primaryColor }}>
             {Number(item.price || 0).toFixed(0)} <span className="text-[10px] font-bold text-gray-500">{lang === 'am' ? 'ብር' : 'Br'}</span>
@@ -2709,7 +2709,7 @@ const BillTab = ({
             <div className="pt-2 pb-1 space-y-1.5 border-t border-gray-100">
               {orders.filter(o => o.status === 0).map(order => (
                 <div key={order.id} className="flex justify-between items-center">
-                  <span className="text-[10px] text-amber-700 font-bold bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded-md">
+                  <span className="text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md">
                     Order #{order.orderNumber} (Pending)
                   </span>
                   <button
@@ -2986,7 +2986,7 @@ const BillTab = ({
           type="button"
           onClick={handlePayAndCallWaiter}
           disabled={!payment.method || isSubmittingPayment}
-          className="w-full py-4 bg-[#E5601F] hover:bg-orange-700 text-white font-extrabold text-base rounded-2xl shadow-lg flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          className="w-full py-4 bg-[#144734] hover:bg-[#0e3526] text-white font-semibold text-base rounded-2xl shadow-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Bell className="w-5 h-5 animate-bounce" />
           <span>{lang === 'am' ? 'ክፍያ ለመክፈል አስተናጋጅ ጥራ' : "I've Paid · Call Waiter"}</span>
