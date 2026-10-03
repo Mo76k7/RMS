@@ -354,7 +354,7 @@ const LuxuryMenu = ({
               </button>
             </header>
 
-            <main className="flex-1 overflow-y-auto px-5 py-5 no-scrollbar space-y-5">
+            <main className="flex-1 overflow-y-auto px-5 pt-5 pb-36 no-scrollbar space-y-5">
               {/* Waiter Notified Notification Badge */}
               {waiterPaymentNotified && (
                 <div className="bg-white/[0.05] border border-[#D4AF37]/30 rounded-2xl p-5 text-center shadow-lg relative mt-6 mb-2 animate-in fade-in slide-in-from-top-4">
