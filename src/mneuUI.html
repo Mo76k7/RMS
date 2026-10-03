@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Premium Restaurant UI - Upgraded</title>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+    
+    <!-- Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        luxury: {
+                            dark: '#0A0203',
+                            base: '#140508',
+                            light: '#23090D',
+                            gold: '#D4AF37',
+                            goldHover: '#F5CC47',
+                            card: 'rgba(255, 255, 255, 0.05)',
+                            cardBorder: 'rgba(255, 255, 255, 0.1)'
+                        }
+                    },
+                    fontFamily: {
+                        serif: ['"Playfair Display"', 'serif'],
+                        sans: ['Inter', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Alpine.js -->
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+
+    <style>
+        body {
+            background-color: #000;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="text-white font-sans antialiased h-[100dvh] flex justify-center overflow-hidden bg-black" x-data="appData()">
+
+    <div class="w-full max-w-md h-full bg-luxury-base shadow-2xl relative flex flex-col overflow-hidden">
+        
+        <!-- ==================== MENU TAB ==================== -->
+        <div x-show="activeTab === 'menu'" 
+             x-transition:enter="transition ease-out duration-300"
+             x-transition:enter-start="opacity-0 translate-x-4"
+             x-transition:enter-end="opacity-100 translate-x-0"
+             class="flex-1 flex flex-col h-full overflow-hidden">
+            
+            <!-- Compact, Functional Header -->
+            <header class="pt-10 pb-3 px-5 bg-luxury-light/80 backdrop-blur-md border-b border-white/5 shrink-0 relative z-20">
+                <div class="flex justify-between items-center mb-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-luxury-gold/10 border border-luxury-gold/20 flex items-center justify-center text-luxury-gold">
+                            <i class="fa-solid fa-fire-flame-curved text-lg"></i>
+                        </div>
+                        <div>
+                            <h1 class="font-serif text-lg text-white font-bold tracking-wide leading-tight">Aura Lounge</h1>
+                            <p class="text-[11px] text-luxury-gold uppercase tracking-widest font-semibold">Table 04</p>
+                        </div>
+                    </div>
+                    <button @click="isCartModalOpen = true" class="relative w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors">
+                        <i class="fa-solid fa-basket-shopping text-white/80"></i>
+                        <span x-show="getCartItemCount() > 0" 
+                              x-text="getCartItemCount()"
+                              class="absolute -top-1 -right-1 bg-luxury-gold text-luxury-dark text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center shadow-sm">
+                        </span>
+                    </button>
+                </div>
+                
+                <!-- Search Bar -->
+                <div class="w-full relative bg-luxury-dark border border-white/10 rounded-xl px-4 py-2.5 flex items-center focus-within:border-luxury-gold/50 transition-colors">
+                    <i class="fa-solid fa-search text-white/30 text-sm mr-3"></i>
+                    <input 
+                        type="text" 
+                        x-model="searchQuery"
+                        placeholder="Search exquisite dishes..." 
+                        class="bg-transparent border-none outline-none w-full text-white placeholder-white/40 text-sm"
+                    >
+                    <button x-show="searchQuery.length > 0" @click="searchQuery = ''" class="text-white/40 hover:text-white ml-2">
+                        <i class="fa-solid fa-times-circle"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Pill Categories -->
+            <div class="px-5 py-3 shrink-0 bg-luxury-base">
+                <div class="flex overflow-x-auto gap-2.5 no-scrollbar">
+                    <template x-for="category in categories" :key="category">
+                        <button 
+                            @click="selectedCategory = category"
+                            class="whitespace-nowrap px-5 py-1.5 rounded-full text-[13px] font-medium transition-all duration-200 border"
+                            :class="selectedCategory === category ? 'bg-luxury-gold text-luxury-dark border-luxury-gold shadow-sm' : 'bg-transparent text-white/70 border-white/10 hover:border-luxury-gold/50'"
+                            x-text="category">
+                        </button>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Menu Grid -->
+            <main class="flex-1 overflow-y-auto px-5 pb-28 no-scrollbar bg-luxury-base">
+                <div class="grid grid-cols-2 gap-3.5 pb-6">
+                    <template x-for="item in filteredItems" :key="item.id">
+                        <div @click="openItemModal(item)" class="bg-luxury-card rounded-2xl border border-luxury-cardBorder overflow-hidden flex flex-col cursor-pointer active:scale-[0.98] transition-transform">
+                            <!-- Flush Image -->
+                            <div class="relative w-full aspect-[4/3] bg-luxury-dark shrink-0">
+                                <img :src="item.image" :alt="item.title" class="w-full h-full object-cover" loading="lazy" />
+                            </div>
+                            
+                            <div class="p-3 flex-1 flex flex-col justify-between">
+                                <div>
+                                    <h3 class="font-bold text-white text-[13px] leading-tight line-clamp-1 mb-1" x-text="item.title"></h3>
+                                    <p class="text-[10px] text-white/50 line-clamp-2 leading-snug font-light mb-2" x-text="item.desc"></p>
+                                </div>
+                                <div class="flex justify-between items-center mt-auto pt-1">
+                                    <span class="text-luxury-gold font-bold text-sm tracking-wide"><span x-text="item.price"></span> <span class="text-[9px] text-white/50">Br</span></span>
+                                    <button @click.stop="openItemModal(item)" class="bg-white/5 hover:bg-luxury-gold hover:text-luxury-dark text-white w-7 h-7 rounded-full flex items-center justify-center transition-all shadow-sm">
+                                        <i class="fa-solid fa-plus text-[10px]"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </main>
+        </div>
+
+        <!-- ==================== BILL & CHECKOUT TAB ==================== -->
+        <div x-show="activeTab === 'bill'" 
+             x-cloak
+             x-transition:enter="transition ease-out duration-300"
+             x-transition:enter-start="opacity-0 -translate-x-4"
+             x-transition:enter-end="opacity-100 translate-x-0"
+             class="flex-1 flex flex-col h-full overflow-hidden bg-luxury-base relative z-10 pb-[90px]">
+             
+            <header class="pt-12 pb-4 px-5 border-b border-white/5 shrink-0 bg-luxury-light/80 backdrop-blur-md">
+                <h2 class="font-serif text-2xl font-bold text-white leading-tight">Bill & Payment</h2>
+                <p class="text-[11px] text-luxury-gold uppercase tracking-widest font-semibold mt-1">Table 04</p>
+            </header>
+
+            <main class="flex-1 overflow-y-auto px-5 py-5 no-scrollbar space-y-5">
+                
+                <!-- Success Overlapping Badge (Waiter Notified) -->
+                <div x-show="waiterNotified" 
+                     x-transition:enter="transition ease-out duration-300 transform"
+                     x-transition:enter-start="opacity-0 translate-y-4"
+                     x-transition:enter-end="opacity-100 translate-y-0"
+                     class="bg-luxury-card border border-luxury-gold/30 rounded-2xl p-5 text-center shadow-lg relative mt-6 mb-2">
+                    
+                    <!-- Overlapping Icon -->
+                    <div class="absolute -top-6 left-1/2 -translate-x-1/2 w-12 h-12 bg-luxury-base text-luxury-gold rounded-full flex items-center justify-center shadow-sm border border-luxury-gold/30">
+                        <i class="fa-solid fa-check text-xl"></i>
+                    </div>
+                    
+                    <h3 class="font-bold text-white text-base mt-4">Waiter Notified!</h3>
+                    <p class="text-[11px] text-white/60 mt-1">Please show your payment screen or hand cash to your server.</p>
+                </div>
+
+                <!-- Orders Summary -->
+                <div class="bg-luxury-card rounded-2xl border border-luxury-cardBorder p-4">
+                    <h3 class="text-[11px] font-bold text-white/50 uppercase tracking-wider mb-3">Order Summary</h3>
+                    
+                    <template x-if="orders.length === 0">
+                        <p class="text-xs text-white/40 italic py-4 text-center">No orders placed yet.</p>
+                    </template>
+
+                    <div class="space-y-2.5 mb-4">
+                        <template x-for="order in orders" :key="order.id">
+                            <template x-for="item in order.items" :key="item.cartItemId">
+                                <div class="flex justify-between text-xs font-medium">
+                                    <div class="flex gap-2">
+                                        <span class="text-white/40" x-text="item.quantity + 'x'"></span>
+                                        <span class="text-white/90" x-text="item.item.title"></span>
+                                    </div>
+                                    <span class="text-white/90" x-text="item.total.toFixed(2)"></span>
+                                </div>
+                            </template>
+                        </template>
+                    </div>
+                    
+                    <div class="border-t border-dashed border-white/10 pt-3 space-y-1.5">
+                        <div class="flex justify-between text-xs text-white/50">
+                            <span>Subtotal</span>
+                            <span x-text="getGrandTotal()"></span>
+                        </div>
+                        <div class="flex justify-between items-end pt-2 border-t border-white/10 mt-2">
+                            <span class="text-sm font-bold text-white">Total Due</span>
+                            <span class="text-xl font-serif text-luxury-gold font-bold"><span x-text="getGrandTotal()"></span> <span class="text-[10px] text-white/50 font-sans">Br</span></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Premium Payment Selection Grid -->
+                <div x-show="orders.length > 0">
+                    <h3 class="text-[11px] font-bold text-white/50 uppercase tracking-wider mb-3">Select Payment Method</h3>
+                    <div class="grid grid-cols-3 gap-2.5">
+                        <template x-for="method in ['Telebirr', 'CBE Birr', 'Cash']" :key="method">
+                            <label class="relative p-3 rounded-xl border flex flex-col items-center justify-center text-center cursor-pointer transition-all active:scale-[0.98]"
+                                   :class="selectedPayment === method ? 'bg-luxury-gold/10 border-luxury-gold shadow-sm' : 'bg-luxury-card border-luxury-cardBorder hover:bg-white/10'">
+                                <input type="radio" class="sr-only" :value="method" x-model="selectedPayment">
+                                
+                                <div class="w-8 h-8 rounded-full flex items-center justify-center mb-2 transition-colors"
+                                     :class="selectedPayment === method ? 'bg-luxury-gold text-luxury-dark' : 'bg-white/5 text-white/50'">
+                                    <i class="fa-solid" :class="method === 'Cash' ? 'fa-money-bill' : (method === 'Telebirr' ? 'fa-mobile-screen' : 'fa-building-columns')"></i>
+                                </div>
+                                
+                                <span class="text-[10px] font-bold" :class="selectedPayment === method ? 'text-luxury-gold' : 'text-white/60'" x-text="method"></span>
+
+                                <!-- Top Right Dot for Selection -->
+                                <div x-show="selectedPayment === method" class="absolute top-2 right-2 w-3 h-3 rounded-full bg-luxury-gold shadow-sm flex items-center justify-center">
+                                    <div class="w-1 h-1 bg-luxury-dark rounded-full"></div>
+                                </div>
+                            </label>
+                        </template>
+                    </div>
+                </div>
+            </main>
+
+            <!-- Fixed Footer Action -->
+            <div class="absolute bottom-[72px] inset-x-0 p-4 bg-gradient-to-t from-luxury-base via-luxury-base to-transparent shrink-0">
+                <button @click="payAndCall()" 
+                        :disabled="orders.length === 0 || !selectedPayment || waiterNotified"
+                        class="w-full bg-luxury-gold text-luxury-dark font-bold text-sm py-3.5 rounded-xl shadow-[0_4px_15px_rgba(212,175,55,0.2)] hover:bg-luxury-goldHover transition-all active:scale-[0.98] flex justify-center items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                    <i class="fa-solid fa-bell"></i> I've Paid • Call Waiter
+                </button>
+            </div>
+        </div>
+
+
+        <!-- ==================== ITEM DETAIL MODAL (FLOATING BOTTOM SHEET) ==================== -->
+        <div x-show="isItemModalOpen" style="display: none;" class="fixed inset-0 z-50 flex flex-col justify-end max-w-md mx-auto">
+            <div x-show="isItemModalOpen" 
+                 x-transition.opacity duration.300ms
+                 @click="closeItemModal()"
+                 class="absolute inset-0 bg-black/80 backdrop-blur-sm"></div>
+            
+            <div x-show="isItemModalOpen" 
+                 x-transition:enter="transition ease-out duration-300 transform" 
+                 x-transition:enter-start="translate-y-full" 
+                 x-transition:enter-end="translate-y-0" 
+                 x-transition:leave="transition ease-in duration-200 transform" 
+                 x-transition:leave-start="translate-y-0" 
+                 x-transition:leave-end="translate-y-full" 
+                 class="relative bg-luxury-base rounded-t-[2rem] flex flex-col max-h-[85dvh] w-full shadow-[0_-10px_40px_rgba(0,0,0,0.5)]">
+                
+                <!-- Floating X Close Button -->
+                <button @click="closeItemModal()" class="absolute -top-14 right-4 w-10 h-10 bg-white/10 backdrop-blur-md text-white rounded-full flex items-center justify-center z-50 hover:bg-white/20 transition-colors border border-white/10">
+                    <i class="fa-solid fa-times"></i>
+                </button>
+
+                <!-- Scrollable Content -->
+                <div class="flex-1 overflow-y-auto no-scrollbar p-5 pb-2">
+                    <template x-if="activeItem">
+                        <div>
+                            <!-- Header Info -->
+                            <div class="flex gap-4 mb-5">
+                                <div class="w-24 h-24 rounded-2xl bg-luxury-dark shrink-0 overflow-hidden border border-white/5">
+                                    <img :src="activeItem.image" class="w-full h-full object-cover">
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <h2 class="font-serif text-xl font-bold text-white leading-tight mb-1 truncate" x-text="activeItem.title"></h2>
+                                    <p class="text-luxury-gold text-lg font-bold font-sans"><span x-text="activeItem.price"></span> <span class="text-[10px] text-white/50">Br</span></p>
+                                    <p class="text-white/50 font-light text-[11px] leading-relaxed mt-2 line-clamp-3" x-text="activeItem.desc"></p>
+                                </div>
+                            </div>
+                            
+                            <!-- Add-ons with Checkbox UI -->
+                            <div x-show="activeItem.addons && activeItem.addons.length > 0" class="mb-5 border-t border-white/10 pt-4">
+                                <h4 class="text-[11px] font-bold text-white/50 mb-3 uppercase tracking-wider">Customize</h4>
+                                <div class="space-y-2">
+                                    <template x-for="addon in activeItem.addons" :key="addon.id">
+                                        <label class="flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-colors"
+                                               :class="selectedAddons.includes(addon.id) ? 'bg-luxury-gold/10 border-luxury-gold' : 'bg-luxury-card border-luxury-cardBorder'">
+                                            <div class="flex items-center gap-3">
+                                                <div class="w-4 h-4 rounded-sm border flex items-center justify-center transition-colors"
+                                                     :class="selectedAddons.includes(addon.id) ? 'border-luxury-gold bg-luxury-gold' : 'border-white/30'">
+                                                    <i class="fa-solid fa-check text-[10px] text-luxury-dark" x-show="selectedAddons.includes(addon.id)"></i>
+                                                </div>
+                                                <span class="text-xs font-medium text-white/90" x-text="addon.name"></span>
+                                            </div>
+                                            <span class="font-bold text-[11px]" :class="selectedAddons.includes(addon.id) ? 'text-luxury-gold' : 'text-white/50'" x-text="'+' + addon.price.toFixed(2) + ' Br'"></span>
+                                            <input type="checkbox" class="hidden" :value="addon.id" x-model="selectedAddons">
+                                        </label>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <!-- Special Instructions -->
+                            <div class="mb-5 border-t border-white/10 pt-4">
+                                <h4 class="text-[11px] font-bold text-white/50 mb-2 uppercase tracking-wider">Kitchen Notes</h4>
+                                <input type="text"
+                                    x-model="itemNotes"
+                                    placeholder="E.g., No onions, extra spicy..." 
+                                    class="w-full bg-luxury-dark border border-white/10 rounded-xl px-4 py-3 text-xs text-white placeholder-white/30 outline-none focus:border-luxury-gold/50 transition-colors"
+                                />
+                            </div>
+
+                            <!-- Stepper -->
+                            <div class="flex items-center justify-between py-3 border-t border-white/10">
+                                <span class="text-[11px] font-bold text-white/50 uppercase tracking-wider">Quantity</span>
+                                <div class="flex items-center bg-luxury-dark rounded-full p-1 border border-white/5">
+                                    <button @click="if(itemQty > 1) itemQty--" class="w-8 h-8 rounded-full flex items-center justify-center text-white/70 hover:bg-white/10 active:scale-95">
+                                        <i class="fa-solid fa-minus text-xs"></i>
+                                    </button>
+                                    <span class="text-sm font-bold w-8 text-center text-white" x-text="itemQty"></span>
+                                    <button @click="itemQty++" class="w-8 h-8 rounded-full flex items-center justify-center text-white/70 hover:bg-white/10 active:scale-95">
+                                        <i class="fa-solid fa-plus text-xs"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Footer Action -->
+                <div class="p-5 border-t border-white/5 bg-luxury-base shrink-0 rounded-b-[2rem]">
+                    <button @click="addToCart()" class="w-full bg-luxury-gold text-luxury-dark font-bold text-sm py-3.5 rounded-xl shadow-[0_4px_15px_rgba(212,175,55,0.2)] hover:bg-luxury-goldHover transition-all active:scale-[0.98] flex items-center justify-center gap-2">
+                        Add to Order • <span x-text="calculateModalTotal()"></span> Br
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== CART DRAWER ==================== -->
+        <div x-show="isCartModalOpen" style="display: none;" class="fixed inset-0 z-50 flex justify-end max-w-md mx-auto">
+            <div x-show="isCartModalOpen" 
+                 x-transition.opacity duration.300ms
+                 @click="isCartModalOpen = false"
+                 class="absolute inset-0 bg-black/70 backdrop-blur-sm"></div>
+            
+            <div x-show="isCartModalOpen" 
+                 x-transition:enter="transition ease-out duration-300 transform" 
+                 x-transition:enter-start="translate-x-full" 
+                 x-transition:enter-end="translate-x-0" 
+                 x-transition:leave="transition ease-in duration-200 transform" 
+                 x-transition:leave-start="translate-x-0" 
+                 x-transition:leave-end="translate-x-full" 
+                 class="relative w-[85%] max-w-[360px] h-full bg-luxury-base border-l border-white/10 shadow-2xl flex flex-col">
+                 
+                 <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between bg-luxury-light/50 shrink-0 mt-8">
+                     <h2 class="font-serif text-xl font-bold text-white">Your Tray</h2>
+                     <button @click="isCartModalOpen = false" class="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/60 hover:text-white transition-colors">
+                         <i class="fa-solid fa-times"></i>
+                     </button>
+                 </div>
+
+                 <div class="flex-1 overflow-y-auto px-4 py-5 no-scrollbar space-y-3">
+                     <template x-if="cart.length === 0">
+                         <div class="h-full flex flex-col items-center justify-center text-white/30 pb-20">
+                             <i class="fa-solid fa-basket-shopping text-4xl mb-4 text-white/10"></i>
+                             <p class="text-xs font-medium">Your tray is empty.</p>
+                         </div>
+                     </template>
+
+                     <template x-for="item in cart" :key="item.cartItemId">
+                         <div class="bg-luxury-card border border-luxury-cardBorder rounded-xl p-3 flex gap-3 relative">
+                             <div class="w-16 h-16 rounded-lg bg-luxury-dark shrink-0 overflow-hidden">
+                                 <img :src="item.item.image" class="w-full h-full object-cover">
+                             </div>
+                             <div class="flex-1 min-w-0 flex flex-col">
+                                 <div class="flex justify-between items-start mb-1">
+                                     <h4 class="font-bold text-[13px] text-white truncate pr-2" x-text="item.item.title"></h4>
+                                 </div>
+                                 <div class="text-[10px] text-white/40 mb-2 leading-tight line-clamp-2">
+                                     <template x-for="addon in item.options.addonDetails">
+                                         <span x-text="'+ ' + addon.name + ' '"></span>
+                                     </template>
+                                     <div x-show="item.options.notes" class="italic text-luxury-gold/70" x-text="'Note: ' + item.options.notes"></div>
+                                 </div>
+                                 <div class="flex items-center justify-between mt-auto pt-1">
+                                     <span class="text-luxury-gold font-bold text-xs" x-text="item.total.toFixed(2) + ' Br'"></span>
+                                     
+                                     <!-- Compact Stepper Capsule -->
+                                     <div class="flex items-center bg-luxury-dark rounded-md p-0.5 border border-white/10">
+                                         <button @click="updateCartQty(item.cartItemId, -1)" class="w-5 h-5 flex items-center justify-center text-white/50 hover:text-white">
+                                             <i class="fa-solid" :class="item.quantity === 1 ? 'fa-trash-can text-red-400' : 'fa-minus'"></i>
+                                         </button>
+                                         <span class="text-[11px] font-bold w-5 text-center text-white" x-text="item.quantity"></span>
+                                         <button @click="updateCartQty(item.cartItemId, 1)" class="w-5 h-5 flex items-center justify-center text-white/50 hover:text-white">
+                                             <i class="fa-solid fa-plus"></i>
+                                         </button>
+                                     </div>
+                                 </div>
+                             </div>
+                         </div>
+                     </template>
+                 </div>
+
+                 <!-- Cart Footer -->
+                 <div x-show="cart.length > 0" class="p-5 bg-luxury-base border-t border-white/10 shrink-0 space-y-2">
+                     <div class="flex justify-between text-xs text-white/50">
+                         <span>Subtotal</span>
+                         <span class="font-medium text-white/90" x-text="getCartSubtotal().toFixed(2) + ' Br'"></span>
+                     </div>
+                     <div class="flex justify-between items-end pt-2 border-t border-white/5 mb-4">
+                         <span class="text-sm font-bold text-white">Total</span>
+                         <span class="text-lg font-bold text-luxury-gold"><span x-text="getCartSubtotal().toFixed(2)"></span> <span class="text-[10px] text-white/50 font-sans">Br</span></span>
+                     </div>
+                     <button @click="sendToKitchen()" class="w-full bg-luxury-gold text-luxury-dark font-bold text-sm py-3.5 rounded-xl shadow-[0_4px_15px_rgba(212,175,55,0.2)] hover:bg-luxury-goldHover transition-all active:scale-[0.98]">
+                         Send Order
+                     </button>
+                 </div>
+            </div>
+        </div>
+
+        <!-- ==================== BOTTOM NAVIGATION TABS ==================== -->
+        <nav class="absolute bottom-0 left-0 right-0 bg-luxury-dark/95 backdrop-blur-xl border-t border-white/10 px-8 py-2 pb-6 flex justify-around items-center z-30">
+            <button @click="activeTab = 'menu'" class="relative flex flex-col items-center gap-1 w-16 transition-colors duration-300" :class="activeTab === 'menu' ? 'text-luxury-gold' : 'text-white/40'">
+                <i class="fa-solid fa-utensils text-lg"></i>
+                <span class="text-[10px] font-bold tracking-wide">Menu</span>
+            </button>
+            <button @click="activeTab = 'bill'" class="relative flex flex-col items-center gap-1 w-16 transition-colors duration-300" :class="activeTab === 'bill' ? 'text-luxury-gold' : 'text-white/40'">
+                <div class="relative">
+                    <i class="fa-solid fa-receipt text-lg"></i>
+                    <span x-show="orders.length > 0" class="absolute -top-1 -right-1 w-2 h-2 bg-luxury-gold rounded-full border border-luxury-dark animate-pulse"></span>
+                </div>
+                <span class="text-[10px] font-bold tracking-wide">Bill</span>
+            </button>
+        </nav>
+
+        <!-- Global Toast -->
+        <div x-show="showToast" 
+             style="display: none;"
+             x-transition:enter="transition ease-out duration-300" 
+             x-transition:enter-start="opacity-0 translate-y-4" 
+             x-transition:enter-end="opacity-100 translate-y-0" 
+             x-transition:leave="transition ease-in duration-300" 
+             x-transition:leave-start="opacity-100 translate-y-0" 
+             x-transition:leave-end="opacity-0 translate-y-4" 
+             class="fixed top-12 left-1/2 -translate-x-1/2 z-[100] max-w-[90%] pointer-events-none">
+            <div class="bg-luxury-gold/95 backdrop-blur-md text-luxury-dark px-4 py-2.5 rounded-full shadow-[0_10px_30px_rgba(212,175,55,0.4)] flex items-center gap-2.5">
+                <i class="fa-solid fa-circle-check"></i>
+                <span class="text-xs font-bold" x-text="toastMsg"></span>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        document.addEventListener('alpine:init', () => {
+            Alpine.data('appData', () => ({
+                activeTab: 'menu',
+                searchQuery: '',
+                selectedCategory: 'All',
+                categories: ['All', 'Signature', 'Cultural', 'Grill', 'Desserts'],
+                
+                isItemModalOpen: false,
+                isCartModalOpen: false,
+                
+                activeItem: null,
+                itemQty: 1,
+                itemNotes: '',
+                selectedAddons: [],
+                
+                cart: [],
+                orders: [],
+                
+                selectedPayment: null,
+                waiterNotified: false,
+
+                showToast: false,
+                toastMsg: '',
+                toastTimeout: null,
+
+                items: [
+                    {
+                        id: 'd1', title: 'Tibs (Special Grill)', category: 'Cultural', price: 450, 
+                        desc: 'Premium beef cuts marinated in awaze and rosemary, seared to perfection with local butter.',
+                        image: 'https://images.unsplash.com/photo-1544025162-811114bd2a06?w=600&auto=format&fit=crop',
+                        addons: [{id: 'a1', name: 'Extra Injera', price: 30}, {id: 'a2', name: 'Awaze Dip', price: 20}]
+                    },
+                    {
+                        id: 'd2', title: 'Truffle Burger', category: 'Signature', price: 650, 
+                        desc: 'Double smashed patties, melted gouda, truffle mayo, and caramelized onions on a brioche bun.',
+                        image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600&auto=format&fit=crop',
+                        addons: [{id: 'a3', name: 'Sweet Potato Fries', price: 120}]
+                    },
+                    {
+                        id: 'd3', title: 'Doro Wat', category: 'Cultural', price: 550, 
+                        desc: 'Slow-cooked spicy chicken stew with boiled eggs, deeply flavored with authentic berbere.',
+                        image: 'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?w=600&auto=format&fit=crop',
+                        addons: [{id: 'a4', name: 'Extra Egg', price: 25}]
+                    },
+                    {
+                        id: 'd4', title: 'Chocolate Lava Cake', category: 'Desserts', price: 250, 
+                        desc: 'Warm molten chocolate center with a scoop of premium vanilla bean ice cream.',
+                        image: 'https://images.unsplash.com/photo-1606313564200-e75d5e30476c?w=600&auto=format&fit=crop',
+                        addons: []
+                    }
+                ],
+
+                get filteredItems() {
+                    return this.items.filter(item => {
+                        const matchCat = this.selectedCategory === 'All' || item.category === this.selectedCategory;
+                        const matchSearch = item.title.toLowerCase().includes(this.searchQuery.toLowerCase());
+                        return matchCat && matchSearch;
+                    });
+                },
+
+                openItemModal(item) {
+                    this.activeItem = item;
+                    this.itemQty = 1;
+                    this.itemNotes = '';
+                    this.selectedAddons = [];
+                    this.isItemModalOpen = true;
+                },
+
+                closeItemModal() {
+                    this.isItemModalOpen = false;
+                    setTimeout(() => { this.activeItem = null; }, 300);
+                },
+
+                calculateModalTotal() {
+                    if (!this.activeItem) return 0;
+                    let base = this.activeItem.price;
+                    let addons = 0;
+                    if(this.activeItem.addons) {
+                        this.selectedAddons.forEach(id => {
+                            const a = this.activeItem.addons.find(x => x.id === id);
+                            if(a) addons += a.price;
+                        });
+                    }
+                    return ((base + addons) * this.itemQty).toFixed(2);
+                },
+
+                addToCart() {
+                    if(!this.activeItem) return;
+                    
+                    const resolvedAddons = [];
+                    if(this.activeItem.addons) {
+                        this.selectedAddons.forEach(id => {
+                            const a = this.activeItem.addons.find(x => x.id === id);
+                            if(a) resolvedAddons.push(a);
+                        });
+                    }
+
+                    this.cart.push({
+                        cartItemId: 'c_' + Date.now(),
+                        item: this.activeItem,
+                        quantity: this.itemQty,
+                        options: { addonDetails: resolvedAddons, notes: this.itemNotes.trim() },
+                        total: parseFloat(this.calculateModalTotal())
+                    });
+
+                    this.closeItemModal();
+                    this.triggerToast('Added to tray');
+                },
+
+                removeFromCart(id) {
+                    this.cart = this.cart.filter(c => c.cartItemId !== id);
+                },
+
+                updateCartQty(id, delta) {
+                    const item = this.cart.find(c => c.cartItemId === id);
+                    if(item) {
+                        item.quantity += delta;
+                        if(item.quantity <= 0) {
+                            this.removeFromCart(id);
+                        } else {
+                            let base = item.item.price;
+                            let addons = item.options.addonDetails.reduce((sum, a) => sum + a.price, 0);
+                            item.total = (base + addons) * item.quantity;
+                        }
+                    }
+                },
+
+                getCartItemCount() { return this.cart.reduce((t, i) => t + i.quantity, 0); },
+                getCartSubtotal() { return this.cart.reduce((t, i) => t + i.total, 0); },
+
+                sendToKitchen() {
+                    if (this.cart.length === 0) return;
+                    this.orders.unshift({
+                        id: 'ord_' + Date.now(),
+                        items: JSON.parse(JSON.stringify(this.cart))
+                    });
+                    this.cart = [];
+                    this.isCartModalOpen = false;
+                    this.activeTab = 'bill';
+                    this.triggerToast('Order sent to kitchen!');
+                },
+
+                getGrandTotal() {
+                    let sum = 0;
+                    this.orders.forEach(o => {
+                        o.items.forEach(i => sum += i.total);
+                    });
+                    return sum.toFixed(2);
+                },
+
+                payAndCall() {
+                    if(!this.selectedPayment) return;
+                    this.waiterNotified = true;
+                    this.triggerToast(`Waiter notified for ${this.selectedPayment}`);
+                    // Scroll to top of bill to see badge
+                    setTimeout(() => { document.querySelector('.overflow-y-auto').scrollTop = 0; }, 100);
+                },
+
+                triggerToast(msg) {
+                    this.toastMsg = msg;
+                    this.showToast = true;
+                    if (this.toastTimeout) clearTimeout(this.toastTimeout);
+                    this.toastTimeout = setTimeout(() => { this.showToast = false; }, 3000);
+                }
+            }));
+        });
+    </script>
+</body>
+</html>

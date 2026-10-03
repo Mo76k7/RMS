@@ -2957,12 +2957,6 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
   const [noPin, setNoPin] = useState(false);
   const [showPin, setShowPin] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [permissions, setPermissions] = useState({
-    discount: false,
-    void: false,
-    financials: false,
-    stock: false
-  });
 
   const filteredStaff = useMemo(() => {
     if (roleFilter === 'All') return staffList;
@@ -2982,7 +2976,6 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
       setStaffRole(member.role || 'waiter');
       setStaffPin(member.pin || '');
       setNoPin(member.has_pin === false || !member.pin || String(member.pin).trim() === '');
-      setPermissions(member.permissions || { discount: false, void: false, financials: false, stock: false });
     } else {
       setEditingStaff(null);
       setStaffFirstName('');
@@ -2992,7 +2985,6 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
       setStaffRole('waiter');
       setStaffPin('');
       setNoPin(false);
-      setPermissions({ discount: false, void: false, financials: false, stock: false });
     }
     setShowPin(false);
     setIsStaffModalOpen(true);
@@ -3051,7 +3043,12 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
       phone: staffPhone.trim() || null,
       role: staffRole,
       pin: pinValue,
-      permissions: permissions
+      permissions: editingStaff?.permissions || {
+        discount: false,
+        void: false,
+        financials: false,
+        stock: false
+      }
     };
 
     try {
@@ -3387,51 +3384,6 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
                       : 'This staff member will log in by tapping their name — no PIN entry needed.'}
                   </p>
                 )}
-              </div>
-
-              {/* Access Permissions */}
-              <div className="pt-2 border-t border-gray-100 space-y-2">
-                <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider">
-                  {lang === 'am' ? 'የስልጣን ወሰን (ፈቃዶች)' : 'Access Permissions'}
-                </label>
-                <div className="space-y-1.5">
-                  <label className="flex items-center justify-between p-2.5 rounded-xl bg-gray-50 border border-gray-100 cursor-pointer">
-                    <span className="text-xs font-bold text-gray-800">{lang === 'am' ? 'ቅናሽ ወይም ነፃ ምግብ መስጠት' : 'Apply Discounts / Free Items'}</span>
-                    <input 
-                      type="checkbox" 
-                      checked={permissions.discount} 
-                      onChange={e => setPermissions(p => ({ ...p, discount: e.target.checked }))}
-                      className="w-4 h-4 rounded text-orange-600 focus:ring-orange-500"
-                    />
-                  </label>
-                  <label className="flex items-center justify-between p-2.5 rounded-xl bg-gray-50 border border-gray-100 cursor-pointer">
-                    <span className="text-xs font-bold text-gray-800">{lang === 'am' ? 'የገቡ ትዕዛዞችን መሰረዝ (Void)' : 'Void & Cancel Placed Orders'}</span>
-                    <input 
-                      type="checkbox" 
-                      checked={permissions.void} 
-                      onChange={e => setPermissions(p => ({ ...p, void: e.target.checked }))}
-                      className="w-4 h-4 rounded text-orange-600 focus:ring-orange-500"
-                    />
-                  </label>
-                  <label className="flex items-center justify-between p-2.5 rounded-xl bg-gray-50 border border-gray-100 cursor-pointer">
-                    <span className="text-xs font-bold text-gray-800">{lang === 'am' ? 'የዕለት ፋይናንስ እና ገቢ ማየት' : 'Access Financials & Daily Totals'}</span>
-                    <input 
-                      type="checkbox" 
-                      checked={permissions.financials} 
-                      onChange={e => setPermissions(p => ({ ...p, financials: e.target.checked }))}
-                      className="w-4 h-4 rounded text-orange-600 focus:ring-orange-500"
-                    />
-                  </label>
-                  <label className="flex items-center justify-between p-2.5 rounded-xl bg-gray-50 border border-gray-100 cursor-pointer">
-                    <span className="text-xs font-bold text-gray-800">{lang === 'am' ? 'የምግብ ዝርዝር እና ክምችት ማስተካከል' : 'Edit Menu & Stock Levels'}</span>
-                    <input 
-                      type="checkbox" 
-                      checked={permissions.stock} 
-                      onChange={e => setPermissions(p => ({ ...p, stock: e.target.checked }))}
-                      className="w-4 h-4 rounded text-orange-600 focus:ring-orange-500"
-                    />
-                  </label>
-                </div>
               </div>
 
               <div className="px-1 py-3 border-t border-gray-100 flex items-center gap-2">
