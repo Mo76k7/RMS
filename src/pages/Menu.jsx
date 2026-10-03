@@ -2100,40 +2100,33 @@ const MenuTab = ({
       </header>
 
       {/* ========================================================================= */}
-      {/* 2. MENU SECTION TITLE & CATEGORY PILLS                                    */}
+      {/* 2. CATEGORY SELECTOR PILLS                                                */}
       {/* ========================================================================= */}
-      <div className="mb-3">
-        <h2 className="text-[24px] font-extrabold tracking-tight text-gray-950 mb-2.5">
-          {lang === 'am' ? 'ምግባችን' : 'Our Menu'}
-        </h2>
+      <div className="flex items-center space-x-2 overflow-x-auto no-scrollbar pt-2 pb-3 -mx-4 px-4">
+        <button
+          type="button"
+          onClick={() => setSelectedCategory('all')}
+          className="px-4 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-all active:scale-95 shadow-xs"
+          style={(selectedCategory === 'All' || selectedCategory === 'all') ? { backgroundColor: brand.primary || '#143D2B', color: '#FFFFFF' } : { backgroundColor: brand.card || '#FFFFFF', color: brand.muted_text || '#6B7280' }}
+        >
+          {lang === 'am' ? 'ሁሉም' : 'All'}
+        </button>
 
-        {/* Category Filter Pills (Horizontal Scroll) */}
-        <div className="flex items-center space-x-2 overflow-x-auto no-scrollbar pb-2 -mx-4 px-4">
-          <button
-            type="button"
-            onClick={() => setSelectedCategory('all')}
-            className="px-4 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-all active:scale-95 shadow-xs"
-            style={(selectedCategory === 'All' || selectedCategory === 'all') ? { backgroundColor: brand.primary || '#143D2B', color: '#FFFFFF' } : { backgroundColor: brand.card || '#FFFFFF', color: brand.muted_text || '#6B7280' }}
-          >
-            {lang === 'am' ? 'ሁሉም' : 'All'}
-          </button>
-
-          {categories.filter(cat => cat.id !== 'all' && cat.id !== 'All').map((cat) => {
-            const catName = lang === 'am' && (cat.name_am || cat.labelAm) ? (cat.name_am || cat.labelAm) : (cat.name || cat.labelEn || cat.name_en);
-            const isSelected = selectedCategory === cat.id || selectedCategory === cat.name;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setSelectedCategory(cat.id)}
-                className="px-4 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-all active:scale-95 shadow-xs"
-                style={isSelected ? { backgroundColor: brand.primary || '#143D2B', color: '#FFFFFF' } : { backgroundColor: brand.card || '#FFFFFF', color: brand.muted_text || '#6B7280' }}
-              >
-                {catName}
-              </button>
-            );
-          })}
-        </div>
+        {categories.filter(cat => cat.id !== 'all' && cat.id !== 'All').map((cat) => {
+          const catName = lang === 'am' && (cat.name_am || cat.labelAm) ? (cat.name_am || cat.labelAm) : (cat.name || cat.labelEn || cat.name_en);
+          const isSelected = selectedCategory === cat.id || selectedCategory === cat.name;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setSelectedCategory(cat.id)}
+              className="px-4 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-all active:scale-95 shadow-xs"
+              style={isSelected ? { backgroundColor: brand.primary || '#143D2B', color: '#FFFFFF' } : { backgroundColor: brand.card || '#FFFFFF', color: brand.muted_text || '#6B7280' }}
+            >
+              {catName}
+            </button>
+          );
+        })}
       </div>
 
       {/* ========================================================================= */}
