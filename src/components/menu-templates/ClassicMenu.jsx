@@ -59,8 +59,8 @@ const getPaymentIcon = (id) => {
 const ClassicMenu = (props) => {
   const {
     restaurant,
-    brand = props.brandColors || {},
-    brandColors = brand,
+    brand: propBrand,
+    brandColors: propBrandColors,
     lang,
     setLang,
     tableNumber,
@@ -128,6 +128,16 @@ const ClassicMenu = (props) => {
     dna = restaurant?.dna_config || {},
   } = props;
 
+  const templateId = restaurant?.template_id || restaurant?.dna_config?.template || 'forest_green';
+  const defaultTemplate = CURATED_TEMPLATES.find(t => t.id === templateId) || CURATED_TEMPLATES.find(t => t.id === 'forest_green') || CURATED_TEMPLATES[0];
+  const brand = {
+    ...defaultTemplate.colors,
+    ...(propBrand || {}),
+    ...(propBrandColors || {}),
+    ...(restaurant?.brand_colors || {}),
+  };
+  const brandColors = brand;
+
   const getMenuItemById = (id) => menuItems?.find((item) => item.id === id);
 
   const cartCount = cart.reduce((sum, line) => sum + line.quantity, 0);
@@ -169,8 +179,9 @@ const ClassicMenu = (props) => {
                 ? 'bg-red-500'
                 : toast.type === 'warning'
                   ? 'bg-amber-500'
-                  : 'bg-[#143d2b]'
+                  : ''
               } text-white animate-fade-in`}
+            style={(!['success', 'error', 'warning'].includes(toast.type)) ? { backgroundColor: brand.primary } : {}}
           >
             {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 flex-shrink-0" />}
             {toast.type === 'error' && <X className="w-5 h-5 flex-shrink-0" />}
@@ -274,7 +285,7 @@ const ClassicMenu = (props) => {
           {cartCount === 0 && hasActiveOrder && (
             <button
               onClick={() => setShowLiveStatusModal(true)}
-              style={{ backgroundColor: brand.primary || '#143D2B' }}
+              style={{ backgroundColor: brand.primary }}
               className="pointer-events-auto flex items-center gap-2 hover:opacity-90 text-white px-4 py-2.5 rounded-full shadow-xl font-bold text-xs active:scale-95 transition-all whitespace-nowrap"
             >
               <span>🍳</span>
@@ -302,7 +313,7 @@ const ClassicMenu = (props) => {
           <div className="fixed bottom-[72px] inset-x-0 z-30 pointer-events-none px-4 max-w-md mx-auto">
             <div
               onClick={openCartModal}
-              style={{ backgroundColor: brand.primary || '#143D2B', color: '#FFFFFF' }}
+              style={{ backgroundColor: brand.primary, color: '#FFFFFF' }}
               className="pointer-events-auto w-full p-3 rounded-2xl shadow-xl flex items-center justify-between cursor-pointer active:scale-[0.98] transition-all"
             >
               <div className="flex items-center space-x-2.5">
@@ -330,7 +341,10 @@ const ClassicMenu = (props) => {
         {showLiveStatusModal && (
           <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center">
             <div className="absolute inset-0 bg-black/60 transition-opacity" onClick={() => setShowLiveStatusModal(false)} />
-            <div className="relative bg-[#FFF5EC] rounded-t-[32px] md:rounded-[32px] shadow-2xl max-h-[90vh] flex flex-col w-full md:max-w-lg mx-auto overflow-hidden">
+            <div 
+              className="relative rounded-t-[32px] md:rounded-[32px] shadow-2xl max-h-[90vh] flex flex-col w-full md:max-w-lg mx-auto overflow-hidden"
+              style={{ backgroundColor: brand.surface || '#FFFFFF' }}
+            >
               <div className="flex justify-between items-center p-6 pb-2">
                 <h3 className="text-base font-black text-[#1E1E1E]">{t('activeOrders')}</h3>
                 <button onClick={() => setShowLiveStatusModal(false)} className="w-11 h-11 rounded-full bg-white flex items-center justify-center text-[#1E1E1E] shadow-sm">
@@ -362,15 +376,25 @@ const ClassicMenu = (props) => {
             onClick={() => setIsCartOpen(false)}
           >
             <div
-              className="w-full max-w-lg bg-[#FFFBF8] rounded-t-[28px] border-t border-[#EFE6DD] shadow-2xl flex flex-col max-h-[88vh] overflow-hidden animate-in slide-in-from-bottom duration-250 ease-out"
+              className="w-full max-w-lg rounded-t-[28px] border-t shadow-2xl flex flex-col max-h-[88vh] overflow-hidden animate-in slide-in-from-bottom duration-250 ease-out"
+              style={{
+                backgroundColor: brand.surface || '#FFFFFF',
+                borderColor: brand.border || '#E5E7EB'
+              }}
               onClick={(e) => e.stopPropagation()}
             >
               {/* 1. Header Drag Handle & Title */}
-              <div className="pt-3 px-6 pb-4 border-b border-[#EFE6DD] shrink-0 bg-white">
+              <div className="pt-3 px-6 pb-4 border-b shrink-0 bg-white" style={{ borderColor: brand.border || '#E5E7EB' }}>
                 <div className="w-12 h-1.5 bg-slate-200 rounded-full mx-auto mb-3" />
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-2xl bg-[#143d2b]/10 text-[#143d2b] flex items-center justify-center font-bold">
+                    <div 
+                      className="w-9 h-9 rounded-2xl flex items-center justify-center font-bold"
+                      style={{
+                        backgroundColor: brand.accent || `${brand.primary}15`,
+                        color: brand.accent_text || brand.primary
+                      }}
+                    >
                       <ShoppingCart className="w-4 h-4" />
                     </div>
                     <div>
@@ -420,10 +444,17 @@ const ClassicMenu = (props) => {
                     return (
                       <div
                         key={item.id}
-                        className="bg-[#FFFFFF] border border-[#EADCCF] rounded-2xl p-3 flex items-center justify-between gap-3 shadow-2xs"
+                        className="bg-[#FFFFFF] border rounded-2xl p-3 flex items-center justify-between gap-3 shadow-2xs"
+                        style={{ borderColor: brand.border || '#E5E7EB' }}
                       >
                         {/* Circular Dish Image */}
-                        <div className="w-14 h-14 rounded-full overflow-hidden shrink-0 bg-[#F8EFE7] border border-[#EADCCF]">
+                        <div 
+                          className="w-14 h-14 rounded-full overflow-hidden shrink-0 border"
+                          style={{
+                            backgroundColor: brand.surface || '#F9FAFB',
+                            borderColor: brand.border || '#E5E7EB'
+                          }}
+                        >
                           {item.image_url ? (
                             <img src={item.image_url} alt={title} className="w-full h-full object-cover" />
                           ) : (
@@ -434,7 +465,10 @@ const ClassicMenu = (props) => {
                         {/* Details */}
                         <div className="flex-1 min-w-0">
                           <h4 className="font-extrabold text-xs text-slate-900 truncate leading-tight">{title}</h4>
-                          <span className="font-bold text-xs text-[#143d2b] mt-0.5 block">
+                          <span 
+                            className="font-bold text-xs mt-0.5 block"
+                            style={{ color: brand.primary }}
+                          >
                             {itemTotal.toLocaleString()} {lang === 'am' ? 'ብር' : 'Br'}
                           </span>
                           {item.notes && (
@@ -446,15 +480,15 @@ const ClassicMenu = (props) => {
                         <div 
                           className="flex items-center gap-2 rounded-xl px-2 py-1 shrink-0 border"
                           style={{
-                            backgroundColor: brand.accent || '#FFF5EC',
-                            borderColor: brand.border || '#EFE6DD'
+                            backgroundColor: brand.accent || `${brand.primary}10`,
+                            borderColor: brand.border || '#E5E7EB'
                           }}
                         >
                           <button
                             type="button"
                             onClick={() => handleUpdateQuantity(item.id, -1)}
                             className="w-6 h-6 rounded-lg bg-white text-slate-700 font-bold flex items-center justify-center hover:bg-slate-50 transition-colors shadow-2xs border"
-                            style={{ borderColor: brand.border || '#EFE6DD' }}
+                            style={{ borderColor: brand.border || '#E5E7EB' }}
                           >
                             {item.quantity === 1 ? <Trash2 className="w-3 h-3 text-rose-500" /> : <Minus className="w-3 h-3" />}
                           </button>
@@ -465,7 +499,7 @@ const ClassicMenu = (props) => {
                             type="button"
                             onClick={() => handleUpdateQuantity(item.id, 1)}
                             className="w-6 h-6 rounded-lg text-white font-bold flex items-center justify-center transition-colors shadow-2xs"
-                            style={{ backgroundColor: brand.primary || '#E86315' }}
+                            style={{ backgroundColor: brand.primary }}
                           >
                             <Plus className="w-3 h-3" />
                           </button>
@@ -479,7 +513,7 @@ const ClassicMenu = (props) => {
                 {cart.length > 0 && (
                   <div className="pt-2 pb-2">
                     <label className="block text-[11px] font-extrabold uppercase tracking-wider mb-1.5 flex items-center gap-1.5" style={{ color: brand.text || '#1E1E1E' }}>
-                      <Edit3 className="w-3.5 h-3.5" style={{ color: brand.primary || '#E86315' }} /> {t('specialInstructions')}
+                      <Edit3 className="w-3.5 h-3.5" style={{ color: brand.primary }} /> {t('specialInstructions')}
                     </label>
                     <input
                       type="text"
@@ -487,8 +521,8 @@ const ClassicMenu = (props) => {
                       onChange={(e) => setKitchenNotes?.(e.target.value)}
                       className="w-full px-4 py-3 rounded-xl text-xs font-bold outline-none border transition-colors"
                       style={{
-                        backgroundColor: brand.surface || '#FFFBF8',
-                        borderColor: brand.border || '#EFE6DD',
+                        backgroundColor: brand.surface || '#FFFFFF',
+                        borderColor: brand.border || '#E5E7EB',
                         color: brand.text || '#1E1E1E'
                       }}
                     />
@@ -497,10 +531,10 @@ const ClassicMenu = (props) => {
               </div>
 
               {/* 3. Footer */}
-              <div className="p-5 bg-white border-t pb-8 sm:pb-5" style={{ borderColor: brand.border || '#EFE6DD' }}>
+              <div className="p-5 bg-white border-t pb-8 sm:pb-5" style={{ borderColor: brand.border || '#E5E7EB' }}>
                 <div className="flex justify-between items-center text-sm mb-3">
                   <span className="font-bold text-gray-500 text-xs uppercase tracking-wider">{t('orderTotal')}</span>
-                  <span className="font-mono font-black text-xl" style={{ color: brand.primary || '#E86315' }}>
+                  <span className="font-mono font-black text-xl" style={{ color: brand.primary }}>
                     {cartTotal.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}
                   </span>
                 </div>
@@ -508,7 +542,7 @@ const ClassicMenu = (props) => {
                   onClick={confirmAndSendOrder}
                   disabled={isSubmittingOrder || cart.length === 0}
                   className="w-full text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 disabled:opacity-60 transition-all cursor-pointer"
-                  style={{ backgroundColor: brand.primary || '#E86315' }}
+                  style={{ backgroundColor: brand.primary }}
                 >
                   {isSubmittingOrder ? <><Loader2 className="w-4 h-4 animate-spin" /> {lang === 'am' ? 'በመላክ ላይ...' : 'Sending...'}</> : <><ChefHat className="w-4 h-4" /> {lang === 'am' ? 'ትዕዛዝ ላክ' : 'Send Order'}</>}
                 </button>
@@ -541,7 +575,7 @@ const ClassicMenu = (props) => {
                     <h2 className="text-lg font-black text-gray-900 leading-tight truncate">
                       {lang === 'en' ? foodDetail.item.nameEn : foodDetail.item.nameAm}
                     </h2>
-                    <p className="text-sm font-bold text-[#144734]">
+                    <p className="text-sm font-bold" style={{ color: brand.primary }}>
                       {lang === 'en' ? foodDetail.item.nameAm : foodDetail.item.nameEn}
                     </p>
                     {(foodDetail.item.description || foodDetail.item.description_am || foodDetail.item.desc) && (
@@ -552,7 +586,7 @@ const ClassicMenu = (props) => {
                       </p>
                     )}
                     <div className="flex items-center gap-2 mt-2">
-                      <span className="font-mono font-black text-xl text-[#144734]">
+                      <span className="font-mono font-black text-xl" style={{ color: brand.primary }}>
                         {foodDetail.item.price.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}
                       </span>
                       <span className="text-[10px] font-bold text-gray-400 flex items-center gap-0.5">
@@ -572,7 +606,7 @@ const ClassicMenu = (props) => {
                 {foodDetail.item.addOns?.length > 0 && (
                   <div className="mb-4">
                     <label className="block text-[11px] font-extrabold text-gray-900 uppercase mb-2 flex items-center gap-1.5">
-                      <PlusCircle className="w-3.5 h-3.5" style={{ color: brand.primary || '#E86315' }} /> {t('addOns')}
+                      <PlusCircle className="w-3.5 h-3.5" style={{ color: brand.primary }} /> {t('addOns')}
                     </label>
                     <div className="space-y-2">
                       {foodDetail.item.addOns.map((addOn) => {
@@ -584,8 +618,8 @@ const ClassicMenu = (props) => {
                             onClick={() => toggleAddOn(addOn.id)} 
                             className="w-full flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer"
                             style={isSelected ? {
-                              borderColor: brand.primary || '#E86315',
-                              backgroundColor: brand.accent || '#FFF5EC'
+                              borderColor: brand.primary,
+                              backgroundColor: brand.accent || `${brand.primary}10`
                             } : {
                               borderColor: brand.border || '#E5E7EB',
                               backgroundColor: '#FFFFFF'
@@ -595,8 +629,8 @@ const ClassicMenu = (props) => {
                               <div 
                                 className="w-5 h-5 rounded-md border-2 flex items-center justify-center"
                                 style={isSelected ? {
-                                  borderColor: brand.primary || '#E86315',
-                                  backgroundColor: brand.primary || '#E86315'
+                                  borderColor: brand.primary,
+                                  backgroundColor: brand.primary
                                 } : {
                                   borderColor: brand.border || '#D1D5DB'
                                 }}
@@ -607,7 +641,7 @@ const ClassicMenu = (props) => {
                             </span>
                             <span 
                               className="font-mono font-bold text-xs"
-                              style={{ color: isSelected ? (brand.primary || '#E86315') : '#6B7280' }}
+                              style={{ color: isSelected ? brand.primary : '#6B7280' }}
                             >
                               +{addOn.price.toFixed(2)}
                             </span>
@@ -621,7 +655,7 @@ const ClassicMenu = (props) => {
                 {/* Special Instructions */}
                 <div className="mb-4">
                   <label className="block text-[11px] font-extrabold text-gray-900 uppercase mb-2 flex items-center gap-1.5">
-                    <Edit3 className="w-3.5 h-3.5" style={{ color: brand.primary || '#E86315' }} /> {t('itemInstructions')}
+                    <Edit3 className="w-3.5 h-3.5" style={{ color: brand.primary }} /> {t('itemInstructions')}
                   </label>
                   <input
                     type="text"
@@ -634,13 +668,13 @@ const ClassicMenu = (props) => {
                 </div>
 
                 {/* Quantity Stepper */}
-                <div className="flex items-center justify-between py-3 border-t" style={{ borderColor: brand.border || '#EFE6DD' }}>
+                <div className="flex items-center justify-between py-3 border-t" style={{ borderColor: brand.border || '#E5E7EB' }}>
                   <span className="text-xs font-extrabold text-gray-500 uppercase">{t('quantity')}</span>
                   <div 
                     className="flex items-center gap-2 rounded-full p-1 border"
                     style={{
-                      backgroundColor: brand.accent || '#FFF5EC',
-                      borderColor: brand.border || '#EFE6DD'
+                      backgroundColor: brand.accent || `${brand.primary}10`,
+                      borderColor: brand.border || '#E5E7EB'
                     }}
                   >
                     <button 
@@ -649,7 +683,7 @@ const ClassicMenu = (props) => {
                       className="w-8 h-8 rounded-full bg-white flex items-center justify-center shadow-xs active:scale-95 border cursor-pointer"
                       style={{
                         color: brand.text || '#1E1E1E',
-                        borderColor: brand.border || '#EFE6DD'
+                        borderColor: brand.border || '#E5E7EB'
                       }}
                     >
                       <Minus className="w-3.5 h-3.5" />
@@ -661,7 +695,7 @@ const ClassicMenu = (props) => {
                       type="button"
                       onClick={() => updateFoodDetailQty?.(1)} 
                       className="w-8 h-8 rounded-full text-white flex items-center justify-center shadow-xs active:scale-95 cursor-pointer"
-                      style={{ backgroundColor: brand.primary || '#E86315' }}
+                      style={{ backgroundColor: brand.primary }}
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
@@ -670,12 +704,12 @@ const ClassicMenu = (props) => {
               </div>
 
               {/* Footer Add Button */}
-              <div className="p-4 border-t bg-white" style={{ borderColor: brand.border || '#EFE6DD' }}>
+              <div className="p-4 border-t bg-white" style={{ borderColor: brand.border || '#E5E7EB' }}>
                 <button 
                   type="button"
                   onClick={addDetailedItemToCart} 
                   className="w-full text-white py-3.5 rounded-xl font-bold text-xs uppercase shadow-sm flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer"
-                  style={{ backgroundColor: brand.primary || '#E86315' }}
+                  style={{ backgroundColor: brand.primary }}
                 >
                   <PlusCircle className="w-4 h-4" /> 
                   {ctaLabel} · {(() => {
@@ -702,12 +736,12 @@ const ClassicMenu = (props) => {
                 <CheckCircle2 className="w-10 h-10 text-emerald-500" />
               </div>
               <h2 className="text-xl font-black text-[#1E1E1E] mb-1">{t('orderSent')} ✓</h2>
-              <p className="text-3xl font-mono font-black text-[#143d2b] mb-3">#{selectedOrderForConfirm.orderNumber}</p>
+              <p className="text-3xl font-mono font-black mb-3" style={{ color: brand.primary }}>#{selectedOrderForConfirm.orderNumber}</p>
               <p className="text-xs text-gray-500 font-medium mb-4">
                 {t('estimatedTime')}: <span className="font-bold text-[#1E1E1E]">{selectedOrderForConfirm.estimatedTime} min</span>
               </p>
               <div className="flex gap-3">
-                <button onClick={() => { closeOrderConfirmation?.(); setShowLiveStatusModal?.(true); }} className="flex-1 bg-[#143d2b]/10 text-[#143d2b] py-3 rounded-xl font-bold text-xs uppercase cursor-pointer">{t('trackOrder')}</button>
+                <button onClick={() => { closeOrderConfirmation?.(); setShowLiveStatusModal?.(true); }} className="flex-1 py-3 rounded-xl font-bold text-xs uppercase cursor-pointer" style={{ backgroundColor: `${brand.primary}15`, color: brand.primary }}>{t('trackOrder')}</button>
                 <button onClick={() => { closeOrderConfirmation?.(); switchTab('menu'); }} className="flex-1 bg-[#1E1E1E] text-white py-3 rounded-xl font-bold text-xs uppercase cursor-pointer">{t('orderMore')}</button>
               </div>
             </div>
@@ -761,7 +795,7 @@ const ClassicMenu = (props) => {
                   </div>
                   <h3 className="text-lg font-black text-emerald-700">{t('paymentConfirmed')}</h3>
                   <p className="text-xs text-gray-500 font-medium mt-1">{payment.reference}</p>
-                  <button onClick={() => { closePaymentVerification?.(); openReceiptModal?.(); }} className="mt-4 bg-[#144734] hover:bg-[#0e3526] text-white px-6 py-3 rounded-full text-xs font-semibold shadow-sm transition-all cursor-pointer">
+                  <button onClick={() => { closePaymentVerification?.(); openReceiptModal?.(); }} className="mt-4 text-white px-6 py-3 rounded-full text-xs font-semibold shadow-sm transition-all cursor-pointer" style={{ backgroundColor: brand.primary }}>
                     {t('viewReceipt')}
                   </button>
                 </>
@@ -775,7 +809,7 @@ const ClassicMenu = (props) => {
           <div className="fixed inset-0 z-[55] flex items-end md:items-center justify-center">
             <div className="absolute inset-0 bg-black/60 transition-opacity" onClick={closeReceiptModal} />
             <div className="relative bg-white rounded-t-[32px] md:rounded-[32px] p-6 shadow-2xl w-full md:max-w-lg mx-auto max-h-[85vh] overflow-y-auto no-scrollbar">
-              <div className="text-center pb-4 border-b border-[#EFE6DD] mb-4">
+              <div className="text-center pb-4 border-b mb-4" style={{ borderColor: brand.border || '#E5E7EB' }}>
                 <h2 className="text-lg font-black uppercase tracking-tight text-[#1E1E1E]">{restaurant?.name}</h2>
                 <p className="text-[10px] font-bold text-gray-500 mt-1 uppercase tracking-widest">{t('table')} {tableNumber}</p>
               </div>
@@ -797,7 +831,7 @@ const ClassicMenu = (props) => {
                   return Object.values(aggregatedMap).map((oi, idx) => {
                     const name = oi.name ?? (lang === 'en' ? oi.nameEn : oi.nameAm) ?? 'Item';
                     return (
-                      <div key={idx} className="flex justify-between items-start text-xs py-1.5 border-b border-dashed border-[#EFE6DD]">
+                      <div key={idx} className="flex justify-between items-start text-xs py-1.5 border-b border-dashed" style={{ borderColor: brand.border || '#E5E7EB' }}>
                         <div>
                           <span className="font-mono font-bold text-gray-500">{oi.quantity}x</span>
                           <span className="font-extrabold text-[#1E1E1E] ml-1">{name}</span>
@@ -820,8 +854,8 @@ const ClassicMenu = (props) => {
                       <div className="flex justify-between text-xs font-bold text-gray-500">
                         <span>{t('vat')}</span><span className="font-mono">{aggTax.toFixed(2)}</span>
                       </div>
-                      <div className="flex justify-between text-sm font-black pt-1 mt-1 border-t" style={{ borderColor: brand.border || '#EFE6DD' }}>
-                        <span className="text-[#1E1E1E]">{t('orderTotalLabel')}</span><span className="font-mono" style={{ color: brand.primary || '#E86315' }}>{aggTotal.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
+                      <div className="flex justify-between text-sm font-black pt-1 mt-1 border-t" style={{ borderColor: brand.border || '#E5E7EB' }}>
+                        <span className="text-[#1E1E1E]">{t('orderTotalLabel')}</span><span className="font-mono" style={{ color: brand.primary }}>{aggTotal.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
                       </div>
                     </div>
                   );
@@ -829,11 +863,11 @@ const ClassicMenu = (props) => {
               </div>
               <div className="bg-[#1E1E1E] rounded-2xl p-4 mt-2 text-center">
                 <span className="text-white text-[10px] font-bold uppercase tracking-wider">{t('totalPaid')}</span>
-                <p className="font-mono font-black text-2xl" style={{ color: brand.primary || '#E86315' }}>{getTotalDue?.().toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</p>
+                <p className="font-mono font-black text-2xl" style={{ color: brand.primary }}>{getTotalDue?.().toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</p>
                 <p className="text-[10px] text-gray-400 font-medium mt-1">{t('paymentMethod')}: {payment.method?.toUpperCase()}</p>
               </div>
               <div className="text-center mt-4">
-                <button onClick={closeReceiptModal} className="text-white px-6 py-2.5 rounded-full text-xs font-extrabold transition-all cursor-pointer" style={{ backgroundColor: brand.primary || '#E86315' }}>
+                <button onClick={closeReceiptModal} className="text-white px-6 py-2.5 rounded-full text-xs font-extrabold transition-all cursor-pointer" style={{ backgroundColor: brand.primary }}>
                   {t('closeReceipt')}
                 </button>
               </div>
@@ -844,13 +878,13 @@ const ClassicMenu = (props) => {
         {/* Bottom Navigation */}
         <nav 
           className="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-lg border-t z-30 flex justify-center shadow-[0_-10px_30px_rgba(0,0,0,0.03)]"
-          style={{ borderColor: brand.border || '#EFE6DD' }}
+          style={{ borderColor: brand.border || '#E5E7EB' }}
         >
           <div className="w-full max-w-md md:max-w-xl flex justify-around py-2.5">
             <button
               onClick={() => switchTab('menu')}
               className={`flex items-center gap-1.5 py-2.5 px-4 rounded-full transition-all cursor-pointer ${activeTab === 'menu' ? 'font-black shadow-2xs' : 'text-gray-400'}`}
-              style={activeTab === 'menu' ? { color: brand.primary || '#E86315', backgroundColor: brand.accent || `${brand.primary || '#E86315'}15` } : {}}
+              style={activeTab === 'menu' ? { color: brand.primary, backgroundColor: brand.accent || `${brand.primary}15` } : {}}
             >
               <LayoutGrid className="w-5 h-5" />
               <span className="text-[11px] font-bold">{t('menu')}</span>
@@ -858,10 +892,10 @@ const ClassicMenu = (props) => {
             <button
               onClick={() => switchTab('bill')}
               className={`relative flex items-center gap-1.5 py-2.5 px-4 rounded-full transition-all cursor-pointer ${activeTab === 'bill' ? 'font-black shadow-2xs' : 'text-gray-400'}`}
-              style={activeTab === 'bill' ? { color: brand.primary || '#E86315', backgroundColor: brand.accent || `${brand.primary || '#E86315'}15` } : {}}
+              style={activeTab === 'bill' ? { color: brand.primary, backgroundColor: brand.accent || `${brand.primary}15` } : {}}
             >
               <Receipt className="w-5 h-5" />
-              {hasActiveOrder && <span className="absolute top-1 right-2 w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: brand.primary || '#E86315' }} />}
+              {hasActiveOrder && <span className="absolute top-1 right-2 w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: brand.primary }} />}
               <span className="text-[11px] font-bold">{t('bill')}</span>
             </button>
           </div>
@@ -897,9 +931,13 @@ const MenuTab = ({
   brand: propBrand,
   showToast
 }) => {
-  const templateId = restaurant?.template_id || restaurant?.dna_config?.template || 'nordic_oat';
-  const defaultTemplate = CURATED_TEMPLATES.find(t => t.id === templateId) || CURATED_TEMPLATES[0];
-  const brand = restaurant?.brand_colors || propBrand || defaultTemplate.colors;
+  const templateId = restaurant?.template_id || restaurant?.dna_config?.template || 'forest_green';
+  const defaultTemplate = CURATED_TEMPLATES.find(t => t.id === templateId) || CURATED_TEMPLATES.find(t => t.id === 'forest_green') || CURATED_TEMPLATES[0];
+  const brand = {
+    ...defaultTemplate.colors,
+    ...(restaurant?.brand_colors || {}),
+    ...(propBrand || {})
+  };
   const layoutStyle = restaurant?.menu_layout_style || 'row';
 
   const filteredItems = getFilteredMenuItems();
@@ -957,15 +995,15 @@ const MenuTab = ({
       {/* 1. STICKY HEADER */}
       <header 
         className="sticky top-0 z-30 bg-white/95 backdrop-blur-md px-4 pt-3.5 pb-2.5 flex items-center justify-between border-b -mx-4 -mt-4 mb-3"
-        style={{ borderColor: brand.border || '#EFE6DD' }}
+        style={{ borderColor: brand.border || '#E5E7EB' }}
       >
         {/* Brand Identity */}
         <div className="flex items-center space-x-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-gray-50 border overflow-hidden flex items-center justify-center shrink-0" style={{ borderColor: brand.border || '#EFE6DD' }}>
+          <div className="w-9 h-9 rounded-xl bg-gray-50 border overflow-hidden flex items-center justify-center shrink-0" style={{ borderColor: brand.border || '#E5E7EB' }}>
             {restaurant?.logo_url ? (
               <img src={restaurant.logo_url} alt="Logo" className="w-full h-full object-cover" />
             ) : (
-              <span className="font-black text-sm" style={{ color: brand.primary || '#E86315' }}>
+              <span className="font-black text-sm" style={{ color: brand.primary }}>
                 {restaurant?.name?.charAt(0).toUpperCase() || 'R'}
               </span>
             )}
@@ -978,9 +1016,9 @@ const MenuTab = ({
               <span
                 className="text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 border"
                 style={{ 
-                  backgroundColor: brand.accent || '#FFF5EC', 
-                  color: brand.accent_text || brand.primary || '#E86315',
-                  borderColor: brand.border || '#EFE6DD'
+                  backgroundColor: brand.accent || `${brand.primary}10`, 
+                  color: brand.accent_text || brand.primary,
+                  borderColor: brand.border || '#E5E7EB'
                 }}
               >
                 Table {tableNumber || '01'}
@@ -1025,7 +1063,7 @@ const MenuTab = ({
             {cartItemCount > 0 && (
               <span
                 className="absolute top-0.5 right-0.5 w-[18px] h-[18px] text-white font-bold text-[10.5px] rounded-full flex items-center justify-center shadow-xs"
-                style={{ backgroundColor: brand.primary || '#E86315' }}
+                style={{ backgroundColor: brand.primary }}
               >
                 {cartItemCount}
               </span>
@@ -1037,9 +1075,9 @@ const MenuTab = ({
             onClick={() => setLang(lang === 'en' ? 'am' : 'en')}
             className="flex items-center bg-gray-100 hover:bg-gray-200 border border-gray-200 rounded-full px-2.5 py-1 text-xs font-bold text-gray-800 transition-colors active:scale-95 cursor-pointer"
           >
-            <span className={lang === 'en' ? 'font-black' : 'text-gray-400 font-semibold'} style={lang === 'en' ? { color: brand.primary || '#E86315' } : {}}>EN</span>
+            <span className={lang === 'en' ? 'font-black' : 'text-gray-400 font-semibold'} style={lang === 'en' ? { color: brand.primary } : {}}>EN</span>
             <span className="mx-1 text-gray-300 font-normal">|</span>
-            <span className={lang === 'am' ? 'font-black' : 'text-gray-400 font-semibold'} style={lang === 'am' ? { color: brand.primary || '#E86315' } : {}}>አማ</span>
+            <span className={lang === 'am' ? 'font-black' : 'text-gray-400 font-semibold'} style={lang === 'am' ? { color: brand.primary } : {}}>አማ</span>
           </button>
         </div>
       </header>
@@ -1051,8 +1089,8 @@ const MenuTab = ({
           onClick={() => setSelectedCategory('all')}
           className="px-4 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-all active:scale-95 shadow-xs border cursor-pointer"
           style={(selectedCategory === 'All' || selectedCategory === 'all') 
-            ? { backgroundColor: brand.primary || '#E86315', color: '#FFFFFF', borderColor: brand.primary || '#E86315' } 
-            : { backgroundColor: brand.accent || '#FFF5EC', color: brand.text || '#1E1E1E', borderColor: brand.border || '#EFE6DD' }}
+            ? { backgroundColor: brand.primary, color: '#FFFFFF', borderColor: brand.primary } 
+            : { backgroundColor: brand.accent || `${brand.primary}10`, color: brand.text || '#1E1E1E', borderColor: brand.border || '#E5E7EB' }}
         >
           {lang === 'am' ? 'ሁሉም' : 'All'}
         </button>
@@ -1067,8 +1105,8 @@ const MenuTab = ({
               onClick={() => setSelectedCategory(cat.id)}
               className="px-4 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-all active:scale-95 shadow-xs border cursor-pointer"
               style={isSelected 
-                ? { backgroundColor: brand.primary || '#E86315', color: '#FFFFFF', borderColor: brand.primary || '#E86315' } 
-                : { backgroundColor: brand.accent || '#FFF5EC', color: brand.text || '#1E1E1E', borderColor: brand.border || '#EFE6DD' }}
+                ? { backgroundColor: brand.primary, color: '#FFFFFF', borderColor: brand.primary } 
+                : { backgroundColor: brand.accent || `${brand.primary}10`, color: brand.text || '#1E1E1E', borderColor: brand.border || '#E5E7EB' }}
             >
               {catName}
             </button>
@@ -1101,7 +1139,7 @@ const MenuTab = ({
                     key={item.id}
                     onClick={() => openFoodDetailModal(item.id)}
                     className="bg-white rounded-2xl shadow-xs overflow-hidden flex flex-col justify-between cursor-pointer border"
-                    style={{ borderColor: brand.border || '#EFE6DD' }}
+                    style={{ borderColor: brand.border || '#E5E7EB' }}
                   >
                     <div className="relative w-full aspect-square bg-gray-50 overflow-hidden">
                       <img 
@@ -1133,8 +1171,8 @@ const MenuTab = ({
                           <div 
                             className="inline-flex items-center gap-1 rounded-lg p-0.5 border"
                             style={{
-                              backgroundColor: brand.accent || '#FFF5EC',
-                              borderColor: brand.border || '#EFE6DD'
+                              backgroundColor: brand.accent || `${brand.primary}10`,
+                              borderColor: brand.border || '#E5E7EB'
                             }}
                           >
                             <button 
@@ -1143,7 +1181,7 @@ const MenuTab = ({
                               className="w-5 h-5 rounded bg-white flex items-center justify-center font-bold text-xs shadow-xs border cursor-pointer"
                               style={{
                                 color: brand.text || '#1E1E1E',
-                                borderColor: brand.border || '#EFE6DD'
+                                borderColor: brand.border || '#E5E7EB'
                               }}
                             >
                               -
@@ -1158,7 +1196,7 @@ const MenuTab = ({
                               type="button"
                               onClick={(e) => { e.stopPropagation(); updateQuantity(item.id, 1); }}
                               className="w-5 h-5 rounded text-white flex items-center justify-center font-bold text-xs shadow-xs cursor-pointer"
-                              style={{ backgroundColor: brand.primary || '#E86315' }}
+                              style={{ backgroundColor: brand.primary }}
                             >
                               +
                             </button>
@@ -1168,7 +1206,7 @@ const MenuTab = ({
                             type="button"
                             onClick={(e) => { e.stopPropagation(); addToCart(item); }}
                             className="w-7 h-7 rounded-lg text-white font-bold flex items-center justify-center text-sm shadow-xs transition-transform active:scale-95 cursor-pointer"
-                            style={{ backgroundColor: brand.primary || '#E86315' }}
+                            style={{ backgroundColor: brand.primary }}
                           >
                             +
                           </button>
@@ -1184,7 +1222,7 @@ const MenuTab = ({
                   key={item.id}
                   onClick={() => openFoodDetailModal(item.id)}
                   className="bg-white rounded-2xl shadow-sm overflow-hidden flex items-stretch h-36 w-full cursor-pointer border"
-                  style={{ borderColor: brand.border || '#EFE6DD' }}
+                  style={{ borderColor: brand.border || '#E5E7EB' }}
                 >
                   <div className="w-[38%] shrink-0 h-full relative bg-gray-50 overflow-hidden">
                     <img 
@@ -1217,8 +1255,8 @@ const MenuTab = ({
                         <div 
                           className="inline-flex items-center gap-2 rounded-xl px-2 py-1 border"
                           style={{
-                            backgroundColor: brand.accent || '#FFF5EC',
-                            borderColor: brand.border || '#EFE6DD'
+                            backgroundColor: brand.accent || `${brand.primary}10`,
+                            borderColor: brand.border || '#E5E7EB'
                           }}
                         >
                           <button 
@@ -1227,7 +1265,7 @@ const MenuTab = ({
                             className="w-6 h-6 rounded-lg bg-white flex items-center justify-center font-bold text-xs shadow-xs active:scale-95 border cursor-pointer"
                             style={{
                               color: brand.text || '#1E1E1E',
-                              borderColor: brand.border || '#EFE6DD'
+                              borderColor: brand.border || '#E5E7EB'
                             }}
                           >
                             -
@@ -1242,7 +1280,7 @@ const MenuTab = ({
                             type="button"
                             onClick={(e) => { e.stopPropagation(); updateQuantity(item.id, 1); }}
                             className="w-6 h-6 rounded-lg text-white flex items-center justify-center font-bold text-xs shadow-xs active:scale-95 cursor-pointer"
-                            style={{ backgroundColor: brand.primary || '#E86315' }}
+                            style={{ backgroundColor: brand.primary }}
                           >
                             +
                           </button>
@@ -1252,7 +1290,7 @@ const MenuTab = ({
                           type="button"
                           onClick={(e) => { e.stopPropagation(); addToCart(item); }}
                           className="px-3.5 py-1.5 text-white text-xs font-bold rounded-xl shadow-xs active:scale-95 transition-all cursor-pointer"
-                          style={{ backgroundColor: brand.primary || '#E86315' }}
+                          style={{ backgroundColor: brand.primary }}
                         >
                           + Add
                         </button>
@@ -1340,7 +1378,9 @@ const OrdersTab = ({ t, lang, restaurant, tableNumber, orders, kitchenStatusMap,
 };
 
 const OrderCard = ({ order, kitchenStatusMap, lang, handleCancelOrder, restaurant }) => {
-  const primaryColor = restaurant?.brand_colors?.primary || '#143D2B';
+  const templateId = restaurant?.template_id || restaurant?.dna_config?.template || 'forest_green';
+  const defaultTemplate = CURATED_TEMPLATES.find(t => t.id === templateId) || CURATED_TEMPLATES.find(t => t.id === 'forest_green') || CURATED_TEMPLATES[0];
+  const primaryColor = restaurant?.brand_colors?.primary || defaultTemplate.colors.primary || '#144734';
   const statusLabels = {
     en: ['Received', 'In Prep', 'Ready', 'Served'],
     am: ['ተቀብሏል', 'በመዘጋጀት ላይ', 'ዝግጁ', 'ቀርቧል']
@@ -1372,7 +1412,7 @@ const OrderCard = ({ order, kitchenStatusMap, lang, handleCancelOrder, restauran
         <div className="text-right flex flex-col items-end gap-1">
           <div>
             <p className="text-[10px] text-gray-400 font-bold uppercase">Estimated Time</p>
-            <p className="font-extrabold text-sm text-[#E86315]">{estimatedTime} min</p>
+            <p className="font-extrabold text-sm" style={{ color: primaryColor }}>{estimatedTime} min</p>
           </div>
           {currentStatusIndex === 0 && handleCancelOrder ? (
             <button onClick={() => handleCancelOrder(order.id)} className="mt-2 text-[11px] font-bold text-red-600 border border-red-200 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-xl transition-all cursor-pointer">Cancel Order</button>
@@ -1460,10 +1500,14 @@ const BillTab = ({
   handleCancelOrder,
   showToast
 }) => {
-  const templateId = restaurant?.template_id || restaurant?.dna_config?.template || 'nordic_oat';
-  const defaultTemplate = CURATED_TEMPLATES.find(t => t.id === templateId) || CURATED_TEMPLATES[0];
-  const brandColors = brand || restaurant?.brand_colors || defaultTemplate.colors;
-  const primaryColor = brandColors.primary || defaultTemplate.colors.primary || '#E86315';
+  const templateId = restaurant?.template_id || restaurant?.dna_config?.template || 'forest_green';
+  const defaultTemplate = CURATED_TEMPLATES.find(t => t.id === templateId) || CURATED_TEMPLATES.find(t => t.id === 'forest_green') || CURATED_TEMPLATES[0];
+  const brandColors = {
+    ...defaultTemplate.colors,
+    ...(restaurant?.brand_colors || {}),
+    ...(brand || {}),
+  };
+  const primaryColor = brandColors.primary;
 
   if (!orders || orders.length === 0) {
     return (
@@ -1542,7 +1586,7 @@ const BillTab = ({
   return (
     <div 
       className="w-full min-h-screen animate-in fade-in duration-200 pb-[160px]"
-      style={{ backgroundColor: brandColors.surface || '#FFFBF8' }}
+      style={{ backgroundColor: brandColors.surface || '#F9FAFB' }}
     >
       {/* Header */}
       <div
@@ -1594,9 +1638,9 @@ const BillTab = ({
         {/* 1. RECEIPT / BILL BREAKDOWN CARD */}
         <div 
           className="bg-white rounded-t-[32px] sm:rounded-2xl border p-5 shadow-sm space-y-4"
-          style={{ borderColor: brandColors.border || '#EFE6DD' }}
+          style={{ borderColor: brandColors.border || '#E5E7EB' }}
         >
-          <div className="flex justify-between items-center pb-3 border-b" style={{ borderColor: brandColors.border || '#EFE6DD' }}>
+          <div className="flex justify-between items-center pb-3 border-b" style={{ borderColor: brandColors.border || '#E5E7EB' }}>
             <div>
               <h3 className="font-bold text-sm text-slate-900">{restaurant?.name || 'Guest Check'}</h3>
               <p className="text-[11px] font-medium text-slate-400 mt-0.5">
@@ -1687,7 +1731,7 @@ const BillTab = ({
         {/* 2. OPTIONAL TIPPING SECTION */}
         <div 
           className="bg-white rounded-2xl border p-4 shadow-sm space-y-3"
-          style={{ borderColor: brandColors.border || '#EFE6DD' }}
+          style={{ borderColor: brandColors.border || '#E5E7EB' }}
         >
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-2">
@@ -1747,7 +1791,7 @@ const BillTab = ({
         {/* 3. PAYMENT METHODS BREAKDOWN */}
         <div 
           className="bg-white rounded-2xl border p-4 shadow-sm space-y-4"
-          style={{ borderColor: brandColors.border || '#EFE6DD' }}
+          style={{ borderColor: brandColors.border || '#E5E7EB' }}
         >
           <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
             {lang === 'am' ? 'የክፍያ ዘዴ ይምረጡ' : 'Select Payment Method'}
@@ -1774,7 +1818,7 @@ const BillTab = ({
                     className={`w-10 h-10 rounded-full flex items-center justify-center mb-2 transition-colors ${
                       isSelected ? '' : 'bg-white text-gray-400 shadow-sm'
                     }`}
-                    style={isSelected ? { backgroundColor: brandColors.accent || '#FFF5EC', color: primaryColor } : {}}
+                    style={isSelected ? { backgroundColor: brandColors.accent || `${primaryColor}15`, color: primaryColor } : {}}
                   >
                     <Icon className="w-5 h-5"/>
                   </div>
@@ -1907,7 +1951,7 @@ const BillTab = ({
       {/* 4. Sticky Footer Action */}
       <div 
         className="fixed bottom-0 left-0 right-0 md:bottom-4 md:left-1/2 md:-translate-x-1/2 w-full md:max-w-md bg-white border-t p-4 drop-shadow-[0_-4px_10px_rgba(0,0,0,0.06)] z-20 rounded-t-3xl md:rounded-2xl"
-        style={{ borderColor: brandColors.border || '#EFE6DD' }}
+        style={{ borderColor: brandColors.border || '#E5E7EB' }}
       >
         <button
           type="button"

@@ -130,5 +130,50 @@ export const CURATED_TEMPLATES = [
       text: '#561C24',          // Deep Burgundy
       muted_text: '#6D2932'     // Wine Roast
     }
+  },
+
+  // 8. Warmish (Terracotta Orange & Creamy Peach)
+  {
+    id: 'warmish',
+    name: 'Warmish',
+    description: 'Warm terracotta orange, creamy peach surfaces, and soft earthy borders.',
+    tagline: 'Warm terracotta orange, creamy peach surfaces, and soft earthy borders.',
+    icon: '🥐',
+    colors: {
+      primary: '#E86315',
+      primary_hover: '#CF520D',
+      surface: '#FFFBF8',
+      card: '#FFFFFF',
+      accent: '#FFF5EC',
+      accent_soft: '#F8ECE1',
+      accent_text: '#E86315',
+      text: '#1E1E1E',
+      muted_text: '#5C554F',
+      border: '#EFE6DD',
+      border_subtle: '#EADCCF',
+    },
+  },
+
+  // 9. Bole Forest Green
+  {
+    id: 'forest_green',
+    name: 'Bole Forest Green',
+    description: 'Clean white surfaces with premium dark forest green accents.',
+    tagline: 'Clean white surfaces with premium dark forest green accents.',
+    icon: '🌲',
+    colors: {
+      primary: '#144734',
+      primary_hover: '#0f3627',
+      surface: '#F9FAFB',
+      card: '#FFFFFF',
+      accent: '#ECFDF5', // emerald-50
+      accent_soft: '#F3F4F6', // gray-100
+      accent_text: '#047857', // emerald-700
+      text: '#111827',
+      muted_text: '#6B7280',
+      border: '#F3F4F6',
+      border_subtle: '#E5E7EB',
+    },
   }
 ];
+
