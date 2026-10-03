@@ -38,6 +38,9 @@ const LuxuryMenu = ({
   toasts = [],
   showToast,
 }) => {
+  // Layout style from restaurant (default to 'grid')
+  const layoutStyle = restaurant?.menu_layout_style || 'grid';
+
   // Local UI State for Luxury Template
   const [isCartModalOpen, setIsCartModalOpen] = useState(false);
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
@@ -75,13 +78,14 @@ const LuxuryMenu = ({
   }, 0);
 
   // Item Modal Handlers
-  const handleOpenItemModal = (item) => {
+  const openItemModal = (item) => {
     setActiveItem(item);
     setItemQty(1);
     setItemNotes('');
     setSelectedAddons([]);
     setIsItemModalOpen(true);
   };
+  const handleOpenItemModal = openItemModal;
 
   const handleCloseItemModal = () => {
     setIsItemModalOpen(false);
@@ -276,59 +280,52 @@ const LuxuryMenu = ({
                   {lang === 'am' ? 'ምንም አይነት ምግብ አልተገኘም' : 'No exquisite dishes found.'}
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-3.5 pb-6">
-                  {filteredItems.map((item) => {
-                    const title = lang === 'am' && item.name_am ? item.name_am : item.name_en || item.name || 'Dish';
-                    const desc = lang === 'am' && item.description_am ? item.description_am : item.description || item.desc || '';
-                    const image = item.image_url || item.img || 'https://images.unsplash.com/photo-1544025162-811114bd2a06?w=600';
-
-                    return (
-                      <div
-                        key={item.id}
-                        onClick={() => handleOpenItemModal(item)}
-                        className="bg-white/[0.05] rounded-2xl border border-white/10 overflow-hidden flex flex-col cursor-pointer active:scale-[0.98] transition-transform hover:border-[#D4AF37]/40 group"
-                      >
-                        {/* Flush Image */}
-                        <div className="relative w-full aspect-[4/3] bg-[#0A0203] shrink-0 overflow-hidden">
-                          <img
-                            src={image}
-                            alt={title}
-                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                            loading="lazy"
-                          />
+                <div className={layoutStyle === 'grid' ? "grid grid-cols-2 gap-3.5 pb-6" : "flex flex-col gap-3 pb-6"}>
+                  {filteredItems.map(item => (
+                    <div 
+                      key={item.id} 
+                      onClick={() => openItemModal(item)}
+                      className={`bg-luxury-card border border-luxury-cardBorder rounded-2xl overflow-hidden cursor-pointer active:scale-[0.98] transition-all group ${
+                        layoutStyle === 'grid' ? 'flex flex-col' : 'flex items-stretch h-36 p-2.5 gap-3'
+                      }`}
+                    >
+                      {/* Image Section */}
+                      <div className={`relative bg-luxury-dark shrink-0 overflow-hidden ${
+                        layoutStyle === 'grid' ? 'w-full aspect-[4/3]' : 'w-[38%] h-full rounded-xl'
+                      }`}>
+                        <img src={item.image_url || item.image || '/placeholder-dish.png'} alt={item.nameEn || item.title} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" loading="lazy" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-60"></div>
+                      </div>
+                      
+                      {/* Details Section */}
+                      <div className={`flex-1 flex flex-col justify-between ${layoutStyle === 'grid' ? 'p-3' : 'py-1 pr-1'}`}>
+                        <div>
+                          <h3 className="font-serif font-bold text-white text-[13px] sm:text-[15px] leading-tight line-clamp-1 mb-1">
+                            {lang === 'am' ? (item.nameAm || item.name_am || item.title) : (item.nameEn || item.name_en || item.title)}
+                          </h3>
+                          {(item.desc || item.description) && (
+                            <p className="text-[10px] sm:text-[11px] text-white/50 line-clamp-2 leading-snug font-light mb-2">
+                              {lang === 'am' ? (item.description_am || item.desc) : (item.description || item.desc)}
+                            </p>
+                          )}
                         </div>
-
-                        <div className="p-3 flex-1 flex flex-col justify-between">
-                          <div>
-                            <h3 className="font-bold text-white text-[13px] leading-tight line-clamp-1 mb-1 font-serif">
-                              {title}
-                            </h3>
-                            {desc && (
-                              <p className="text-[10px] text-white/50 line-clamp-2 leading-snug font-light mb-2">
-                                {desc}
-                              </p>
-                            )}
-                          </div>
-                          <div className="flex justify-between items-center mt-auto pt-1">
-                            <span className="text-[#D4AF37] font-bold text-sm tracking-wide">
-                              {item.price}{' '}
-                              <span className="text-[9px] text-white/50 font-sans">{lang === 'am' ? 'ብር' : 'Br'}</span>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleOpenItemModal(item);
-                              }}
-                              className="bg-white/5 hover:bg-[#D4AF37] hover:text-[#0A0203] text-white w-7 h-7 rounded-full flex items-center justify-center transition-all shadow-sm cursor-pointer"
-                            >
-                              <i className="fa-solid fa-plus text-[10px]"></i>
-                            </button>
-                          </div>
+                        
+                        <div className="flex justify-between items-center mt-auto pt-1">
+                          <span className="text-luxury-gold font-bold text-sm tracking-wide">
+                            {item.price} <span className="text-[9px] text-white/50 font-sans">Br</span>
+                          </span>
+                          
+                          {/* Add Button */}
+                          <button 
+                            onClick={(e) => { e.stopPropagation(); openItemModal(item); }} 
+                            className="bg-white/5 border border-luxury-gold/30 hover:bg-luxury-gold hover:text-luxury-dark text-luxury-gold w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-all shadow-sm"
+                          >
+                            <i className="fa-solid fa-plus text-[10px] sm:text-xs"></i>
+                          </button>
                         </div>
                       </div>
-                    );
-                  })}
+                    </div>
+                  ))}
                 </div>
               )}
             </main>

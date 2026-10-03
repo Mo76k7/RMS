@@ -1988,6 +1988,103 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
             </div>
           </div>
 
+          {/* Menu Layout Style (Global for Classic & Luxury) */}
+          <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs space-y-3">
+            <div>
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-extrabold text-slate-900">Menu Layout Style</h3>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-slate-100 text-slate-700 border-slate-200 uppercase">
+                  {menuLayoutStyle === 'grid' ? '2-Column Grid' : 'List Rows'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Choose how dishes are displayed to customers in both Classic and Luxury templates
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setMenuLayoutStyle('row')}
+                className={`p-3.5 rounded-2xl border text-left transition-all flex items-start gap-3 cursor-pointer ${
+                  menuLayoutStyle === 'row'
+                    ? 'border-blue-600 bg-blue-50/60 ring-2 ring-blue-500/20 shadow-xs'
+                    : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100/80 hover:border-slate-300'
+                }`}
+              >
+                <div className={`p-2 rounded-xl shrink-0 ${
+                  menuLayoutStyle === 'row' ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-600'
+                }`}>
+                  <div className="w-5 h-5 flex flex-col justify-between py-0.5">
+                    <div className="h-1.5 w-full bg-current rounded-xs opacity-90 flex gap-0.5">
+                      <div className="w-1.5 h-full bg-current rounded-xs"></div>
+                      <div className="flex-1 h-full bg-current rounded-xs opacity-60"></div>
+                    </div>
+                    <div className="h-1.5 w-full bg-current rounded-xs opacity-90 flex gap-0.5">
+                      <div className="w-1.5 h-full bg-current rounded-xs"></div>
+                      <div className="flex-1 h-full bg-current rounded-xs opacity-60"></div>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <span className={`text-xs font-bold ${
+                      menuLayoutStyle === 'row' ? 'text-blue-900' : 'text-slate-800'
+                    }`}>
+                      List Rows
+                    </span>
+                    {menuLayoutStyle === 'row' && (
+                      <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    )}
+                  </div>
+                  <p className={`text-[11px] mt-0.5 leading-snug ${
+                    menuLayoutStyle === 'row' ? 'text-blue-700/80' : 'text-slate-500'
+                  }`}>
+                    Full-width horizontal split cards
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMenuLayoutStyle('grid')}
+                className={`p-3.5 rounded-2xl border text-left transition-all flex items-start gap-3 cursor-pointer ${
+                  menuLayoutStyle === 'grid'
+                    ? 'border-blue-600 bg-blue-50/60 ring-2 ring-blue-500/20 shadow-xs'
+                    : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100/80 hover:border-slate-300'
+                }`}
+              >
+                <div className={`p-2 rounded-xl shrink-0 ${
+                  menuLayoutStyle === 'grid' ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-600'
+                }`}>
+                  <div className="w-5 h-5 grid grid-cols-2 gap-1 p-0.5">
+                    <div className="bg-current rounded-xs opacity-90"></div>
+                    <div className="bg-current rounded-xs opacity-90"></div>
+                    <div className="bg-current rounded-xs opacity-90"></div>
+                    <div className="bg-current rounded-xs opacity-90"></div>
+                  </div>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <span className={`text-xs font-bold ${
+                      menuLayoutStyle === 'grid' ? 'text-blue-900' : 'text-slate-800'
+                    }`}>
+                      2-Column Grid
+                    </span>
+                    {menuLayoutStyle === 'grid' && (
+                      <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    )}
+                  </div>
+                  <p className={`text-[11px] mt-0.5 leading-snug ${
+                    menuLayoutStyle === 'grid' ? 'text-blue-700/80' : 'text-slate-500'
+                  }`}>
+                    Side-by-side cards with image on top
+                  </p>
+                </div>
+              </button>
+            </div>
+          </div>
+
           {/* CLASSIC ARCHITECTURE CONTROLS (Only visible when Classic is selected) */}
           {uiTemplate === 'classic' ? (
             <>
@@ -2053,7 +2150,7 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
                 </div>
               </div>
 
-              {/* 2. Visual Palette, Typography & Layout Style */}
+              {/* 2. Visual Palette, Typography */}
               <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs space-y-4">
                 <h3 className="text-sm font-extrabold text-slate-900">2. Visual Branding &amp; Palette</h3>
                 
@@ -2135,94 +2232,6 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
                     </select>
                   </div>
                 </div>
-
-                {/* Menu Layout Style strictly inside Classic section */}
-                <div className="pt-3 border-t border-slate-100">
-                  <label className="block text-xs font-semibold text-slate-700 mb-2">
-                    Menu Layout Style
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setMenuLayoutStyle('row')}
-                      className={`p-3.5 rounded-2xl border text-left transition-all flex items-start gap-3 cursor-pointer ${
-                        menuLayoutStyle === 'row'
-                          ? 'border-blue-600 bg-blue-50/60 ring-2 ring-blue-500/20 shadow-xs'
-                          : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100/80 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className={`p-2 rounded-xl shrink-0 ${
-                        menuLayoutStyle === 'row' ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-600'
-                      }`}>
-                        <div className="w-5 h-5 flex flex-col justify-between py-0.5">
-                          <div className="h-1.5 w-full bg-current rounded-xs opacity-90 flex gap-0.5">
-                            <div className="w-1.5 h-full bg-current rounded-xs"></div>
-                            <div className="flex-1 h-full bg-current rounded-xs opacity-60"></div>
-                          </div>
-                          <div className="h-1.5 w-full bg-current rounded-xs opacity-90 flex gap-0.5">
-                            <div className="w-1.5 h-full bg-current rounded-xs"></div>
-                            <div className="flex-1 h-full bg-current rounded-xs opacity-60"></div>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <span className={`text-xs font-bold ${
-                            menuLayoutStyle === 'row' ? 'text-blue-900' : 'text-slate-800'
-                          }`}>
-                            List Rows
-                          </span>
-                          {menuLayoutStyle === 'row' && (
-                            <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                          )}
-                        </div>
-                        <p className={`text-[11px] mt-0.5 leading-snug ${
-                          menuLayoutStyle === 'row' ? 'text-blue-700/80' : 'text-slate-500'
-                        }`}>
-                          Full-width horizontal split cards
-                        </p>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setMenuLayoutStyle('grid')}
-                      className={`p-3.5 rounded-2xl border text-left transition-all flex items-start gap-3 cursor-pointer ${
-                        menuLayoutStyle === 'grid'
-                          ? 'border-blue-600 bg-blue-50/60 ring-2 ring-blue-500/20 shadow-xs'
-                          : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100/80 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className={`p-2 rounded-xl shrink-0 ${
-                        menuLayoutStyle === 'grid' ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-600'
-                      }`}>
-                        <div className="w-5 h-5 grid grid-cols-2 gap-1 p-0.5">
-                          <div className="bg-current rounded-xs opacity-90"></div>
-                          <div className="bg-current rounded-xs opacity-90"></div>
-                          <div className="bg-current rounded-xs opacity-90"></div>
-                          <div className="bg-current rounded-xs opacity-90"></div>
-                        </div>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <span className={`text-xs font-bold ${
-                            menuLayoutStyle === 'grid' ? 'text-blue-900' : 'text-slate-800'
-                          }`}>
-                            2-Column Grid
-                          </span>
-                          {menuLayoutStyle === 'grid' && (
-                            <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                          )}
-                        </div>
-                        <p className={`text-[11px] mt-0.5 leading-snug ${
-                          menuLayoutStyle === 'grid' ? 'text-blue-700/80' : 'text-slate-500'
-                        }`}>
-                          Side-by-side cards with image on top
-                        </p>
-                      </div>
-                    </button>
-                  </div>
-                </div>
               </div>
             </>
           ) : (
@@ -2238,7 +2247,7 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
                 </div>
               </div>
               <p className="text-xs text-white/70 leading-relaxed">
-                The Luxury template uses its own refined hardcoded dark aesthetics: deep onyx (<span className="text-[#D4AF37] font-mono">#0A0203</span>), burgundy black (<span className="text-[#D4AF37] font-mono">#140508</span>), champagne gold (<span className="text-[#D4AF37] font-mono">#D4AF37</span>) accents, Playfair Display serif typography, and a 2-column flush card system. Color palette pickers and row/grid selectors are strictly reserved for the Classic architecture.
+                The Luxury template uses its own refined hardcoded dark aesthetics: deep onyx (<span className="text-[#D4AF37] font-mono">#0A0203</span>), burgundy black (<span className="text-[#D4AF37] font-mono">#140508</span>), champagne gold (<span className="text-[#D4AF37] font-mono">#D4AF37</span>) accents, and Playfair Display serif typography. Menu Layout Style (List Rows vs. 2-Column Grid) is fully supported, while custom color palette pickers are reserved for Classic architecture.
               </p>
               <div className="flex items-center gap-2 pt-2 border-t border-white/10 text-[11px] text-white/50">
                 <span className="w-3 h-3 rounded-full bg-[#0A0203] border border-white/20"></span>
@@ -2391,14 +2400,14 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
                       {/* Section Header */}
                       <h2 className="font-bold text-xs px-0.5 text-white/90 font-serif">Exquisite Dishes</h2>
 
-                      {/* Luxury Dish Cards Grid */}
-                      <div className="grid grid-cols-2 gap-2">
+                      {/* Luxury Dish Cards Grid or Row */}
+                      <div className={menuLayoutStyle === 'grid' ? "grid grid-cols-2 gap-2" : "flex flex-col gap-2"}>
                         {(tenantMenuItems.length > 0 ? tenantMenuItems : [
                           { name: 'Special Tibs', price: 450, image_url: 'https://images.unsplash.com/photo-1544025162-811114bd2a06?w=400' },
                           { name: 'Truffle Burger', price: 650, image_url: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=400' }
                         ]).map((item, idx) => {
                           const dishName = language === 'am' && item.name_am ? item.name_am : (item.name_en || item.name || 'Dish');
-                          return (
+                          return menuLayoutStyle === 'grid' ? (
                             <div key={idx} className="bg-white/[0.05] rounded-xl border border-white/10 overflow-hidden flex flex-col justify-between">
                               <div className="w-full aspect-[4/3] bg-[#0A0203] overflow-hidden">
                                 {item.image_url ? (
@@ -2408,6 +2417,23 @@ function RestaurantDnaStudioView({ restaurants, onRefresh }) {
                                 )}
                               </div>
                               <div className="p-2 flex flex-col justify-between flex-1">
+                                <h3 className="font-bold text-[10px] text-white truncate font-serif">{dishName}</h3>
+                                <div className="flex items-center justify-between pt-1 mt-auto">
+                                  <span className="font-bold text-[10px] text-[#D4AF37] font-sans">{item.price} Br</span>
+                                  <span className="w-4 h-4 rounded-full bg-white/5 text-[#D4AF37] flex items-center justify-center text-[9px] font-bold">+</span>
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                            <div key={idx} className="bg-white/[0.05] rounded-xl border border-white/10 overflow-hidden flex items-stretch h-18 p-1.5 gap-2">
+                              <div className="w-[35%] h-full rounded-lg bg-[#0A0203] overflow-hidden shrink-0">
+                                {item.image_url ? (
+                                  <img src={item.image_url} alt="" className="w-full h-full object-cover" />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-xs">🍽️</div>
+                                )}
+                              </div>
+                              <div className="flex-1 flex flex-col justify-between min-w-0 py-0.5">
                                 <h3 className="font-bold text-[10px] text-white truncate font-serif">{dishName}</h3>
                                 <div className="flex items-center justify-between pt-1 mt-auto">
                                   <span className="font-bold text-[10px] text-[#D4AF37] font-sans">{item.price} Br</span>

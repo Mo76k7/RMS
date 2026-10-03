@@ -6,6 +6,14 @@
   --color-warm-background: #FDFBF7;
   --color-border-tint: #F0EBE1;
   --color-text-dark: #1F1F1F;
+
+  --color-luxury-dark: #0A0203;
+  --color-luxury-base: #140508;
+  --color-luxury-light: #23090D;
+  --color-luxury-gold: #D4AF37;
+  --color-luxury-goldHover: #F5CC47;
+  --color-luxury-card: rgba(255, 255, 255, 0.05);
+  --color-luxury-cardBorder: rgba(255, 255, 255, 0.1);
 }
 
 body {
