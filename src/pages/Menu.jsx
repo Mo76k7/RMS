@@ -711,17 +711,20 @@ const App = () => {
   );
 
   const addToCart = useCallback(
-    (itemId, quantity, options = {}) => {
+    (target, quantity = 1, options = {}) => {
+      const itemId = typeof target === 'object' && target !== null ? target.id : target;
       const item = getMenuItemById(itemId);
       if (!item || !item.isAvailable) {
         showToast(t('itemUnavailable'), 'error');
         return;
       }
-      const key = generateCartLineKey(itemId, options);
+      const actualQty = typeof quantity === 'number' && quantity > 0 ? quantity : 1;
+      const actualOptions = typeof options === 'object' && options !== null ? options : {};
+      const key = generateCartLineKey(itemId, actualOptions);
       const existingIndex = findCartLineIndex(key);
       if (existingIndex >= 0) {
         const newCart = [...cart];
-        newCart[existingIndex].quantity += quantity;
+        newCart[existingIndex].quantity += actualQty;
         setCart(newCart);
       } else {
         setCart([
@@ -729,14 +732,14 @@ const App = () => {
           {
             key,
             itemId,
-            quantity,
-            options: { ...options, addOns: options.addOns ? [...options.addOns] : [] },
-            unitPrice: calculateUnitPrice(item, options),
+            quantity: actualQty,
+            options: { ...actualOptions, addOns: actualOptions.addOns ? [...actualOptions.addOns] : [] },
+            unitPrice: calculateUnitPrice(item, actualOptions),
           },
         ]);
       }
       const itemName = lang === 'en' ? item.nameEn : item.nameAm;
-      showToast(`${itemName} ${t('itemAdded')} (${quantity}x)`, 'success');
+      showToast(`${itemName} ${t('itemAdded')} (${actualQty}x)`, 'success');
     },
     [cart, findCartLineIndex, lang, showToast, t, getMenuItemById]
   );
@@ -2143,108 +2146,83 @@ const MenuTab = ({
           </div>
         ) : (
           filteredItems.map((item) => {
-            const title = lang === 'am' && (item.name_am || item.nameAm) ? (item.name_am || item.nameAm) : (item.name_en || item.nameEn || item.name || item.nameAm);
-            const imageUrl = item.image_url || item.img;
             const cartItem = cart.find(c => c.id === item.id || c.itemId === item.id);
-
-            const handleAddToCart = (targetItem) => {
-              if (!targetItem) return;
-              const itemId = typeof targetItem === 'object' ? targetItem.id : targetItem;
-              const dishObj = typeof targetItem === 'object' ? targetItem : (item || {});
-              if (dishObj.addOns && dishObj.addOns.length > 0) {
-                openFoodDetailModal(itemId);
-              } else {
-                addToCart(itemId, 1, { addOns: [], notes: '' });
-              }
-            };
 
             const updateQuantity = (itemId, delta) => {
               if (delta > 0) {
-                handleAddToCart(itemId);
+                addToCart(item);
               } else {
                 decrementAnyCartLine(itemId);
               }
             };
 
             return (
-              <div
+              <div 
                 key={item.id}
                 onClick={() => openFoodDetailModal(item.id)}
-                className="bg-white rounded-2xl p-2.5 shadow-xs border border-[#e7eaee] flex items-center justify-between cursor-pointer active:scale-[0.98] transition-all"
+                className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden flex items-stretch h-36 w-full mb-3 cursor-pointer"
               >
-                {/* Left: 92px Rounded Food Thumbnail */}
-                <div className="w-[92px] h-[92px] rounded-xl overflow-hidden shrink-0 bg-gray-100">
-                  {imageUrl ? (
-                    <img
-                      src={imageUrl}
-                      alt={title}
-                      className="w-full h-full object-cover"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-gray-300 text-xl font-bold bg-gray-50">
-                      🍽️
+                {/* Flush Left Image - Zero padding, zero gap, flush to top/bottom/left edges */}
+                <div className="w-[38%] shrink-0 h-full relative bg-gray-50 overflow-hidden">
+                  <img 
+                    src={item.image_url || '/placeholder-dish.png'} 
+                    alt={item.name} 
+                    className="w-full h-full object-cover"
+                    loading="lazy"
+                  />
+                </div>
+
+                {/* Right Info Section - White background, crisp dark typography */}
+                <div className="flex-1 min-w-0 p-3 flex flex-col justify-between">
+                  <div>
+                    <h3 className="font-bold text-gray-900 text-sm leading-tight truncate">
+                      {lang === 'am' ? (item.name_am || item.name) : (item.name || item.name_am)}
+                    </h3>
+                    
+                    {(item.description || item.description_am) && (
+                      <p className="text-[11px] text-gray-500 line-clamp-2 mt-1 leading-snug">
+                        {lang === 'am' ? (item.description_am || item.description) : (item.description || item.description_am)}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between pt-1">
+                    <div className="text-sm font-black text-gray-900">
+                      {item.price} <span className="text-[11px] font-normal text-gray-500">Br</span>
                     </div>
-                  )}
-                </div>
 
-                {/* Middle: Dish Text & Price */}
-                <div className="flex-1 min-w-0 px-3 py-0.5">
-                  {/* Item Title */}
-                  <h3 className="font-bold text-gray-900 text-sm sm:text-base leading-snug">
-                    {lang === 'am' ? (item.name_am || item.name) : (item.name || item.name_am)}
-                  </h3>
-
-                  {/* Item Description */}
-                  {(item.description || item.description_am) && (
-                    <p className="text-xs text-gray-500 line-clamp-2 mt-0.5 mb-1 leading-relaxed">
-                      {lang === 'am'
-                        ? (item.description_am || item.description)
-                        : (item.description || item.description_am)}
-                    </p>
-                  )}
-                  <div className="mt-2">
-                    <span className="text-[13px] font-extrabold tracking-tight" style={{ color: brand.primary || '#143D2B' }}>
-                      {Number(item.price || 0).toLocaleString()} {lang === 'am' ? 'ብር' : 'Br'}
-                    </span>
+                    {/* Stepper or Add Button */}
+                    {cartItem ? (
+                      <div className="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-2 py-1">
+                        <button 
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); updateQuantity(item.id, -1); }}
+                          className="w-6 h-6 rounded-lg bg-white text-emerald-800 border border-emerald-100 flex items-center justify-center font-bold text-xs shadow-xs active:scale-95"
+                        >
+                          -
+                        </button>
+                        <span className="text-xs font-black text-emerald-950 min-w-3 text-center">
+                          {cartItem.quantity}
+                        </span>
+                        <button 
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); updateQuantity(item.id, 1); }}
+                          className="w-6 h-6 rounded-lg bg-[#144734] text-white flex items-center justify-center font-bold text-xs shadow-xs active:scale-95"
+                        >
+                          +
+                        </button>
+                      </div>
+                    ) : (
+                      <button 
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); addToCart(item); }}
+                        className="px-3.5 py-1.5 bg-[#144734] hover:bg-[#0f3627] text-white text-xs font-bold rounded-xl shadow-xs active:scale-95 transition-all"
+                      >
+                        + Add
+                      </button>
+                    )}
                   </div>
                 </div>
-
-                {/* Right: Stepper or Circular '+' Add Button */}
-                {cartItem && cartItem.quantity > 0 ? (
-                  <div className="flex items-center gap-2 bg-emerald-50/80 border border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-800 rounded-full px-2 py-1 shrink-0 mr-1">
-                    <button 
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); updateQuantity(item.id, -1); }}
-                      className="w-6 h-6 rounded-full bg-white dark:bg-neutral-800 text-emerald-800 dark:text-emerald-200 border border-emerald-100 hover:bg-emerald-100 shadow-sm flex items-center justify-center font-bold"
-                    >
-                      -
-                    </button>
-                    <span className="text-xs text-emerald-950 dark:text-emerald-100 font-bold px-1">
-                      {cartItem.quantity}
-                    </span>
-                    <button 
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); updateQuantity(item.id, 1); }}
-                      className="w-6 h-6 rounded-full bg-[#144734] hover:bg-[#0f3627] text-white shadow-sm flex items-center justify-center font-bold"
-                    >
-                      +
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleAddToCart(item);
-                    }}
-                    aria-label={`Add ${title}`}
-                    className="w-8 h-8 rounded-full text-white flex items-center justify-center shrink-0 shadow-xs active:scale-90 transition-transform mr-1 cursor-pointer border-0"
-                    style={{ backgroundColor: brand.primary || '#143D2B', color: '#FFFFFF' }}
-                  >
-                    <Plus className="w-4 h-4 stroke-[2.6]" />
-                  </button>
-                )}
               </div>
             );
           })
