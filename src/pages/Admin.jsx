@@ -3418,7 +3418,6 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
   const [ledgerFilter, setLedgerFilter] = useState('all'); // 'all' | 'expense' | 'income'
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [isInflowModalOpen, setIsInflowModalOpen] = useState(false);
-  const setShowInflowModal = setIsInflowModalOpen;
   const [isCashAuditModalOpen, setIsCashAuditModalOpen] = useState(false);
   const [isTenderEditModalOpen, setIsTenderEditModalOpen] = useState(false);
   const [selectedTenderKey, setSelectedTenderKey] = useState('telebirr');
@@ -3570,72 +3569,61 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-gray-900 dark:text-white tracking-tight">
-            Finances & Ledger
-          </h1>
-          <p className="text-xs text-gray-500 dark:text-neutral-400 mt-0.5">
-            Realtime cash flow, digital tenders, and expense reconciliation
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button 
-            onClick={() => setShowInflowModal(true)}
-            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1.5"
-          >
-            <span>+</span> Add Inflow
-          </button>
-        </div>
-      </div>
-
-      {/* NET OPERATING CASH FLOW SUMMARY CARD */}
-      <div className="w-full bg-white dark:bg-neutral-900 border border-gray-100 dark:border-neutral-800 rounded-2xl p-5 shadow-sm mb-6 space-y-3">
+      {/* NET OPERATING CASH FLOW HERO CARD */}
+      <div className="bg-white border border-gray-100 rounded-3xl p-5 shadow-sm">
         <div className="flex items-center justify-between">
           <div>
-            <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
               {lang === 'am' ? 'የዕለቱ የተጣራ ጥሬ ገንዘብ ፍሰት' : 'Net Operating Cash Flow'}
-            </span>
-            <h2 className="text-2xl font-black text-gray-900 dark:text-white mt-0.5 tracking-tight">
+            </p>
+            <h2 className="text-3xl font-black font-mono tracking-tight text-gray-900 mt-1">
               {netOperatingCash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Br
             </h2>
           </div>
-          <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-base font-bold shadow-2xs">
+          <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-base font-bold shadow-2xs">
             <Wallet className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-gray-100 dark:border-neutral-800">
-          <div className="p-2.5 rounded-xl bg-emerald-50/50 border border-emerald-100">
-            <span className="text-[10px] font-bold text-emerald-700 uppercase block">
-              {lang === 'am' ? 'ጠቅላላ ገቢ (Inflow)' : 'Collections (Inflow)'}
+        {/* Sub-grid for Inflow vs. Outflow */}
+        <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-gray-100">
+          <div className="bg-emerald-50/60 border border-emerald-100 rounded-2xl p-3">
+            <span className="text-[10px] font-bold text-emerald-700 uppercase">
+              {lang === 'am' ? 'ጠቅላላ ገቢ (In)' : 'Collections (In)'}
             </span>
-            <h4 className="text-sm font-extrabold text-emerald-800 mt-0.5">
-              +{(totalCollections + totalInflows).toLocaleString(undefined, { minimumFractionDigits: 2 })} Br
-            </h4>
+            <p className="text-base font-black text-emerald-900 font-mono mt-0.5">
+              +{(totalCollections + totalInflows).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Br
+            </p>
           </div>
-          <div 
-            onClick={() => setIsExpenseModalOpen(true)}
-            className="p-2.5 rounded-xl bg-red-50/50 border border-red-100 cursor-pointer hover:bg-red-100/60 transition"
-            title={lang === 'am' ? 'ወጪ መዝግብ' : 'Record Expense'}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-red-700 uppercase block">
-                {lang === 'am' ? 'ጠቅላላ ወጪ (Outflow)' : 'Expenses (Outflow)'}
-              </span>
-              <span className="text-[10px] font-bold text-red-600 underline">
-                {lang === 'am' ? '+ ወጪ' : '+ Record'}
-              </span>
-            </div>
-            <h4 className="text-sm font-extrabold text-red-800 mt-0.5">
-              -{totalExpenses.toLocaleString(undefined, { minimumFractionDigits: 2 })} Br
-            </h4>
+          <div className="bg-rose-50/60 border border-rose-100 rounded-2xl p-3">
+            <span className="text-[10px] font-bold text-rose-700 uppercase">
+              {lang === 'am' ? 'ጠቅላላ ወጪ (Out)' : 'Expenses (Out)'}
+            </span>
+            <p className="text-base font-black text-rose-900 font-mono mt-0.5">
+              -{totalExpenses.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Br
+            </p>
           </div>
         </div>
       </div>
 
+      {/* Action Buttons */}
+      <div className="grid grid-cols-2 gap-3 mt-3">
+        <button 
+          onClick={() => setIsInflowModalOpen(true)} 
+          className="w-full py-3 bg-[#144734] text-white text-xs font-bold rounded-xl shadow-xs active:scale-95 transition-all"
+        >
+          {lang === 'am' ? '+ ተጨማሪ ገቢ' : '+ Add Inflow'}
+        </button>
+        <button 
+          onClick={() => setIsExpenseModalOpen(true)} 
+          className="w-full py-3 bg-white border border-gray-200 text-gray-800 text-xs font-bold rounded-xl hover:bg-gray-50 active:scale-95 transition-all"
+        >
+          {lang === 'am' ? '- ወጪ መዝግብ' : '- Record Expense'}
+        </button>
+      </div>
+
       {/* DAILY TENDER SETTLEMENT CARDS */}
-      <div className="bg-white border border-gray-200/80 rounded-3xl p-4 shadow-2xs space-y-3">
+      <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm space-y-3">
         <div className="flex items-center justify-between px-1">
           <div>
             <h3 className="text-sm font-extrabold text-gray-900">
@@ -3723,7 +3711,7 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
       </div>
 
       {/* DAILY LEDGER & VOUCHERS LIST */}
-      <div className="bg-white border border-gray-200/80 rounded-3xl p-4 shadow-2xs space-y-3">
+      <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm space-y-3">
         <div className="flex items-center justify-between px-1">
           <div>
             <h3 className="text-sm font-extrabold text-gray-900">
