@@ -7,6 +7,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { useParams } from 'react-router-dom';
 import Cashier from './Cashier';
 import { toEthiopianDate } from '../utils/ethiopianDate';
+import { getBusinessDayRange } from '../utils/businessDay';
 import { 
   BarChart3, PieChart, Menu, Utensils, Boxes, Package, Users, Coins, 
   Wallet, DollarSign, Settings, Plus, Trash2, LogOut, Edit2, Shield, 
@@ -55,8 +56,8 @@ export default function Admin() {
     if (!restaurant?.id) return;
     setLoadingData(true);
     try {
-      const startOfDay = new Date();
-      startOfDay.setHours(0, 0, 0, 0);
+      const cutoff = restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || "04:00";
+      const { startIso } = getBusinessDayRange(cutoff);
 
       const [
         { data: ordersData },
@@ -71,14 +72,14 @@ export default function Admin() {
           .from('orders')
           .select('*')
           .eq('restaurant_id', restaurant.id)
-          .gte('created_at', startOfDay.toISOString())
+          .gte('created_at', startIso)
           .order('created_at', { ascending: false }),
         supabase.from('categories').select('*').eq('restaurant_id', restaurant.id).order('display_order', { ascending: true }),
         supabase.from('menu_items').select('*').eq('restaurant_id', restaurant.id),
         supabase.from('staff').select('*').eq('restaurant_id', restaurant.id),
         supabase.from('expenses').select('*').eq('restaurant_id', restaurant.id).order('created_at', { ascending: false }),
         supabase.from('inventory_items').select('*').eq('restaurant_id', restaurant.id),
-        supabase.from('table_calls').select('*').eq('restaurant_id', restaurant.id).eq('status', 'pending')
+        supabase.from('table_calls').select('*').eq('restaurant_id', restaurant.id).gte('created_at', startIso).eq('status', 'pending')
       ]);
       
       if (ordersData) setOrders(ordersData);
@@ -572,9 +573,10 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
         startDate = null;
         endDate = null;
       } else if (timeframe === 'today') {
-        const start = new Date();
-        start.setHours(0, 0, 0, 0);
-        startDate = start.toISOString();
+        const cutoff = currentRestaurant?.settings?.business_day_start_time || currentRestaurant?.dna_config?.business_day_start_time || "04:00";
+        const { startIso, endIso } = getBusinessDayRange(cutoff);
+        startDate = startIso;
+        endDate = endIso;
       } else if (timeframe === 'week') {
         const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
         startDate = weekAgo.toISOString();
@@ -621,9 +623,10 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
     let endDate = null;
 
     if (timeframe === 'today') {
-      const start = new Date();
-      start.setHours(0, 0, 0, 0);
-      startDate = start;
+      const cutoff = currentRestaurant?.settings?.business_day_start_time || currentRestaurant?.dna_config?.business_day_start_time || "04:00";
+      const { startIso, endIso } = getBusinessDayRange(cutoff);
+      startDate = new Date(startIso);
+      endDate = new Date(endIso);
     } else if (timeframe === 'week') {
       startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     } else if (timeframe === 'month') {
@@ -643,7 +646,7 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
       if (endDate && d > endDate) return false;
       return true;
     });
-  }, [expenses, timeframe, customRange]);
+  }, [expenses, timeframe, customRange, currentRestaurant]);
 
   const totalExpensesAmount = useMemo(() => {
     return filteredExpenses.reduce((sum, exp) => sum + (Number(exp?.amount) || 0), 0);
@@ -655,19 +658,23 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
   const orderCount = orders.length;
   const avgTicketFormatted = orderCount > 0 ? (totalRevenue / orderCount).toFixed(2) : '0.00';
 
-  // Live KPI calculations
-  const todayStart = useMemo(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }, []);
+  // Live KPI calculations based on 24-hr business day range
+  const { businessDayStart, businessDayEnd } = useMemo(() => {
+    const cutoff = currentRestaurant?.settings?.business_day_start_time || currentRestaurant?.dna_config?.business_day_start_time || "04:00";
+    const { startIso, endIso } = getBusinessDayRange(cutoff);
+    return {
+      businessDayStart: new Date(startIso),
+      businessDayEnd: new Date(endIso)
+    };
+  }, [currentRestaurant]);
 
   const todayOrders = useMemo(() => {
     return orders.filter(o => {
       if (!o.created_at) return true;
-      return new Date(o.created_at) >= todayStart;
+      const d = new Date(o.created_at);
+      return d >= businessDayStart && d <= businessDayEnd;
     });
-  }, [orders, todayStart]);
+  }, [orders, businessDayStart, businessDayEnd]);
 
   // Total Revenue Today: Sum of total_amount for orders where created_at >= today and payment_status = 'paid'
   const totalRevenueToday = useMemo(() => {
@@ -3439,11 +3446,24 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
     }, 0);
   }, [paidOrders]);
 
+  const cutoff = restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || "04:00";
+  const { startIso, endIso } = getBusinessDayRange(cutoff);
+  const startDay = useMemo(() => new Date(startIso), [startIso]);
+  const endDay = useMemo(() => new Date(endIso), [endIso]);
+
+  const businessDayExpenses = useMemo(() => {
+    return expenses.filter(e => {
+      if (!e.created_at && !e.date) return true;
+      const d = new Date(e.created_at || e.date);
+      return d >= startDay && d <= endDay;
+    });
+  }, [expenses, startDay, endDay]);
+
   // Expenses & Inflows separated
   const { totalExpenses, totalInflows } = useMemo(() => {
     let exp = 0;
     let inf = 0;
-    expenses.forEach(item => {
+    businessDayExpenses.forEach(item => {
       const amt = Number(item.amount) || 0;
       if (item.category === 'Inflow / Float' || item.category === 'Capital Inflow') {
         inf += amt;
@@ -3452,7 +3472,7 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
       }
     });
     return { totalExpenses: exp, totalInflows: inf };
-  }, [expenses]);
+  }, [businessDayExpenses]);
 
   const netOperatingCash = (totalCollections + totalInflows) - totalExpenses;
   const totalRevenue = totalCollections;
@@ -3493,7 +3513,7 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
   const systemExpectedCash = useMemo(() => {
     let cashPaidExpenses = 0;
     let cashInflows = 0;
-    expenses.forEach(item => {
+    businessDayExpenses.forEach(item => {
       const meth = (item.payment_method || '').toLowerCase();
       if (meth.includes('cash')) {
         if (item.category === 'Inflow / Float' || item.category === 'Capital Inflow') {
@@ -3504,7 +3524,7 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
       }
     });
     return Math.max(0, (tenders.cash.amount + cashInflows) - cashPaidExpenses);
-  }, [tenders.cash.amount, expenses]);
+  }, [tenders.cash.amount, businessDayExpenses]);
 
   const cashDiscrepancy = (parseFloat(countedCash) || 0) - systemExpectedCash;
 
@@ -3558,12 +3578,12 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
 
   // Filter ledger records
   const filteredLedger = useMemo(() => {
-    if (ledgerFilter === 'all') return expenses;
+    if (ledgerFilter === 'all') return businessDayExpenses;
     if (ledgerFilter === 'income') {
-      return expenses.filter(e => e.category === 'Inflow / Float' || e.category === 'Capital Inflow');
+      return businessDayExpenses.filter(e => e.category === 'Inflow / Float' || e.category === 'Capital Inflow');
     }
-    return expenses.filter(e => e.category !== 'Inflow / Float' && e.category !== 'Capital Inflow');
-  }, [expenses, ledgerFilter]);
+    return businessDayExpenses.filter(e => e.category !== 'Inflow / Float' && e.category !== 'Capital Inflow');
+  }, [businessDayExpenses, ledgerFilter]);
 
   return (
     <div className="space-y-4">
@@ -4175,6 +4195,7 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
   const [enableService, setEnableService] = useState(false);
   const [serviceCharge, setServiceCharge] = useState('5');
   const [currency, setCurrency] = useState('ETB');
+  const [businessDayStart, setBusinessDayStart] = useState('04:00');
 
   // Payment tenders & credentials
   const [paymentMethods, setPaymentMethods] = useState({
@@ -4213,11 +4234,32 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
     setEnableService(Boolean(restaurant.enable_service_charge ?? (restaurant.service_charge > 0)));
     setServiceCharge(restaurant.service_charge?.toString() || '5');
     setCurrency(restaurant.currency || 'ETB');
+    setBusinessDayStart(restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || restaurant?.business_day_start_time || '04:00');
 
     if (restaurant.payment_methods) setPaymentMethods(restaurant.payment_methods);
     if (restaurant.payment_credentials) setCredentials(restaurant.payment_credentials);
     if (Array.isArray(restaurant.custom_payment_methods)) setCustomMethods(restaurant.custom_payment_methods);
   }, [restaurant]);
+
+  const updateSetting = async (key, val) => {
+    if (key === 'business_day_start_time') {
+      setBusinessDayStart(val);
+    }
+    if (restaurant?.id) {
+      const updatedDna = {
+        ...(restaurant.dna_config || {}),
+        [key]: val
+      };
+      const { error } = await supabase
+        .from('restaurants')
+        .update({ dna_config: updatedDna, updated_at: new Date().toISOString() })
+        .eq('id', restaurant.id);
+      if (!error) {
+        if (refreshRestaurant) await refreshRestaurant();
+        if (showToast) showToast(lang === 'am' ? 'የስራ ቀን ሰዓት ተቀምጧል' : 'Business day reset time updated');
+      }
+    }
+  };
 
   // Handle Logo Upload
   const handleLogoUpload = async (e) => {
@@ -4343,6 +4385,10 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
       payment_methods: paymentMethods || {},
       payment_credentials: credentials || {},
       custom_payment_methods: customMethods || [],
+      dna_config: {
+        ...(restaurant.dna_config || {}),
+        business_day_start_time: businessDayStart
+      },
       updated_at: new Date().toISOString()
     };
 
@@ -4471,7 +4517,29 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
         </div>
       </div>
 
-      {/* 2. FINANCIAL & RATES */}
+      {/* 2. OPERATIONAL & BUSINESS DAY SETTINGS */}
+      <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm">
+        <label className="block text-xs font-bold text-gray-900 mb-1">
+          {lang === 'am' ? 'የስራ ቀን መጀመሪያ / ዳግም ማስጀመሪያ ሰዓት' : 'Daily Business Day Reset Time'}
+        </label>
+        <p className="text-[11px] text-gray-500 mb-3">
+          {lang === 'am'
+            ? 'የትናንት ትዕዛዞች እና የገንዘብ ሪፖርቶች ወደ አዲስ የስራ ቀን የሚቀየሩበትን ሰዓት ይወስናል::'
+            : "Determines when yesterday's orders and financial metrics roll over into the new day."}
+        </p>
+        <select
+          value={businessDayStart}
+          onChange={(e) => updateSetting('business_day_start_time', e.target.value)}
+          className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-xs font-semibold outline-none focus:border-[#144734]"
+        >
+          <option value="00:00">12:00 AM (Midnight)</option>
+          <option value="02:00">02:00 AM</option>
+          <option value="04:00">04:00 AM (Recommended for Night/Late Lounges)</option>
+          <option value="06:00">06:00 AM (Early Breakfast/Cafe)</option>
+        </select>
+      </div>
+
+      {/* 3. FINANCIAL & RATES */}
       <div className="bg-white border border-gray-200/80 rounded-3xl p-5 shadow-2xs space-y-4">
         <h2 className="text-xs font-bold text-gray-400 tracking-wider uppercase">
           {lang === 'am' ? 'የፋይናንስ እና ታክስ ቅንብሮች' : 'Financial & Rates'}

@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { ChefHat, CheckCircle, Clock, Volume2, VolumeX, AlertTriangle, AlertCircle, RotateCcw } from 'lucide-react';
 import StaffPinAuth from '../components/StaffPinAuth';
 import { timeAgo } from '../utils/time';
+import { getBusinessDayRange } from '../utils/businessDay';
 
 export default function Kitchen() {
   const { restaurant } = useTenant();
@@ -97,17 +98,22 @@ export default function Kitchen() {
 
   const fetchKitchenOrders = async () => {
     if (!restaurant?.id) return;
+    const cutoff = restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || "04:00";
+    const { startIso } = getBusinessDayRange(cutoff);
+
     const [{ data: activeData, error: activeErr }, { data: readyData, error: readyErr }] = await Promise.all([
       supabase
         .from('orders')
         .select('*')
         .eq('restaurant_id', restaurant.id)
+        .gte('created_at', startIso)
         .in('status', KITCHEN_STATUS_SET)
         .order('created_at', { ascending: true }),
       supabase
         .from('orders')
         .select('*')
         .eq('restaurant_id', restaurant.id)
+        .gte('created_at', startIso)
         .eq('status', 'ready')
         .order('updated_at', { ascending: false })
         .limit(15)
@@ -135,6 +141,9 @@ export default function Kitchen() {
           console.log('[KITCHEN REALTIME] orders', payload.eventType, payload.new);
           const rid = payload.new?.restaurant_id ?? payload.old?.restaurant_id;
           if (rid && String(rid) !== String(restaurant.id)) return;
+          const cutoff = restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || "04:00";
+          const { startIso } = getBusinessDayRange(cutoff);
+          if (payload.new?.created_at && new Date(payload.new.created_at) < new Date(startIso)) return;
 
           if (payload.eventType === 'INSERT') {
             if (KITCHEN_STATUS_SET.includes(payload.new.status)) {

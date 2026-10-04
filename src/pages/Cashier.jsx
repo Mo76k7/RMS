@@ -13,6 +13,7 @@ import StaffPinAuth from '../components/StaffPinAuth';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { timeAgo } from '../utils/time';
 import { playAlertSound } from '../utils/audio';
+import { getBusinessDayRange } from '../utils/businessDay';
 
 function PaymentMethodBadge({ method }) {
   const map = {
@@ -113,9 +114,9 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         setUnpaidOrders(data.filter(o => o.payment_status === 'unpaid' || o.payment_status === 'requested'));
         setVerifyOrders(data.filter(o => o.payment_status === 'pending_verification' || o.payment_status === 'verifying'));
         
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        setSettledOrders(data.filter(o => o.payment_status === 'paid' && new Date(o.created_at) >= today));
+        const cutoff = restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || "04:00";
+        const { startIso } = getBusinessDayRange(cutoff);
+        setSettledOrders(data.filter(o => o.payment_status === 'paid' && new Date(o.created_at) >= new Date(startIso)));
       }
     };
     

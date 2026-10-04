@@ -14,6 +14,7 @@ import StaffPinAuth from '../components/StaffPinAuth';
 import { timeAgo } from '../utils/time';
 import { queueOfflineOrder, isNetworkError, syncPendingOrders } from '../utils/orderQueue';
 import { playAlertSound } from '../utils/audio';
+import { getBusinessDayRange } from '../utils/businessDay';
 
 function getCallTypeLabel(type, lang) {
   const map = { help: { en: 'Need Help', am: 'እርዳታ ያስፈልጋል' }, bill: { en: 'Request Bill', am: 'ሂሳብ ይፈልጋል' }, water: { en: 'Need Water', am: 'ውሃ ይፈልጋል' }, more: { en: 'Order More', am: 'ተጨማሪ ማዘዝ' }, other: { en: 'Other', am: 'ሌላ' } };
@@ -88,10 +89,14 @@ export default function Waiter() {
 
     // 1. Fetch functions definitions
     const fetchActiveOrders = async () => {
+      const cutoff = restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || "04:00";
+      const { startIso } = getBusinessDayRange(cutoff);
+
       const { data, error } = await supabase
         .from('orders')
         .select('*')
         .eq('restaurant_id', restaurant.id)
+        .gte('created_at', startIso)
         .in('status', ['pending', 'in_prep', 'preparing', 'ready', 'served', 'completed'])
         .order('created_at', { ascending: false });
 
@@ -101,10 +106,14 @@ export default function Waiter() {
     };
 
     const fetchCalls = async () => {
+      const cutoff = restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || "04:00";
+      const { startIso } = getBusinessDayRange(cutoff);
+
       const { data } = await supabase
         .from('table_calls')
         .select('*')
         .eq('restaurant_id', restaurant.id)
+        .gte('created_at', startIso)
         .eq('status', 'pending')
         .order('created_at', { ascending: false });
       if (data) setCalls(data);
@@ -133,6 +142,9 @@ export default function Waiter() {
           console.log('[WAITER REALTIME] orders', payload.eventType, payload.new);
           const rid = payload.new?.restaurant_id ?? payload.old?.restaurant_id;
           if (rid && String(rid) !== String(restaurant.id)) return;
+          const cutoff = restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || "04:00";
+          const { startIso } = getBusinessDayRange(cutoff);
+          if (payload.new?.created_at && new Date(payload.new.created_at) < new Date(startIso)) return;
           if (payload.eventType === 'INSERT') {
             if (payload.new && payload.new.id) {
               setOrders((prev) => {
