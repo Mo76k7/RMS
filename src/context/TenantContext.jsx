@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useParams, Outlet } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { Loader2 } from 'lucide-react';
 
 const TenantContext = createContext(null);
 
@@ -93,8 +94,8 @@ export const TenantLayout = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#FFF5EC] flex items-center justify-center font-sans text-stone-500">
-        Loading restaurant...
+      <div className="flex flex-col items-center justify-center min-h-screen bg-[#F8FAF7]">
+        <Loader2 className="w-8 h-8 animate-spin text-[#144734]" />
       </div>
     );
   }
