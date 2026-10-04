@@ -977,15 +977,33 @@ const App = () => {
     const selectedMethod = payment.method;
 
     try {
+      const tipAmount = Number(payment.tip || 0);
       const orderIds = orders.map((o) => o.id);
+
       if (orderIds.length > 0) {
+        // Attach the tip to the primary/first active order of the session
+        // (or divide across orders, but attaching to the latest order is standard)
+        const [firstOrderId, ...restOrderIds] = orderIds;
+
         await supabase
           .from('orders')
           .update({
             payment_status: 'requested',
             payment_method: selectedMethod,
+            tip: tipAmount
           })
-          .in('id', orderIds);
+          .eq('id', firstOrderId);
+
+        if (restOrderIds.length > 0) {
+          await supabase
+            .from('orders')
+            .update({
+              payment_status: 'requested',
+              payment_method: selectedMethod,
+              tip: 0
+            })
+            .in('id', restOrderIds);
+        }
       }
 
       await supabase.from('table_calls').insert({
@@ -1017,7 +1035,7 @@ const App = () => {
     } finally {
       setIsSubmittingPayment(false);
     }
-  }, [restaurant?.id, tableNumber, payment.method, orders, lang, showToast]);
+  }, [restaurant?.id, tableNumber, payment.method, payment.tip, orders, lang, showToast]);
 
   const closePaymentVerification = useCallback(() => {
     setShowPaymentVerification(false);

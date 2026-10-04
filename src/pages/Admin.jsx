@@ -3479,7 +3479,11 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
   const netProfit = totalRevenue - totalExpenses;
 
   const totalTips = useMemo(() => {
-    return orders.reduce((sum, o) => sum + (Number(o?.tip) || 0), 0);
+    return (orders || []).reduce((acc, order) => {
+      const rawTip = order.tip !== null && order.tip !== undefined ? order.tip : 0;
+      const parsedTip = parseFloat(rawTip);
+      return acc + (isNaN(parsedTip) ? 0 : parsedTip);
+    }, 0);
   }, [orders]);
 
   // Tender breakdowns
@@ -3646,7 +3650,7 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
               {lang === 'am' ? 'የአስተናጋጆች ጉርሻ (ቲፕ)' : 'Staff Tips Pool'}
             </span>
             <p className="text-lg font-black text-amber-900 font-mono mt-0.5">
-              {totalTips.toFixed(2)} Br
+              {(totalTips || 0).toFixed(2)} Br
             </p>
             <p className="text-[9px] text-amber-700/80 mt-1 font-medium">
               {lang === 'am' ? 'ለሰራተኞች የሚከፋፈል' : 'To distribute to waitstaff'}
