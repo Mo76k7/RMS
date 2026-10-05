@@ -20,7 +20,7 @@ import {
 
 export default function Simulator() {
   const [scale, setScale] = useState(1);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isPitchMode, setIsPitchMode] = useState(false);
   const [showPitchGuide, setShowPitchGuide] = useState(false);
   const [copiedText, setCopiedText] = useState(null);
 
@@ -51,25 +51,40 @@ export default function Simulator() {
   };
 
   const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(err => {
-        console.error(`Error attempting to enable fullscreen: ${err.message}`);
-      });
-      setIsFullscreen(true);
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      const docEl = document.documentElement;
+      if (docEl.requestFullscreen) {
+        docEl.requestFullscreen().catch(err => {
+          console.error(`Error attempting to enable fullscreen: ${err.message}`);
+        });
+      } else if (docEl.webkitRequestFullscreen) {
+        docEl.webkitRequestFullscreen();
+      }
     } else {
       if (document.exitFullscreen) {
-        document.exitFullscreen();
-        setIsFullscreen(false);
+        document.exitFullscreen().catch(err => {
+          console.error(`Error attempting to exit fullscreen: ${err.message}`);
+        });
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
       }
     }
   };
 
   useEffect(() => {
     const handleFullscreenChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      // Check if the simulator container is currently full-screen
+      setIsPitchMode(!!(document.fullscreenElement || document.webkitFullscreenElement));
     };
+
     document.addEventListener('fullscreenchange', handleFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    // Also listen for vendors (safari, older browsers)
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+    };
   }, []);
 
   const copyToClipboard = (text, label) => {
@@ -141,91 +156,93 @@ export default function Simulator() {
       {/* ========================================================================= */}
       {/* PRESENTATION HEADER */}
       {/* ========================================================================= */}
-      <header className="sticky top-0 z-50 bg-slate-950/80 backdrop-blur-md border-b border-slate-800/80 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 shadow-xl">
-        {/* Brand & Ecosystem Title */}
-        <div className="flex items-center gap-3.5">
-          <div className="relative flex items-center justify-center w-10 h-10 rounded-2xl bg-gradient-to-tr from-orange-600 to-amber-500 text-white shadow-lg shadow-orange-500/20">
-            <Radio className="w-5 h-5 animate-pulse" />
-            <span className="absolute -top-1 -right-1 flex h-3 w-3">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 border-2 border-slate-950"></span>
-            </span>
-          </div>
-
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-black tracking-tight text-white flex items-center gap-2">
-                RMS Real-Time Ecosystem
-              </h1>
-              <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                Supabase WebSockets
+      {!isPitchMode && (
+        <header className="sticky top-0 z-50 bg-slate-950/80 backdrop-blur-md border-b border-slate-800/80 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 shadow-xl">
+          {/* Brand & Ecosystem Title */}
+          <div className="flex items-center gap-3.5">
+            <div className="relative flex items-center justify-center w-10 h-10 rounded-2xl bg-gradient-to-tr from-orange-600 to-amber-500 text-white shadow-lg shadow-orange-500/20">
+              <Radio className="w-5 h-5 animate-pulse" />
+              <span className="absolute -top-1 -right-1 flex h-3 w-3">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 border-2 border-slate-950"></span>
               </span>
             </div>
-            <p className="text-xs text-slate-400 font-medium">
-              Multi-device synchronous role simulator for live sales demonstrations
-            </p>
-          </div>
-        </div>
 
-        {/* Action Controls */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          {/* Quick-Select Scale Buttons */}
-          <div className="flex items-center gap-2 bg-slate-800 p-1 rounded-lg">
-            {[1, 0.8, 0.7, 0.6, 0.5].map(s => (
-              <button
-                key={s}
-                onClick={() => setScale(s)}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${
-                  scale === s 
-                    ? 'bg-[#144734] text-white shadow-sm' 
-                    : 'text-slate-400 hover:text-white hover:bg-slate-700'
-                }`}
-              >
-                {s}x
-              </button>
-            ))}
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-lg sm:text-xl font-black tracking-tight text-white flex items-center gap-2">
+                  RMS Real-Time Ecosystem
+                </h1>
+                <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                  Supabase WebSockets
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 font-medium">
+                Multi-device synchronous role simulator for live sales demonstrations
+              </p>
+            </div>
           </div>
 
-          {/* Pitch Guide / Quick PINs Toggle */}
-          <button
-            onClick={() => setShowPitchGuide(prev => !prev)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all active:scale-95 ${
-              showPitchGuide 
-                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' 
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700'
-            }`}
-            title="View quick presenter PINs and live demo script"
-          >
-            <Info className="w-4 h-4 text-amber-400" />
-            <span className="hidden sm:inline">Pitch Credentials</span>
-          </button>
+          {/* Action Controls */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Quick-Select Scale Buttons */}
+            <div className="flex items-center gap-2 bg-slate-800 p-1 rounded-lg">
+              {[1, 0.8, 0.7, 0.6, 0.5].map(s => (
+                <button
+                  key={s}
+                  onClick={() => setScale(s)}
+                  className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${
+                    scale === s 
+                      ? 'bg-[#144734] text-white shadow-sm' 
+                      : 'text-slate-400 hover:text-white hover:bg-slate-700'
+                  }`}
+                >
+                  {s}x
+                </button>
+              ))}
+            </div>
 
-          {/* Reload All Devices */}
-          <button
-            onClick={reloadAll}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-all active:scale-95"
-            title="Refresh all 5 devices simultaneously"
-          >
-            <RotateCcw className="w-4 h-4 text-slate-400" />
-            <span className="hidden sm:inline">Reload All</span>
-          </button>
+            {/* Pitch Guide / Quick PINs Toggle */}
+            <button
+              onClick={() => setShowPitchGuide(prev => !prev)}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all active:scale-95 ${
+                showPitchGuide 
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' 
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700'
+              }`}
+              title="View quick presenter PINs and live demo script"
+            >
+              <Info className="w-4 h-4 text-amber-400" />
+              <span className="hidden sm:inline">Pitch Credentials</span>
+            </button>
 
-          {/* Fullscreen Toggle */}
-          <button
-            onClick={toggleFullscreen}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-all active:scale-95"
-            title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen Presentation Mode'}
-          >
-            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-          </button>
-        </div>
-      </header>
+            {/* Reload All Devices */}
+            <button
+              onClick={reloadAll}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-all active:scale-95"
+              title="Refresh all 5 devices simultaneously"
+            >
+              <RotateCcw className="w-4 h-4 text-slate-400" />
+              <span className="hidden sm:inline">Reload All</span>
+            </button>
+
+            {/* Fullscreen Toggle */}
+            <button
+              onClick={toggleFullscreen}
+              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-all active:scale-95"
+              title={isPitchMode ? 'Exit Fullscreen' : 'Enter Fullscreen Presentation Mode'}
+            >
+              {isPitchMode ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+          </div>
+        </header>
+      )}
 
       {/* ========================================================================= */}
       {/* QUICK PITCH HELPER BANNER (Collapsible) */}
       {/* ========================================================================= */}
-      {showPitchGuide && (
+      {!isPitchMode && showPitchGuide && (
         <div className="bg-slate-950/90 border-b border-slate-800 p-4 sm:p-5 transition-all animate-in fade-in slide-in-from-top-3">
           <div className="max-w-7xl mx-auto flex flex-col md:flex-row gap-6 items-start justify-between">
             {/* Left: Quick PINs */}
@@ -288,7 +305,7 @@ export default function Simulator() {
       {/* ========================================================================= */}
       {/* 5-DEVICE MOBILE SIMULATOR CANVAS */}
       {/* ========================================================================= */}
-      <main className="flex-1 overflow-x-auto overflow-y-auto p-4 sm:p-8 flex justify-start xl:justify-center items-start">
+      <main className={`flex-1 overflow-x-auto overflow-y-auto flex justify-start xl:justify-center items-start transition-all duration-300 ${isPitchMode ? 'pt-2 px-0' : 'pt-8 px-6'}`}>
         <div 
           className="flex gap-7 items-start transition-transform duration-300 ease-out shrink-0"
           style={{ transform: `scale(${scale})`, transformOrigin: 'top center' }}
