@@ -5,7 +5,7 @@ import { Loader2 } from 'lucide-react';
 
 const TenantContext = createContext(null);
 
-export const TenantLayout = () => {
+export const TenantLayout = ({ defaultSlug = 'bole' }) => {
   const { slug } = useParams();
   const [restaurant, setRestaurant] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -22,25 +22,40 @@ export const TenantLayout = () => {
   };
 
   const fetchTenant = async () => {
-    const pathParts = window.location.pathname.split('/').filter(Boolean);
-    const targetSlug = slug || (pathParts.length > 0 && pathParts[0] !== 'super-admin' ? pathParts[0] : null);
-
-    if (!targetSlug) {
-      setNotFound(true);
-      setLoading(false);
-      return;
+    const reservedRoutes = ['menu', 'waiter', 'kitchen', 'cashier', 'admin', 'simulator', 'super-admin'];
+    
+    // Determine the actual slug
+    let targetSlug = slug;
+    if (!targetSlug || reservedRoutes.includes(String(targetSlug).toLowerCase())) {
+      const searchParams = new URLSearchParams(window.location.search);
+      targetSlug = searchParams.get('restaurant') || searchParams.get('slug') || defaultSlug || 'bole';
     }
+
     setLoading(true);
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('restaurants')
       .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, payment_methods, payment_credentials, custom_payment_methods, total_tables, menu_layout_style')
       .ilike('slug', targetSlug)
-      .single();
+      .maybeSingle();
+
+    if (!data) {
+      // Fallback: Fetch first active restaurant so pitch demo never breaks
+      const fallbackRes = await supabase
+        .from('restaurants')
+        .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, payment_methods, payment_credentials, custom_payment_methods, total_tables, menu_layout_style')
+        .limit(1)
+        .maybeSingle();
+      if (fallbackRes.data) {
+        data = fallbackRes.data;
+        error = null;
+      }
+    }
 
     if (error || !data) {
       setNotFound(true);
     } else {
       setRestaurant(data);
+      setNotFound(false);
     }
     setLoading(false);
   };

@@ -10,6 +10,7 @@ import CashierPage from './pages/Cashier';
 import KitchenPage from './pages/Kitchen';
 import AdminPage from './pages/Admin';
 import SuperAdminPage from './pages/super-admin';
+import SimulatorPage from './pages/Simulator';
 
 function TenantFallbackRedirect() {
   const { slug } = useParams();
@@ -56,6 +57,16 @@ function LandingPage() {
             Go to Restaurant
           </button>
         </form>
+
+        <div className="pt-4 mt-4 border-t border-stone-200/60 w-full text-center">
+          <a
+            href="/simulator"
+            className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-stone-600 hover:text-stone-900 bg-stone-100 hover:bg-stone-200/80 px-3.5 py-2 rounded-xl transition"
+          >
+            <span>⚡</span>
+            <span>Launch Sales Multi-Device Simulator</span>
+          </a>
+        </div>
       </div>
     </div>
   );
@@ -123,11 +134,23 @@ export default function App() {
       <LanguageProvider>
         <NetworkStatusBanner />
         <BrowserRouter>
-        <Routes>
-          {/* 1. Global Super Admin Route (Must be outside TenantLayout) */}
+          <Routes>
+            {/* 1. Global Multi-Device Simulator (Sales Pitch Deck) */}
+            <Route path="/simulator" element={<SimulatorPage />} />
+
+          {/* 2. Global Super Admin Route (Must be outside TenantLayout) */}
           <Route path="/super-admin" element={<SuperAdminPage />} />
 
-          {/* 2. Tenant Scoped Routes */}
+          {/* 3. Direct Un-scoped Pitch Routes (Loaded in Simulator Iframes) */}
+          <Route element={<TenantLayout defaultSlug="bole" />}>
+            <Route path="/menu" element={<MenuPage />} />
+            <Route path="/waiter" element={<WaiterPage />} />
+            <Route path="/cashier" element={<CashierPage />} />
+            <Route path="/kitchen" element={<KitchenPage />} />
+            <Route path="/admin" element={<AdminPage />} />
+          </Route>
+
+          {/* 4. Tenant Scoped Routes */}
           <Route element={<TenantLayout />} path="/:slug">
             <Route index element={<Navigate to="menu" replace />} />
             <Route path="menu" element={<MenuPage />} />
@@ -139,7 +162,7 @@ export default function App() {
             <Route path="*" element={<TenantFallbackRedirect />} />
           </Route>
 
-          {/* 3. Fallbacks */}
+          {/* 5. Fallbacks */}
           <Route path="/" element={<LandingPage />} />
           <Route path="*" element={
             <div className="min-h-screen bg-[#FFF5EC] flex flex-col items-center justify-center p-6 text-center font-sans">
