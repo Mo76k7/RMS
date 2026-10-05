@@ -341,8 +341,10 @@ export default function Simulator() {
         >
           {devices.map((device, index) => {
             const Icon = device.icon;
+            if (!visibleFrames[device.id]) return null;
+
             return (
-              <div key={device.id} className="flex flex-col items-center">
+              <div key={device.id} className="flex flex-col items-center shrink-0 transition-all duration-300">
                 {/* Device Title & Role Header */}
                 <div className="w-[320px] mb-3 px-2 flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -389,30 +391,28 @@ export default function Simulator() {
                 {/* DEVICE FRAME: Rounded iPhone Mockup */}
                 {/* w-[320px] h-[650px] rounded-[40px] border-[8px] border-slate-800 */}
                 {/* ============================================================= */}
-                {visibleFrames[device.id] && (
-                  <div className="w-[320px] h-[650px] rounded-[40px] border-[8px] border-slate-800 shadow-2xl overflow-hidden relative shrink-0 bg-white">
-                    {/* Top Notch / Dynamic Island */}
-                    <div className="absolute top-0 left-1/2 -translate-x-1/2 w-28 h-4 bg-slate-800 rounded-b-xl z-20 pointer-events-none flex items-center justify-center gap-2 shadow-sm">
-                      {/* Speaker Slit */}
-                      <div className="w-8 h-1 bg-slate-900/90 rounded-full"></div>
-                      {/* Camera Lens */}
-                      <div className="w-2 h-2 bg-slate-900/90 rounded-full border border-slate-800"></div>
-                    </div>
-
-                    {/* Bottom Home Indicator Bar */}
-                    <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 w-28 h-1 bg-slate-800/40 rounded-full z-20 pointer-events-none backdrop-blur-xs"></div>
-
-                    {/* The Embedded Iframe */}
-                    <iframe 
-                      key={deviceKeys[device.id]}
-                      src={device.src} 
-                      title={`${device.title} View`}
-                      className="w-full h-full border-none bg-white"
-                      loading="eager"
-                      allow="clipboard-write; auto-play"
-                    />
+                <div className="w-[320px] h-[650px] rounded-[40px] border-[8px] border-slate-800 shadow-2xl overflow-hidden relative shrink-0 bg-white">
+                  {/* Top Notch / Dynamic Island */}
+                  <div className="absolute top-0 left-1/2 -translate-x-1/2 w-28 h-4 bg-slate-800 rounded-b-xl z-20 pointer-events-none flex items-center justify-center gap-2 shadow-sm">
+                    {/* Speaker Slit */}
+                    <div className="w-8 h-1 bg-slate-900/90 rounded-full"></div>
+                    {/* Camera Lens */}
+                    <div className="w-2 h-2 bg-slate-900/90 rounded-full border border-slate-800"></div>
                   </div>
-                )}
+
+                  {/* Bottom Home Indicator Bar */}
+                  <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 w-28 h-1 bg-slate-800/40 rounded-full z-20 pointer-events-none backdrop-blur-xs"></div>
+
+                  {/* The Embedded Iframe */}
+                  <iframe 
+                    key={deviceKeys[device.id]}
+                    src={device.src} 
+                    title={`${device.title} View`}
+                    className="w-full h-full border-none bg-white"
+                    loading="eager"
+                    allow="clipboard-write; auto-play"
+                  />
+                </div>
 
                 {/* Bottom Helper Info Pill */}
                 <div className="w-[320px] mt-2.5 px-3 py-1.5 rounded-xl bg-slate-950/40 border border-slate-800/50 text-[11px] text-slate-400 text-center flex items-center justify-center gap-1.5">
