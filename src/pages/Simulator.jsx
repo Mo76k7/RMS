@@ -15,12 +15,11 @@ import {
   CreditCard, 
   ShieldCheck, 
   UtensilsCrossed,
-  ArrowRight,
-  Sliders
+  ArrowRight
 } from 'lucide-react';
 
 export default function Simulator() {
-  const [scaleToFit, setScaleToFit] = useState(false);
+  const [scale, setScale] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showPitchGuide, setShowPitchGuide] = useState(false);
   const [copiedText, setCopiedText] = useState(null);
@@ -171,23 +170,22 @@ export default function Simulator() {
 
         {/* Action Controls */}
         <div className="flex items-center gap-2 sm:gap-3">
-          {/* Scale to Fit Toggle */}
-          <button
-            onClick={() => setScaleToFit(prev => !prev)}
-            id="scale-to-fit-btn"
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all shadow-sm active:scale-95 ${
-              scaleToFit 
-                ? 'bg-orange-500 text-white shadow-orange-500/25 ring-2 ring-orange-400/50' 
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
-            }`}
-            title="Toggle CSS transform: scale(0.8) to fit smaller laptop screens"
-          >
-            <Sliders className="w-4 h-4" />
-            <span>Scale to Fit</span>
-            <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ${scaleToFit ? 'bg-orange-600 text-white' : 'bg-slate-700 text-slate-300'}`}>
-              {scaleToFit ? '0.8x' : '1.0x'}
-            </span>
-          </button>
+          {/* Quick-Select Scale Buttons */}
+          <div className="flex items-center gap-2 bg-slate-800 p-1 rounded-lg">
+            {[1, 0.8, 0.7, 0.6, 0.5].map(s => (
+              <button
+                key={s}
+                onClick={() => setScale(s)}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${
+                  scale === s 
+                    ? 'bg-[#144734] text-white shadow-sm' 
+                    : 'text-slate-400 hover:text-white hover:bg-slate-700'
+                }`}
+              >
+                {s}x
+              </button>
+            ))}
+          </div>
 
           {/* Pitch Guide / Quick PINs Toggle */}
           <button
@@ -293,11 +291,7 @@ export default function Simulator() {
       <main className="flex-1 overflow-x-auto overflow-y-auto p-4 sm:p-8 flex justify-start xl:justify-center items-start">
         <div 
           className="flex gap-7 items-start transition-transform duration-300 ease-out shrink-0"
-          style={{
-            transform: scaleToFit ? 'scale(0.8)' : 'scale(1)',
-            transformOrigin: 'top center',
-            marginBottom: scaleToFit ? '-70px' : '0'
-          }}
+          style={{ transform: `scale(${scale})`, transformOrigin: 'top center' }}
         >
           {devices.map((device, index) => {
             const Icon = device.icon;
