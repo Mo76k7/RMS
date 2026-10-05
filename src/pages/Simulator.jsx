@@ -152,12 +152,12 @@ export default function Simulator() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col font-sans select-none overflow-x-hidden">
+    <div className="min-h-screen flex flex-col justify-center items-center overflow-x-auto overflow-y-hidden bg-slate-900 text-slate-100 font-sans select-none">
       {/* ========================================================================= */}
       {/* PRESENTATION HEADER */}
       {/* ========================================================================= */}
       {!isPitchMode && (
-        <header className="sticky top-0 z-50 bg-slate-950/80 backdrop-blur-md border-b border-slate-800/80 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 shadow-xl">
+        <header className="w-full sticky top-0 z-50 bg-slate-950/80 backdrop-blur-md border-b border-slate-800/80 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 shadow-xl">
           {/* Brand & Ecosystem Title */}
           <div className="flex items-center gap-3.5">
             <div className="relative flex items-center justify-center w-10 h-10 rounded-2xl bg-gradient-to-tr from-orange-600 to-amber-500 text-white shadow-lg shadow-orange-500/20">
@@ -243,7 +243,7 @@ export default function Simulator() {
       {/* QUICK PITCH HELPER BANNER (Collapsible) */}
       {/* ========================================================================= */}
       {!isPitchMode && showPitchGuide && (
-        <div className="bg-slate-950/90 border-b border-slate-800 p-4 sm:p-5 transition-all animate-in fade-in slide-in-from-top-3">
+        <div className="w-full bg-slate-950/90 border-b border-slate-800 p-4 sm:p-5 transition-all animate-in fade-in slide-in-from-top-3">
           <div className="max-w-7xl mx-auto flex flex-col md:flex-row gap-6 items-start justify-between">
             {/* Left: Quick PINs */}
             <div className="flex-1">
@@ -305,10 +305,10 @@ export default function Simulator() {
       {/* ========================================================================= */}
       {/* 5-DEVICE MOBILE SIMULATOR CANVAS */}
       {/* ========================================================================= */}
-      <main className={`flex-1 overflow-x-auto overflow-y-auto flex justify-start xl:justify-center items-start transition-all duration-300 ${isPitchMode ? 'pt-2 px-0' : 'pt-8 px-6'}`}>
+      <main className="flex-1 flex items-center justify-center w-full my-auto">
         <div 
-          className="flex gap-7 items-start transition-transform duration-300 ease-out shrink-0"
-          style={{ transform: `scale(${scale})`, transformOrigin: 'top center' }}
+          className="flex items-center justify-center gap-6 transition-transform duration-200 origin-center shrink-0"
+          style={{ transform: `scale(${scale})` }}
         >
           {devices.map((device, index) => {
             const Icon = device.icon;
