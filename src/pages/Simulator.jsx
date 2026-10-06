@@ -23,6 +23,7 @@ export default function Simulator() {
   const [isPitchMode, setIsPitchMode] = useState(false);
   const [showPitchGuide, setShowPitchGuide] = useState(false);
   const [copiedText, setCopiedText] = useState(null);
+  const [tableNumber, setTableNumber] = useState('1');
 
   const [visibleFrames, setVisibleFrames] = useState({
     customer: true,
@@ -109,11 +110,11 @@ export default function Simulator() {
     {
       id: 'customer',
       title: 'Customer',
-      subtitle: 'Table 1 Ordering',
-      badge: 'Table 1',
+      subtitle: `Table ${tableNumber || '1'} Ordering`,
+      badge: `Table ${tableNumber || '1'}`,
       badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
       icon: UtensilsCrossed,
-      src: '/menu?table=1',
+      src: `/menu?table=${tableNumber || '1'}`,
       description: 'Browses digital menu, places table order, calls waiter',
       pin: null
     },
@@ -347,44 +348,65 @@ export default function Simulator() {
               <div key={device.id} className="flex flex-col items-center shrink-0 transition-all duration-300">
                 {/* Device Title & Role Header */}
                 <div className="w-[320px] mb-3 px-2 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="p-1.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700/60 shadow-xs">
-                      <Icon className="w-4 h-4 text-orange-400" />
-                    </div>
-                    <div>
+                  {device.id === 'customer' ? (
+                    <div className="flex items-center justify-between w-full px-2 mb-2 text-xs">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-bold text-white tracking-tight">
-                          {device.title}
-                        </span>
-                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${device.badgeColor}`}>
-                          {device.badge}
-                        </span>
+                        <span className="font-bold text-white">Customer</span>
+                        <div className="flex items-center gap-1 bg-slate-800/80 border border-slate-700 rounded-md px-1.5 py-0.5">
+                          <span className="text-[10px] text-slate-400 font-semibold">T:</span>
+                          <input
+                            type="text"
+                            value={tableNumber}
+                            onChange={(e) => setTableNumber(e.target.value.replace(/[^0-9a-zA-Z]/g, ''))}
+                            className="w-8 bg-transparent text-emerald-400 font-bold text-[11px] outline-none text-center"
+                            placeholder="1"
+                          />
+                        </div>
                       </div>
-                      <p className="text-[11px] text-slate-400 font-mono">
-                        {device.src}
-                      </p>
+                      <span className="text-[10px] text-slate-500 font-mono">/menu?table={tableNumber || '1'}</span>
                     </div>
-                  </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-2">
+                        <div className="p-1.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700/60 shadow-xs">
+                          <Icon className="w-4 h-4 text-orange-400" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-sm font-bold text-white tracking-tight">
+                              {device.title}
+                            </span>
+                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${device.badgeColor}`}>
+                              {device.badge}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-400 font-mono">
+                            {device.src}
+                          </p>
+                        </div>
+                      </div>
 
-                  {/* Device Header Actions */}
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => reloadDevice(device.id)}
-                      className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-slate-200 transition active:scale-95"
-                      title={`Reload ${device.title} frame`}
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                    </button>
-                    <a
-                      href={device.src}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-slate-200 transition active:scale-95"
-                      title={`Open ${device.title} in new tab`}
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  </div>
+                      {/* Device Header Actions */}
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => reloadDevice(device.id)}
+                          className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-slate-200 transition active:scale-95"
+                          title={`Reload ${device.title} frame`}
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
+                        <a
+                          href={device.src}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-slate-200 transition active:scale-95"
+                          title={`Open ${device.title} in new tab`}
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* ============================================================= */}
@@ -404,14 +426,25 @@ export default function Simulator() {
                   <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 w-28 h-1 bg-slate-800/40 rounded-full z-20 pointer-events-none backdrop-blur-xs"></div>
 
                   {/* The Embedded Iframe */}
-                  <iframe 
-                    key={deviceKeys[device.id]}
-                    src={device.src} 
-                    title={`${device.title} View`}
-                    className="w-full h-full border-none bg-white"
-                    loading="eager"
-                    allow="clipboard-write; auto-play"
-                  />
+                  {device.id === 'customer' ? (
+                    <iframe
+                      key={`${deviceKeys[device.id]}-${tableNumber}`}
+                      src={`/menu?table=${tableNumber || '1'}`}
+                      className="w-full h-full border-none bg-white"
+                      title="Customer View"
+                      loading="eager"
+                      allow="clipboard-write; auto-play"
+                    />
+                  ) : (
+                    <iframe 
+                      key={deviceKeys[device.id]}
+                      src={device.src} 
+                      title={`${device.title} View`}
+                      className="w-full h-full border-none bg-white"
+                      loading="eager"
+                      allow="clipboard-write; auto-play"
+                    />
+                  )}
                 </div>
 
                 {/* Bottom Helper Info Pill */}
