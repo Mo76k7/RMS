@@ -84,6 +84,165 @@ export function ServiceChargeSettings({
   );
 }
 
+function formatAuditDiff(oldVal, newVal) {
+  if (!newVal || typeof newVal !== 'object') return null;
+  const keys = Object.keys(newVal);
+  if (keys.length === 0) return null;
+
+  return keys.map(key => {
+    const fromVal = oldVal ? oldVal[key] : undefined;
+    const toVal = newVal[key];
+    
+    const labelMap = {
+      tax_rate: 'Tax Rate',
+      enable_tax: 'Tax Status',
+      tax_mode: 'Tax Mode',
+      service_charge_enabled: 'Service Charge',
+      enable_service_charge: 'Service Charge',
+      service_charge_rate: 'Service Rate',
+      business_day_start_time: 'Business Day Cutoff',
+      customer_payment_verification: 'Customer Verification',
+      waiter_payment_verification: 'Waiter Verification',
+      currency: 'Currency',
+      name: 'Restaurant Name',
+      phone: 'Phone Number'
+    };
+    const label = labelMap[key] || key.replace(/_/g, ' ');
+
+    const formatVal = (v) => {
+      if (v === true) return 'Enabled';
+      if (v === false) return 'Disabled';
+      if (v === null || v === undefined) return 'None';
+      if (typeof v === 'object') return JSON.stringify(v);
+      return String(v);
+    };
+
+    return {
+      key,
+      label,
+      from: fromVal !== undefined ? formatVal(fromVal) : null,
+      to: formatVal(toVal)
+    };
+  });
+}
+
+export function AuditLogViewer({ auditLogs = [], loading = false, onRefresh, lang = 'en' }) {
+  return (
+    <div className="bg-white border border-gray-100 rounded-3xl p-5 shadow-sm space-y-4">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+          </div>
+          <div>
+            <h3 className="text-sm font-black text-gray-900">
+              {lang === 'am' ? 'የቅርብ ጊዜ እንቅስቃሴዎች (ኦዲት)' : 'Recent Activity / Audit Log'}
+            </h3>
+            <p className="text-[11px] text-gray-500">
+              {lang === 'am' ? 'በቅንብሮች ላይ የተደረጉ የመጨረሻ 10 ለውጦች' : 'Last 10 recorded configuration changes'}
+            </p>
+          </div>
+        </div>
+
+        {onRefresh && (
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={loading}
+            className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-50 rounded-xl transition disabled:opacity-50"
+            title={lang === 'am' ? 'አድስ' : 'Refresh'}
+          >
+            <svg className={`w-4 h-4 ${loading ? 'animate-spin text-orange-500' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </button>
+        )}
+      </div>
+
+      {loading && auditLogs.length === 0 ? (
+        <div className="py-8 flex flex-col items-center justify-center text-gray-400 gap-2">
+          <svg className="w-5 h-5 animate-spin text-orange-500" fill="none" viewBox="0 0 24 24">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+          <span className="text-xs font-semibold">
+            {lang === 'am' ? 'ኦዲት መረጃ በመጫን ላይ...' : 'Loading audit entries...'}
+          </span>
+        </div>
+      ) : auditLogs.length === 0 ? (
+        <div className="py-6 px-4 bg-gray-50/60 border border-dashed border-gray-200 rounded-2xl text-center">
+          <p className="text-xs font-bold text-gray-500">
+            {lang === 'am' ? 'ምንም የቅርብ ጊዜ እንቅስቃሴ አልተመዘገበም' : 'No settings modifications recorded yet.'}
+          </p>
+          <p className="text-[11px] text-gray-400 mt-0.5">
+            {lang === 'am' ? 'ለውጦች ሲደረጉ እዚህ ይመዘገባሉ' : 'Any tax, service charge, cutoff or verification adjustments will appear here.'}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2.5 divide-y divide-gray-50">
+          {auditLogs.slice(0, 10).map((log, idx) => {
+            const diffs = formatAuditDiff(log.old_value, log.new_value);
+            const dateStr = log.created_at ? new Date(log.created_at).toLocaleString([], {
+              month: 'short',
+              day: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit'
+            }) : 'Recent';
+
+            return (
+              <div key={log.id || idx} className={`${idx > 0 ? 'pt-2.5' : ''} flex flex-col gap-1.5`}>
+                <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-gray-900">
+                      {log.action === 'UPDATE_SETTINGS' ? (lang === 'am' ? 'ቅንብር ተቀይሯል' : 'Settings Updated') : log.action}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-700">
+                      👤 {log.user_name || 'Admin'}
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-gray-400 flex items-center gap-1 font-medium">
+                    <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    {dateStr}
+                  </span>
+                </div>
+
+                {/* Diff Chips */}
+                {diffs && diffs.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {diffs.map((d, dIdx) => (
+                      <div 
+                        key={dIdx}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 bg-orange-50/70 border border-orange-100/80 rounded-lg text-[10px] text-orange-950 font-medium"
+                      >
+                        <span className="font-bold text-orange-800">{d.label}:</span>
+                        {d.from !== null && (
+                          <>
+                            <span className="text-gray-400 line-through">{d.from}</span>
+                            <span className="text-gray-400">→</span>
+                          </>
+                        )}
+                        <span className="font-bold text-orange-700">{d.to}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-gray-400 italic">
+                    {lang === 'am' ? 'አጠቃላይ ቅንብሮች ተቀምጠዋል' : 'Configuration profile updated'}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export { PaymentVerificationSettings as default };
 
 

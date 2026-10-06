@@ -6,7 +6,7 @@ import { compressImage } from '../utils/imageCompressor';
 import { QRCodeSVG } from 'qrcode.react';
 import { useParams } from 'react-router-dom';
 import Cashier from './Cashier';
-import PaymentVerificationSettings from './admin/Settings';
+import PaymentVerificationSettings, { AuditLogViewer } from './admin/Settings';
 import { toEthiopianDate } from '../utils/ethiopianDate';
 import { getBusinessDayRange } from '../utils/businessDay';
 import { 
@@ -327,6 +327,7 @@ export default function Admin() {
             lang={lang} 
             showToast={showToast} 
             refreshRestaurant={refreshRestaurant}
+            adminStaff={adminStaff}
           />
         )}
       </main>
@@ -4180,7 +4181,7 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
 // =============================================================================
 // SECTION 6: SETTINGS SECTION (BRANDING, TAX & TENDERS)
 // =============================================================================
-function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
+function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, adminStaff }) {
   const [loading, setLoading] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -4203,6 +4204,95 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
   const [businessDayStart, setBusinessDayStart] = useState('04:00');
   const [customerPaymentVerification, setCustomerPaymentVerification] = useState('call_only');
   const [waiterPaymentVerification, setWaiterPaymentVerification] = useState('quick_settle');
+
+  // Audit Logs State
+  const adminName = adminStaff?.name || adminStaff?.full_name || 'Admin';
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [loadingAuditLogs, setLoadingAuditLogs] = useState(false);
+
+  const fetchAuditLogs = async () => {
+    if (!restaurant?.id) return;
+    setLoadingAuditLogs(true);
+    try {
+      const storageKey = `audit_logs_${restaurant.id}`;
+      let localLogs = [];
+      try {
+        localLogs = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      } catch (e) {
+        localLogs = [];
+      }
+
+      const { data, error } = await supabase
+        .from('audit_logs')
+        .select('*')
+        .eq('restaurant_id', restaurant.id)
+        .order('created_at', { ascending: false })
+        .limit(10);
+
+      if (!error && Array.isArray(data) && data.length > 0) {
+        const combined = [...data];
+        localLogs.forEach(item => {
+          if (!combined.some(c => c.id === item.id || (c.created_at === item.created_at && c.action === item.action))) {
+            combined.push(item);
+          }
+        });
+        combined.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        setAuditLogs(combined.slice(0, 10));
+      } else {
+        setAuditLogs(localLogs.slice(0, 10));
+      }
+    } catch (err) {
+      console.error('Failed to fetch audit logs:', err);
+    } finally {
+      setLoadingAuditLogs(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchAuditLogs();
+  }, [restaurant?.id]);
+
+  const logSettingsChange = async (oldSettings, newSettings, staffName = adminName) => {
+    if (!restaurant?.id) return;
+
+    const newLogEntry = {
+      id: 'log_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+      restaurant_id: restaurant.id,
+      user_name: staffName,
+      action: 'UPDATE_SETTINGS',
+      entity: 'restaurant_settings',
+      old_value: oldSettings,
+      new_value: newSettings,
+      created_at: new Date().toISOString()
+    };
+
+    // Optimistically update state & local storage cache
+    setAuditLogs(prev => [newLogEntry, ...prev.slice(0, 9)]);
+    try {
+      const storageKey = `audit_logs_${restaurant.id}`;
+      const cached = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      localStorage.setItem(storageKey, JSON.stringify([newLogEntry, ...cached].slice(0, 50)));
+    } catch (e) {
+      console.warn('LocalStorage audit cache write notice:', e);
+    }
+
+    // Persist to Supabase audit_logs
+    try {
+      const { error } = await supabase.from('audit_logs').insert({
+        restaurant_id: restaurant.id,
+        user_name: staffName,
+        action: 'UPDATE_SETTINGS',
+        entity: 'restaurant_settings',
+        old_value: oldSettings,
+        new_value: newSettings
+      });
+      if (error) {
+        console.warn('Supabase audit_logs insert note:', error.message);
+      }
+    } catch (err) {
+      console.error('Failed to write audit log:', err);
+    }
+  };
 
   // Payment tenders & credentials
   const [paymentMethods, setPaymentMethods] = useState({
@@ -4283,6 +4373,15 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
         service_charge_rate: rateVal,
         enable_service_charge: newVal
       };
+
+      if (enableService !== newVal) {
+        logSettingsChange(
+          { service_charge_enabled: enableService, service_charge_rate: rateVal },
+          { service_charge_enabled: newVal, service_charge_rate: rateVal },
+          adminName
+        );
+      }
+
       const { error } = await supabase
         .from('restaurants')
         .update({
@@ -4321,6 +4420,15 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
       return handleToggleServiceCharge(Boolean(val));
     }
     if (restaurant?.id) {
+      const oldVal = settings[key];
+      if (oldVal !== val) {
+        logSettingsChange(
+          { [key]: oldVal ?? null },
+          { [key]: val },
+          adminName
+        );
+      }
+
       const updatedDna = {
         ...(restaurant.dna_config || {}),
         [key]: val
@@ -4445,6 +4553,57 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
 
     setLoading(true);
     setSaveSuccess(false);
+
+    // Old settings snapshot for audit comparison
+    const oldSettings = {
+      name: restaurant.name || '',
+      phone: restaurant.phone || '',
+      enable_tax: Boolean(restaurant.enable_tax),
+      tax_rate: parseFloat(restaurant.tax_rate) || 0,
+      tax_mode: restaurant.tax_mode || 'inclusive',
+      service_charge_enabled: Boolean(
+        restaurant?.settings?.service_charge_enabled ?? 
+        restaurant?.service_charge_enabled ?? 
+        restaurant?.enable_service_charge ??
+        restaurant?.dna_config?.service_charge_enabled
+      ),
+      service_charge_rate: parseFloat(restaurant.service_charge_rate ?? restaurant.service_charge) || 0,
+      currency: restaurant.currency || 'ETB',
+      business_day_start_time: restaurant?.dna_config?.business_day_start_time || restaurant?.settings?.business_day_start_time || '04:00',
+      customer_payment_verification: restaurant?.dna_config?.customer_payment_verification || restaurant?.settings?.customer_payment_verification || 'call_only',
+      waiter_payment_verification: restaurant?.dna_config?.waiter_payment_verification || restaurant?.settings?.waiter_payment_verification || 'quick_settle'
+    };
+
+    const newTaxRate = parseFloat(taxRate) || 0;
+    const newServiceRate = parseFloat(serviceCharge) || 0;
+
+    const newSettings = {
+      name: name.trim(),
+      phone: phone.trim() || '',
+      enable_tax: Boolean(enableTax),
+      tax_rate: newTaxRate,
+      tax_mode: taxMode || 'inclusive',
+      service_charge_enabled: Boolean(enableService),
+      service_charge_rate: newServiceRate,
+      currency: currency.trim() || 'Br',
+      business_day_start_time: businessDayStart,
+      customer_payment_verification: customerPaymentVerification,
+      waiter_payment_verification: waiterPaymentVerification
+    };
+
+    // Calculate diff for audit log
+    const diffOld = {};
+    const diffNew = {};
+    Object.keys(newSettings).forEach(k => {
+      if (JSON.stringify(oldSettings[k]) !== JSON.stringify(newSettings[k])) {
+        diffOld[k] = oldSettings[k];
+        diffNew[k] = newSettings[k];
+      }
+    });
+
+    if (Object.keys(diffNew).length > 0) {
+      logSettingsChange(diffOld, diffNew, adminName);
+    }
 
     const payload = {
       name: name.trim(),
@@ -4987,6 +5146,14 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
           <span>{lang === 'am' ? 'አጽዳ' : 'Clear Data'}</span>
         </button>
       </div>
+
+      {/* AUDIT LOG / RECENT ACTIVITY */}
+      <AuditLogViewer 
+        auditLogs={auditLogs} 
+        loading={loadingAuditLogs} 
+        onRefresh={fetchAuditLogs} 
+        lang={lang} 
+      />
 
       {/* PRIMARY SAVE BUTTON */}
       <div className="pt-2 sticky bottom-4 z-20">
