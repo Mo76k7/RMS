@@ -7,7 +7,8 @@ import {
   Image as ImageIcon, X, ChevronRight, CheckSquare, 
   Landmark, Lock, Receipt, Smartphone, Check, 
   Plus, Minus, MessageSquare, PlusCircle, ZoomIn, Copy,
-  Upload, Utensils, CheckCircle, Volume2, VolumeX
+  Upload, Utensils, CheckCircle, Volume2, VolumeX,
+  AlertTriangle, DollarSign, Key, RefreshCw
 } from 'lucide-react';
 import StaffPinAuth from '../components/StaffPinAuth';
 import { copyTextToClipboard } from '../utils/clipboard';
@@ -83,6 +84,128 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   // Auto-print preference state (persisted to localStorage)
   const [autoPrint, setAutoPrint] = useState(() => localStorage.getItem('cashier_auto_print') === 'true');
   const [showShiftModal, setShowShiftModal] = useState(false);
+
+  // ── Formal Shift Session Management ──
+  const [activeShift, setActiveShift] = useState(null);
+  const [isShiftLoading, setIsShiftLoading] = useState(true);
+  const [showOpenShiftModal, setShowOpenShiftModal] = useState(false);
+  const [showEndShiftModal, setShowEndShiftModal] = useState(false);
+  const [startingFloatInput, setStartingFloatInput] = useState('500');
+  const [countedCashInput, setCountedCashInput] = useState('');
+  const [signoffPinInput, setSignoffPinInput] = useState('');
+  const [endShiftError, setEndShiftError] = useState('');
+  const [isClosingShift, setIsClosingShift] = useState(false);
+  const [isOpeningShift, setIsOpeningShift] = useState(false);
+  const [lastClosedShift, setLastClosedShift] = useState(null);
+  const [zReportToPrint, setZReportToPrint] = useState(null);
+  const [settledViewMode, setSettledViewMode] = useState('shift'); // 'shift' | 'all'
+
+  // Fetch active shift on mount / staff change
+  useEffect(() => {
+    if (!restaurant?.id || !staff) return;
+
+    const fetchActiveShift = async () => {
+      setIsShiftLoading(true);
+      try {
+        const { data: shift, error } = await supabase
+          .from('shift_sessions')
+          .select('*')
+          .eq('restaurant_id', restaurant.id)
+          .eq('status', 'open')
+          .order('opened_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (!error && shift) {
+          setActiveShift(shift);
+          localStorage.setItem(`active_shift_${restaurant.id}`, JSON.stringify(shift));
+        } else {
+          // Check local storage fallback
+          const saved = localStorage.getItem(`active_shift_${restaurant.id}`);
+          if (saved) {
+            try {
+              const parsed = JSON.parse(saved);
+              if (parsed && parsed.status === 'open') {
+                setActiveShift(parsed);
+              } else {
+                setActiveShift(null);
+                setShowOpenShiftModal(true);
+              }
+            } catch {
+              setActiveShift(null);
+              setShowOpenShiftModal(true);
+            }
+          } else {
+            setActiveShift(null);
+            setShowOpenShiftModal(true);
+          }
+        }
+      } catch (err) {
+        console.error('Error fetching active shift session:', err);
+        const saved = localStorage.getItem(`active_shift_${restaurant.id}`);
+        if (saved) {
+          try { setActiveShift(JSON.parse(saved)); } catch {}
+        } else {
+          setShowOpenShiftModal(true);
+        }
+      } finally {
+        setIsShiftLoading(false);
+      }
+    };
+
+    fetchActiveShift();
+  }, [restaurant?.id, staff]);
+
+  // Open Shift Handler
+  const handleOpenShift = async (floatAmount) => {
+    if (!restaurant?.id || !staff) return;
+    setIsOpeningShift(true);
+    const floatVal = Number(floatAmount || 0);
+    const newShiftPayload = {
+      restaurant_id: restaurant.id,
+      status: 'open',
+      opened_at: new Date().toISOString(),
+      cashier_name: staff.name,
+      starting_cash: floatVal,
+      expected_cash: floatVal
+    };
+
+    try {
+      const { data: createdShift, error } = await supabase
+        .from('shift_sessions')
+        .insert(newShiftPayload)
+        .select()
+        .single();
+
+      if (!error && createdShift) {
+        setActiveShift(createdShift);
+        localStorage.setItem(`active_shift_${restaurant.id}`, JSON.stringify(createdShift));
+      } else {
+        console.warn('shift_sessions insert fallback (RLS policy may be active):', error?.message);
+        const fallbackShift = { ...newShiftPayload, id: crypto.randomUUID(), _localOnly: true };
+        setActiveShift(fallbackShift);
+        localStorage.setItem(`active_shift_${restaurant.id}`, JSON.stringify(fallbackShift));
+      }
+      setShowOpenShiftModal(false);
+    } catch (err) {
+      console.error('Error opening shift:', err);
+      const fallbackShift = { ...newShiftPayload, id: crypto.randomUUID(), _localOnly: true };
+      setActiveShift(fallbackShift);
+      localStorage.setItem(`active_shift_${restaurant.id}`, JSON.stringify(fallbackShift));
+      setShowOpenShiftModal(false);
+    } finally {
+      setIsOpeningShift(false);
+    }
+  };
+
+  // Thermal Z-Report Print Trigger
+  const handlePrintZReport = (shiftData) => {
+    setReceiptOrder(null);
+    setZReportToPrint(shiftData);
+    setTimeout(() => {
+      window.print();
+    }, 150);
+  };
 
   const toggleAutoPrint = () => {
     setAutoPrint(prev => {
@@ -169,6 +292,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         payment_status: 'paid',
         payment_method: finalPaymentMethod,
         cashier_name: staff.name,
+        shift_id: activeShift?.id || null,
         settled_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       };
@@ -180,7 +304,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       .update(updatePayload)
       .eq('restaurant_id', restaurant.id)
       .eq('table_number', tableNo)
-      .in('payment_status', ['unpaid', 'requested']);
+      .in('payment_status', ['unpaid', 'requested', 'rejected']);
 
     if (!error) {
       setUnpaidOrders(prev => prev.filter(o => String(o.table_number) !== String(tableNo)));
@@ -196,6 +320,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           total_amount: targetOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0),
           payment_method: method,
           cashier_name: staff.name,
+          shift_id: activeShift?.id || null,
           created_at: targetOrders[0].created_at
         };
         handlePrint(sampleOrder);
@@ -223,6 +348,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           payment_status: 'paid',
           payment_method: finalPaymentMethod,
           cashier_name: staff?.name || 'Cashier',
+          shift_id: activeShift?.id || null,
           settled_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
         })
@@ -280,6 +406,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         payment_status: 'paid',
         payment_method: finalPaymentMethod,
         cashier_name: staff?.name || 'Cashier',
+        shift_id: activeShift?.id || null,
         settled_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       };
@@ -308,7 +435,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       setVerifyOrders(prev => prev.filter(o => String(o.table_number) !== String(tableNo)));
       if (approved) {
         if (sampleOrder && autoPrint) {
-          handlePrint(sampleOrder);
+          handlePrint({ ...sampleOrder, shift_id: activeShift?.id || null });
         }
       } else {
         alert(lang === 'am' ? `ክፍያ ውድቅ ተደርጓል (ጠረጴዛ ${tableNo})` : `Payment rejected for Table ${tableNo}`);
@@ -323,10 +450,86 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     }
   };
 
-  // ── Print ──
+  // ── Print Receipt ──
   const handlePrint = (order) => {
+    setZReportToPrint(null);
     setReceiptOrder(order);
     setTimeout(() => window.print(), 120);
+  };
+
+  // ── End Shift & Close Register Action ──
+  const handleEndShift = async () => {
+    if (!activeShift || !restaurant?.id || !staff) return;
+    setEndShiftError('');
+
+    // PIN verification if staff has a PIN
+    if (staff.pin && String(staff.pin).trim() !== '') {
+      if (signoffPinInput.trim() !== String(staff.pin).trim()) {
+        setEndShiftError(lang === 'am' ? 'የገንዘብ ተቀባይ ሚስጥር ቁጥር (PIN) የተሳሳተ ነው!' : 'Incorrect Cashier PIN. Please enter your valid PIN to close shift.');
+        return;
+      }
+    }
+
+    if (countedCashInput === '' || isNaN(Number(countedCashInput))) {
+      setEndShiftError(lang === 'am' ? 'እባክዎ የተቆጠረውን ጥሬ ገንዘብ መጠን ያስገቡ!' : 'Please enter the actual counted cash in drawer.');
+      return;
+    }
+
+    setIsClosingShift(true);
+    try {
+      const countedCashNum = Number(countedCashInput);
+      const shiftTenders = {
+        cash: shiftCashTotal,
+        telebirr: shiftTelebirrTotal,
+        cbe: shiftCbeTotal,
+        ...customTenderBreakdown
+      };
+
+      const closePayload = {
+        status: 'closed',
+        closed_at: new Date().toISOString(),
+        counted_cash: countedCashNum,
+        expected_cash: shiftExpectedCash,
+        cash_discrepancy: countedCashNum - shiftExpectedCash,
+        total_sales: shiftTotal,
+        tender_breakdown: shiftTenders,
+        cashier_name: staff.name
+      };
+
+      if (activeShift.id && !activeShift._localOnly) {
+        const { error } = await supabase
+          .from('shift_sessions')
+          .update(closePayload)
+          .eq('id', activeShift.id);
+
+        if (error) {
+          console.warn('shift_sessions update note:', error.message);
+        }
+      }
+
+      const closedSummary = {
+        ...activeShift,
+        ...closePayload,
+        restaurant_name: restaurant.name
+      };
+
+      // Reset local shift session
+      localStorage.removeItem(`active_shift_${restaurant.id}`);
+      setActiveShift(null);
+      setShowEndShiftModal(false);
+      setCountedCashInput('');
+      setSignoffPinInput('');
+      setEndShiftError('');
+
+      // Retain last closed shift for modal & thermal print
+      setLastClosedShift(closedSummary);
+      handlePrintZReport(closedSummary);
+    } catch (err) {
+      console.error('Error closing shift:', err);
+      setEndShiftError('Failed to close shift: ' + err.message);
+    } finally {
+      setIsClosingShift(false);
+    }
   };
 
   // ── Orders tab: group by table ──
@@ -407,22 +610,32 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   // ── Settled tab: shift metrics ──
   const PRIMARY_METHODS = ['cash', 'telebirr', 'cbe', 'bank'];
 
-  const shiftCashTotal = settledOrders
+  // Current Shift vs All Day settled orders filter
+  const currentShiftOrders = settledOrders.filter(o => {
+    if (settledViewMode === 'all') return true;
+    if (activeShift?.id && o.shift_id === activeShift.id) return true;
+    if (activeShift?.opened_at) {
+      return new Date(o.settled_at || o.created_at) >= new Date(activeShift.opened_at);
+    }
+    return true;
+  });
+
+  const shiftCashTotal = currentShiftOrders
     .filter(o => (o.payment_method || '').toLowerCase() === 'cash')
     .reduce((sum, o) => sum + (parseFloat(o.total_amount) || 0), 0);
 
-  const shiftTelebirrTotal = settledOrders
+  const shiftTelebirrTotal = currentShiftOrders
     .filter(o => (o.payment_method || '').toLowerCase() === 'telebirr')
     .reduce((sum, o) => sum + (parseFloat(o.total_amount) || 0), 0);
 
-  const shiftCbeTotal = settledOrders
+  const shiftCbeTotal = currentShiftOrders
     .filter(o => {
       const m = (o.payment_method || '').toLowerCase();
       return m === 'cbe' || m === 'cbe birr' || m === 'bank';
     })
     .reduce((sum, o) => sum + (parseFloat(o.total_amount) || 0), 0);
 
-  const customTenderOrders = settledOrders.filter(o => {
+  const customTenderOrders = currentShiftOrders.filter(o => {
     const m = (o.payment_method || '').toLowerCase();
     return !PRIMARY_METHODS.includes(m) && m !== 'cbe birr';
   });
@@ -435,6 +648,10 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
 
   const shiftCustomTotal = customTenderOrders.reduce((sum, o) => sum + (parseFloat(o.total_amount) || 0), 0);
   const shiftTotal = shiftCashTotal + shiftTelebirrTotal + shiftCbeTotal + shiftCustomTotal;
+
+  // Expected Cash Drawer Balance: Starting Cash Float + Cash Sales
+  const shiftStartingFloat = Number(activeShift?.starting_cash || 0);
+  const shiftExpectedCash = shiftStartingFloat + shiftCashTotal;
 
   // Backward compatibility alias variables for existing views
   const shiftCash = shiftCashTotal;
@@ -470,6 +687,31 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
             </div>
           </div>
           <div className="flex gap-2 items-center">
+            {/* Shift Session Quick Toggle */}
+            {activeShift ? (
+              <button
+                type="button"
+                onClick={() => setShowEndShiftModal(true)}
+                className="px-3 h-10 bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100 rounded-xl font-bold text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer"
+                title={lang === 'am' ? 'የፈረቃ ክፍለ ጊዜ ጨርስ' : 'Active shift · Click to end shift'}
+              >
+                <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
+                <span className="hidden sm:inline">{lang === 'am' ? 'ፈረቃ' : 'Shift'}:</span>
+                <span className="font-extrabold text-amber-800">{activeShift.starting_cash || 0} Br</span>
+                <span className="text-[11px] text-amber-700 font-bold ml-0.5">· {lang === 'am' ? 'ዝጋ' : 'End'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowOpenShiftModal(true)}
+                className="px-3 h-10 bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 rounded-xl font-bold text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer"
+                title={lang === 'am' ? 'ፈረቃ ክፈት' : 'Open new cashier shift'}
+              >
+                <div className="w-2 h-2 rounded-full bg-rose-500"></div>
+                <span>{lang === 'am' ? 'ፈረቃ ክፈት' : 'Open Shift'}</span>
+              </button>
+            )}
+
             {/* Auto-print Quick Toggle */}
             <button
               type="button"
@@ -570,6 +812,28 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {activeShift ? (
+              <button
+                type="button"
+                onClick={() => setShowEndShiftModal(true)}
+                className="px-2.5 py-2 bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100 rounded-xl font-bold text-xs transition shadow-2xs flex items-center gap-1.5"
+                title={lang === 'am' ? 'የፈረቃ ክፍለ ጊዜ ጨርስ' : 'Active shift · Click to end shift'}
+              >
+                <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
+                <span>{lang === 'am' ? 'ፈረቃ' : 'Shift'}</span>
+                <span className="font-extrabold text-amber-800">({activeShift.starting_cash || 0} Br)</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowOpenShiftModal(true)}
+                className="px-2.5 py-2 bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 rounded-xl font-bold text-xs transition shadow-2xs flex items-center gap-1"
+                title={lang === 'am' ? 'ፈረቃ ክፈት' : 'Open new cashier shift'}
+              >
+                <div className="w-2 h-2 rounded-full bg-rose-500"></div>
+                <span>{lang === 'am' ? 'ፈረቃ ክፈት' : 'Open Shift'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleSound}
@@ -802,6 +1066,76 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         {/* ── SETTLED TAB: shift metrics + order list ── */}
         {activeTab === 'settled' && (
           <div className="p-4 space-y-4 w-full md:max-w-5xl lg:max-w-7xl mx-auto pb-24">
+            {/* Shift Session Drawer & Reconciliation Banner */}
+            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-border-tint shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-white shadow-sm shrink-0 ${
+                  activeShift ? 'bg-emerald-600' : 'bg-gray-400'
+                }`}>
+                  {activeShift ? <CheckCircle className="w-6 h-6" /> : <Lock className="w-6 h-6" />}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-black text-gray-900">
+                      {activeShift 
+                        ? (lang === 'am' ? 'ንቁ ፈረቃ ክፍለ ጊዜ' : 'Active Shift Session') 
+                        : (lang === 'am' ? 'ምንም ክፍት ፈረቃ የለም' : 'No Open Shift Session')}
+                    </h3>
+                    {activeShift && (
+                      <span className="bg-emerald-100 text-emerald-800 text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider">
+                        {lang === 'am' ? 'በርቷል' : 'OPEN'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 font-medium flex-wrap">
+                    {activeShift ? (
+                      <>
+                        <span>{lang === 'am' ? 'የተጀመረበት' : 'Opened'}: <strong>{new Date(activeShift.opened_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</strong></span>
+                        <span>•</span>
+                        <span>{lang === 'am' ? 'መነሻ ካዝና' : 'Starting Float'}: <strong>{shiftStartingFloat.toFixed(2)} Br</strong></span>
+                        <span>•</span>
+                        <span className="text-emerald-700 font-bold">{lang === 'am' ? 'የሚጠበቅ ጥሬ ገንዘብ' : 'Expected Drawer'}: <strong>{shiftExpectedCash.toFixed(2)} Br</strong></span>
+                      </>
+                    ) : (
+                      <span>{lang === 'am' ? 'ክፍያዎችን ከፈረቃ ጋር ለማያያዝ እባክዎ ፈረቃ ይክፈቱ።' : 'Open a shift session to track cash drawer balance and bind settlements.'}</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {activeShift ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowShiftModal(true)}
+                      className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                    >
+                      <Calculator className="w-3.5 h-3.5" />
+                      <span>{lang === 'am' ? 'ዝርዝር' : 'Summary'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowEndShiftModal(true)}
+                      className="px-4 py-2 bg-gray-900 hover:bg-black text-white rounded-xl text-xs font-black transition shadow-sm flex items-center gap-1.5"
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>{lang === 'am' ? 'ፈረቃ ዝጋ' : 'End Shift'}</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowOpenShiftModal(true)}
+                    className="px-4 py-2 bg-brand-primary hover:bg-brand-primary/90 text-white rounded-xl text-xs font-black transition shadow-sm flex items-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{lang === 'am' ? 'ፈረቃ ክፈት' : 'Open Shift'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
             {/* Shift Revenue Summary */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               {[
@@ -823,21 +1157,58 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
               ))}
             </div>
 
-            <div className="flex justify-between items-center px-1">
-              <h2 className="text-sm font-bold text-text-muted uppercase tracking-wider">{lang === 'am' ? 'የዛሬ ሽያጭ' : 'Today\'s Sales'} ({settledOrders.length})</h2>
-              <button
-                type="button"
-                onClick={() => setShowShiftModal(true)}
-                className="px-3 py-1.5 bg-brand-primary/10 text-brand-primary border border-brand-primary/20 rounded-xl text-xs font-bold hover:bg-brand-primary/20 transition flex items-center gap-1.5 cursor-pointer"
-              >
-                <Calculator className="w-3.5 h-3.5" />
-                <span>{lang === 'am' ? 'የክፍለ ጊዜ ዝርዝር' : 'Shift Summary'}</span>
-              </button>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSettledViewMode('shift')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    settledViewMode === 'shift'
+                      ? 'bg-brand-primary text-white shadow-xs'
+                      : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'
+                  }`}
+                >
+                  {lang === 'am' ? 'የአሁን ፈረቃ' : 'Active Shift'} ({currentShiftOrders.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSettledViewMode('all')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    settledViewMode === 'all'
+                      ? 'bg-brand-primary text-white shadow-xs'
+                      : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'
+                  }`}
+                >
+                  {lang === 'am' ? 'የዛሬ በሙሉ' : 'Entire Day'} ({settledOrders.length})
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {lastClosedShift && (
+                  <button
+                    type="button"
+                    onClick={() => handlePrintZReport(lastClosedShift)}
+                    className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                    title="Reprint last closed shift Z-Report"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>{lang === 'am' ? 'የመጨረሻ ሪፖርት' : 'Last Z-Report'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowShiftModal(true)}
+                  className="px-3 py-1.5 bg-brand-primary/10 text-brand-primary border border-brand-primary/20 rounded-xl text-xs font-bold hover:bg-brand-primary/20 transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Calculator className="w-3.5 h-3.5" />
+                  <span>{lang === 'am' ? 'የክፍለ ጊዜ ዝርዝር' : 'Shift Summary'}</span>
+                </button>
+              </div>
             </div>
 
-            {settledOrders.length === 0 ? getEmptyState(lang === 'am' ? 'ምንም ሽያጭ የለም' : 'No settled orders yet', CheckSquare) : (
+            {((settledViewMode === 'shift' ? currentShiftOrders : settledOrders).length === 0) ? getEmptyState(lang === 'am' ? 'ምንም ሽያጭ የለም' : 'No settled orders yet', CheckSquare) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {settledOrders.map(order => (
+                {(settledViewMode === 'shift' ? currentShiftOrders : settledOrders).map(order => (
                   <div key={order.id} className="bg-white p-5 rounded-[20px] shadow-sm border border-border-tint flex items-center justify-between hover:shadow-md transition">
                     <div>
                       <h3 className="font-extrabold text-lg text-text-dark">{lang === 'am' ? 'ጠረጴዛ' : 'Table'} {order.table_number}</h3>
@@ -872,13 +1243,16 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
               cashierStaff={staff}
               lang={lang}
               autoPrint={autoPrint}
+              activeShift={activeShift}
               onPrintReceipt={(order) => {
+                setZReportToPrint(null);
                 setReceiptOrder(order);
                 setTimeout(() => window.print(), 120);
               }}
               onSettle={(order) => {
                 // Only trigger print dialog if autoPrint toggle is explicitly ON
                 if (autoPrint) {
+                  setZReportToPrint(null);
                   setReceiptOrder(order);
                   setTimeout(() => window.print(), 120);
                 }
@@ -984,12 +1358,75 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         </div>
       )}
 
+      {/* ── Hidden 80mm Thermal Z-Report ── */}
+      {zReportToPrint && (
+        <div className="print-area hidden print:block p-4 text-black bg-white font-mono text-xs w-[80mm]">
+          <div className="text-center pb-2 border-b border-dashed border-black">
+            <h2 className="text-base font-bold uppercase">{restaurant?.name || 'Restaurant'}</h2>
+            <p className="font-extrabold text-sm mt-1">*** SHIFT Z-REPORT ***</p>
+            <p className="text-[10px]">Session #{zReportToPrint.id?.slice(0, 8) || 'CURRENT'}</p>
+            <p className="text-[10px]">{new Date().toLocaleString()}</p>
+          </div>
+
+          <div className="py-2 border-b border-dashed border-black space-y-1 text-xs">
+            <div className="flex justify-between"><span>Cashier:</span><span className="font-bold">{zReportToPrint.cashier_name || staff.name}</span></div>
+            <div className="flex justify-between"><span>Opened:</span><span>{new Date(zReportToPrint.opened_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
+            <div className="flex justify-between"><span>Closed:</span><span>{new Date(zReportToPrint.closed_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
+          </div>
+
+          {/* Tender breakdown */}
+          <div className="py-2 border-b border-dashed border-black space-y-1 text-xs">
+            <p className="font-bold text-[11px] mb-1">SALES BY TENDER:</p>
+            <div className="flex justify-between"><span>Cash Sales:</span><span>{Number(zReportToPrint.tender_breakdown?.cash || (zReportToPrint === activeShift ? shiftCashTotal : 0)).toFixed(2)} Br</span></div>
+            <div className="flex justify-between"><span>Telebirr:</span><span>{Number(zReportToPrint.tender_breakdown?.telebirr || (zReportToPrint === activeShift ? shiftTelebirrTotal : 0)).toFixed(2)} Br</span></div>
+            <div className="flex justify-between"><span>CBE / Bank:</span><span>{Number(zReportToPrint.tender_breakdown?.cbe || (zReportToPrint === activeShift ? shiftCbeTotal : 0)).toFixed(2)} Br</span></div>
+            {zReportToPrint.tender_breakdown && Object.entries(zReportToPrint.tender_breakdown).filter(([k]) => !['cash', 'telebirr', 'cbe'].includes(k)).map(([k, v]) => (
+              <div key={k} className="flex justify-between capitalize"><span>{k}:</span><span>{Number(v).toFixed(2)} Br</span></div>
+            ))}
+            <div className="flex justify-between font-bold text-sm pt-1 border-t border-black">
+              <span>TOTAL SALES:</span><span>{Number(zReportToPrint.total_sales || (zReportToPrint === activeShift ? shiftTotal : 0)).toFixed(2)} Br</span>
+            </div>
+          </div>
+
+          {/* Cash drawer reconciliation */}
+          <div className="py-2 border-b border-dashed border-black space-y-1 text-xs">
+            <p className="font-bold text-[11px] mb-1">DRAWER RECONCILIATION:</p>
+            <div className="flex justify-between"><span>Starting Float:</span><span>{Number(zReportToPrint.starting_cash || 0).toFixed(2)} Br</span></div>
+            <div className="flex justify-between"><span>+ Cash Collected:</span><span>{Number(zReportToPrint.tender_breakdown?.cash || (zReportToPrint === activeShift ? shiftCashTotal : 0)).toFixed(2)} Br</span></div>
+            <div className="flex justify-between font-bold"><span>= Expected Cash:</span><span>{Number(zReportToPrint.expected_cash || (zReportToPrint === activeShift ? shiftExpectedCash : 0)).toFixed(2)} Br</span></div>
+            <div className="flex justify-between font-bold"><span>Actual Counted:</span><span>{Number(zReportToPrint.counted_cash || 0).toFixed(2)} Br</span></div>
+            <div className="flex justify-between font-extrabold text-xs pt-1 border-t border-dashed border-black">
+              <span>DISCREPANCY:</span>
+              <span>
+                {Number(zReportToPrint.cash_discrepancy || 0) === 0 
+                  ? '0.00 Br (Balanced)' 
+                  : `${Number(zReportToPrint.cash_discrepancy || 0) > 0 ? '+' : ''}${Number(zReportToPrint.cash_discrepancy || 0).toFixed(2)} Br (${Number(zReportToPrint.cash_discrepancy || 0) > 0 ? 'Over' : 'Short'})`}
+              </span>
+            </div>
+          </div>
+
+          {/* Signatures */}
+          <div className="pt-6 pb-2 space-y-5 text-[10px]">
+            <div className="border-b border-black pb-1">Cashier Signature: </div>
+            <div className="border-b border-black pb-1">Manager Signature: </div>
+            <div className="text-center pt-2 font-bold text-[10px]">*** END OF Z-REPORT ***</div>
+          </div>
+        </div>
+      )}
+
       {/* ── Shift Summary Drawer Modal ── */}
       {showShiftModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[4px] animate-[toastIn_0.25s_ease-out]" onClick={() => setShowShiftModal(false)}>
           <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl" onClick={e => e.stopPropagation()}>
             <div className="flex justify-between items-center mb-4">
-              <h3 className="text-xl font-extrabold text-text-dark">{lang === 'am' ? 'የክፍለ ጊዜ ማጠቃለያ' : 'Shift Summary'}</h3>
+              <div>
+                <h3 className="text-xl font-extrabold text-text-dark">{lang === 'am' ? 'የክፍለ ጊዜ ማጠቃለያ' : 'Shift Summary'}</h3>
+                {activeShift && (
+                  <p className="text-xs text-gray-400 font-medium mt-0.5">
+                    {lang === 'am' ? 'መነሻ ካዝና' : 'Opening Float'}: {shiftStartingFloat.toFixed(2)} Br • {lang === 'am' ? 'የሚጠበቅ ጥሬ ገንዘብ' : 'Expected Cash'}: {shiftExpectedCash.toFixed(2)} Br
+                  </p>
+                )}
+              </div>
               <button onClick={() => setShowShiftModal(false)} className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center text-gray-500 hover:bg-gray-200">
                 <X className="w-5 h-5" />
               </button>
@@ -1019,7 +1456,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
               ))}
 
               <div className="border-t border-gray-200 pt-2.5 mt-2 flex justify-between text-sm font-extrabold text-gray-900">
-                <span>{lang === 'am' ? 'ጠቅላላ ገቢ' : 'Total Revenue'}:</span>
+                <span>{lang === 'am' ? 'ጠቅላላ ሽያጭ' : 'Total Revenue'}:</span>
                 <span className="text-brand-primary">{shiftTotal.toFixed(2)} Br</span>
               </div>
             </div>
@@ -1029,7 +1466,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                 type="button"
                 onClick={async () => {
                   const shiftDate = new Date().toLocaleDateString();
-                  let text = `${restaurant?.name || 'DineMaster'} Z-Report | ${shiftDate}\n` +
+                  let text = `${restaurant?.name || 'RMS'} Z-Report | ${shiftDate}\n` +
                     `Total Sales: Br ${shiftTotal.toFixed(2)}\n` +
                     `Cash: Br ${shiftCashTotal.toFixed(2)}\n` +
                     `Telebirr: Br ${shiftTelebirrTotal.toFixed(2)}\n` +
@@ -1049,16 +1486,36 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                   const shareUrl = `https://t.me/share/url?text=${encodeURIComponent(text)}`;
                   window.open(shareUrl, '_blank');
                 }}
-                className="flex-1 py-3 bg-[#E5601F] hover:bg-orange-700 text-white font-bold rounded-xl transition text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
+                className="flex-1 py-3 bg-[#E5601F] hover:bg-orange-700 text-white font-bold rounded-xl transition text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
               >
                 <span>📤</span>
-                <span>{lang === 'am' ? 'ሪፖርት አጋራ (Telegram)' : 'Share Summary'}</span>
+                <span>{lang === 'am' ? 'ሪፖርት አጋራ' : 'Share (Telegram)'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const previewData = {
+                    ...activeShift,
+                    tender_breakdown: { cash: shiftCashTotal, telebirr: shiftTelebirrTotal, cbe: shiftCbeTotal, ...customTenderBreakdown },
+                    total_sales: shiftTotal,
+                    expected_cash: shiftExpectedCash,
+                    counted_cash: shiftExpectedCash,
+                    cash_discrepancy: 0,
+                    cashier_name: staff.name
+                  };
+                  handlePrintZReport(previewData);
+                }}
+                className="py-3 px-3.5 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold rounded-xl transition text-xs flex items-center justify-center gap-1.5 active:scale-95 border border-gray-200 cursor-pointer"
+                title="Print thermal Z-Report preview"
+              >
+                <Printer className="w-4 h-4" />
+                <span>{lang === 'am' ? 'አትም' : 'Print'}</span>
               </button>
               <button
                 type="button"
                 onClick={async () => {
                   const shiftDate = new Date().toLocaleDateString();
-                  let text = `${restaurant?.name || 'DineMaster'} Z-Report | ${shiftDate}\n` +
+                  let text = `${restaurant?.name || 'RMS'} Z-Report | ${shiftDate}\n` +
                     `Total Sales: Br ${shiftTotal.toFixed(2)}\n` +
                     `Cash: Br ${shiftCashTotal.toFixed(2)}\n` +
                     `Telebirr: Br ${shiftTelebirrTotal.toFixed(2)}\n` +
@@ -1071,17 +1528,337 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                   await copyToClipboard(text);
                   alert(lang === 'am' ? 'የፈረቃ ሪፖርት ተቀድቷል!' : 'Z-Report copied to clipboard!');
                 }}
-                className="py-3 px-4 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold rounded-xl transition text-xs flex items-center justify-center gap-1 active:scale-95 border border-gray-200"
+                className="py-3 px-3.5 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold rounded-xl transition text-xs flex items-center justify-center gap-1 active:scale-95 border border-gray-200 cursor-pointer"
                 title="Copy Z-Report text"
               >
                 <Copy className="w-4 h-4" />
-                <span>{lang === 'am' ? 'ቅዳ' : 'Copy'}</span>
               </button>
             </div>
 
-            <button onClick={() => setShowShiftModal(false)} className="w-full py-3 bg-gray-900 text-white font-bold rounded-xl hover:bg-black transition text-xs">
+            {activeShift && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowShiftModal(false);
+                  setShowEndShiftModal(true);
+                }}
+                className="w-full mb-2 py-3 bg-red-600 hover:bg-red-700 text-white font-black rounded-xl transition text-xs flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+              >
+                <Lock className="w-4 h-4" />
+                <span>{lang === 'am' ? 'ፈረቃ ዝጋ እና ካዝና አረጋግጥ' : 'End Shift & Close Drawer'}</span>
+              </button>
+            )}
+
+            <button onClick={() => setShowShiftModal(false)} className="w-full py-2.5 bg-gray-100 text-gray-700 font-bold rounded-xl hover:bg-gray-200 transition text-xs cursor-pointer">
               {lang === 'am' ? 'ዝጋ' : 'Close'}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Open Shift Modal ── */}
+      {showOpenShiftModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-[toastIn_0.2s_ease-out]">
+          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-gray-100">
+            <div className="flex justify-between items-center mb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-brand-primary/10 text-brand-primary flex items-center justify-center font-bold">
+                  <Calculator className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-black text-gray-900">{lang === 'am' ? 'አዲስ ፈረቃ ክፈት' : 'Open Cashier Shift'}</h3>
+                  <p className="text-xs text-gray-500 font-medium">{lang === 'am' ? 'ሰራተኛ' : 'Cashier'}: {staff?.name}</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setShowOpenShiftModal(false)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                  {lang === 'am' ? 'መነሻ ጥሬ ገንዘብ (Starting Float)' : 'Opening Cash Float (Br)'}
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={startingFloatInput}
+                    onChange={(e) => setStartingFloatInput(e.target.value)}
+                    placeholder="500"
+                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl text-lg font-black text-gray-900 outline-none focus:ring-2 focus:ring-brand-primary"
+                  />
+                  <span className="absolute right-4 top-3.5 text-xs font-bold text-gray-400">ETB</span>
+                </div>
+                <p className="text-[11px] text-gray-400 mt-1">
+                  {lang === 'am' ? 'በካዝና ውስጥ ያለ መነሻ ገንዘብ' : 'Base change available in drawer before any sales.'}
+                </p>
+              </div>
+
+              {/* Quick float presets */}
+              <div className="flex gap-2">
+                {['0', '200', '500', '1000'].map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => setStartingFloatInput(amt)}
+                    className={`flex-1 py-1.5 text-xs font-bold rounded-xl border transition cursor-pointer ${
+                      startingFloatInput === amt 
+                        ? 'bg-brand-primary text-white border-brand-primary' 
+                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+                    }`}
+                  >
+                    {amt} Br
+                  </button>
+                ))}
+              </div>
+
+              <div className="pt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowOpenShiftModal(false)}
+                  className="flex-1 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-xl text-xs transition cursor-pointer"
+                >
+                  {lang === 'am' ? 'ይቅር' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isOpeningShift}
+                  onClick={() => handleOpenShift(startingFloatInput)}
+                  className="flex-2 py-3 bg-brand-primary hover:bg-brand-primary/90 text-white font-black rounded-xl text-xs transition shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {isOpeningShift ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+                  <span>{lang === 'am' ? 'ፈረቃ ጀምር' : 'Start Shift'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── End Shift Modal ── */}
+      {showEndShiftModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-[toastIn_0.2s_ease-out]">
+          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-gray-100" onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-center mb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center font-bold">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-black text-gray-900">{lang === 'am' ? 'ፈረቃ ዝጋ / ጨርስ' : 'End Cashier Shift'}</h3>
+                  <p className="text-xs text-gray-500 font-medium">{staff?.name} · {restaurant?.name}</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => { setShowEndShiftModal(false); setEndShiftError(''); }}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {endShiftError && (
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2 text-xs font-bold text-red-700">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{endShiftError}</span>
+              </div>
+            )}
+
+            {/* Expected Drawer Breakdown Box */}
+            <div className="space-y-2 mb-4 bg-gray-50 p-4 rounded-2xl border border-gray-100 text-xs">
+              <div className="flex justify-between text-gray-600">
+                <span>{lang === 'am' ? 'መነሻ ካዝና' : 'Opening Float'}:</span>
+                <span className="font-bold text-gray-900">{shiftStartingFloat.toFixed(2)} Br</span>
+              </div>
+              <div className="flex justify-between text-gray-600">
+                <span>{lang === 'am' ? 'የጥሬ ገንዘብ ሽያጭ' : '+ Cash Sales'}:</span>
+                <span className="font-bold text-emerald-700">+{shiftCashTotal.toFixed(2)} Br</span>
+              </div>
+              <div className="border-t border-gray-200 pt-2 flex justify-between font-black text-sm text-gray-900">
+                <span>{lang === 'am' ? 'የሚጠበቅ ጥሬ ገንዘብ' : 'Expected Drawer Cash'}:</span>
+                <span className="text-brand-primary">{shiftExpectedCash.toFixed(2)} Br</span>
+              </div>
+              <div className="text-[10px] text-gray-400 pt-1 flex justify-between">
+                <span>{lang === 'am' ? 'ዲጂታል ሽያጭ (ቴሌብር/ባንክ)' : 'Digital Sales (TB/CBE)'}:</span>
+                <span>{(shiftTotal - shiftCashTotal).toFixed(2)} Br</span>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              {/* Counted Cash Input */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                  {lang === 'am' ? 'የተቆጠረ ጥሬ ገንዘብ (Actual Counted Cash)' : 'Counted Cash in Drawer (Br)'} *
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    autoFocus
+                    value={countedCashInput}
+                    onChange={(e) => setCountedCashInput(e.target.value)}
+                    placeholder={shiftExpectedCash.toFixed(0)}
+                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl text-lg font-black text-gray-900 outline-none focus:ring-2 focus:ring-brand-primary"
+                  />
+                  <span className="absolute right-4 top-3.5 text-xs font-bold text-gray-400">ETB</span>
+                </div>
+
+                {/* Dynamic Discrepancy Indicator */}
+                {countedCashInput !== '' && !isNaN(Number(countedCashInput)) && (
+                  <div className={`mt-2 p-2.5 rounded-xl border text-xs font-extrabold flex justify-between items-center ${
+                    Number(countedCashInput) - shiftExpectedCash === 0
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : Number(countedCashInput) - shiftExpectedCash > 0
+                      ? 'bg-blue-50 text-blue-800 border-blue-200'
+                      : 'bg-rose-50 text-rose-800 border-rose-200'
+                  }`}>
+                    <span>{lang === 'am' ? 'ልዩነት' : 'Discrepancy'}:</span>
+                    <span>
+                      {Number(countedCashInput) - shiftExpectedCash === 0
+                        ? '0.00 Br · Balanced ✓'
+                        : `${Number(countedCashInput) - shiftExpectedCash > 0 ? '+' : ''}${(Number(countedCashInput) - shiftExpectedCash).toFixed(2)} Br (${Number(countedCashInput) - shiftExpectedCash > 0 ? 'Surplus / Over' : 'Shortage / Deficit'})`}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* PIN Sign-off */}
+              {staff?.pin && (
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                    {lang === 'am' ? 'የገንዘብ ተቀባይ ሚስጥር ቁጥር (Cashier PIN)' : 'Sign-Off PIN'} *
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="password"
+                      maxLength={6}
+                      value={signoffPinInput}
+                      onChange={(e) => setSignoffPinInput(e.target.value)}
+                      placeholder="••••"
+                      className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-2xl text-base font-bold text-gray-900 tracking-widest outline-none focus:ring-2 focus:ring-brand-primary"
+                    />
+                    <Key className="w-4 h-4 absolute right-4 top-3 text-gray-400" />
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => { setShowEndShiftModal(false); setEndShiftError(''); }}
+                  className="flex-1 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-xl text-xs transition cursor-pointer"
+                >
+                  {lang === 'am' ? 'ተመለስ' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isClosingShift}
+                  onClick={handleEndShift}
+                  className="flex-2 py-3 bg-gray-900 hover:bg-black text-white font-black rounded-xl text-xs transition shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {isClosingShift ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
+                  <span>{lang === 'am' ? 'ፈረቃ ዝጋ እና ሪፖርት አውጣ' : 'Confirm & Close Shift'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Post-Shift Z-Report Modal ── */}
+      {lastClosedShift && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-[toastIn_0.2s_ease-out]">
+          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-gray-100" onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-center mb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+                  <CheckCircle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-black text-gray-900">{lang === 'am' ? 'ፈረቃ በተሳካ ሁኔታ ተዘግቷል' : 'Shift Successfully Closed'}</h3>
+                  <p className="text-xs text-gray-500 font-medium">{lastClosedShift.cashier_name} · Z-Report</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setLastClosedShift(null)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2 mb-4 bg-gray-50 p-4 rounded-2xl border border-gray-100 text-xs">
+              <div className="flex justify-between">
+                <span className="text-gray-600">Total Shift Sales:</span>
+                <span className="font-extrabold text-brand-primary">{Number(lastClosedShift.total_sales || 0).toFixed(2)} Br</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-600">Starting Float:</span>
+                <span className="font-bold text-gray-900">{Number(lastClosedShift.starting_cash || 0).toFixed(2)} Br</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-600">Expected Cash:</span>
+                <span className="font-bold text-gray-900">{Number(lastClosedShift.expected_cash || 0).toFixed(2)} Br</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-600">Counted Cash:</span>
+                <span className="font-bold text-gray-900">{Number(lastClosedShift.counted_cash || 0).toFixed(2)} Br</span>
+              </div>
+              <div className="border-t border-gray-200 pt-1.5 flex justify-between font-black">
+                <span>Discrepancy:</span>
+                <span className={Number(lastClosedShift.cash_discrepancy || 0) === 0 ? 'text-emerald-700' : Number(lastClosedShift.cash_discrepancy || 0) > 0 ? 'text-blue-700' : 'text-rose-700'}>
+                  {Number(lastClosedShift.cash_discrepancy || 0) === 0 ? '0.00 Br (Balanced)' : `${Number(lastClosedShift.cash_discrepancy || 0) > 0 ? '+' : ''}${Number(lastClosedShift.cash_discrepancy || 0).toFixed(2)} Br`}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => handlePrintZReport(lastClosedShift)}
+                className="w-full py-3 bg-brand-primary hover:bg-brand-primary/90 text-white font-black rounded-xl text-xs transition shadow-md flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                <span>{lang === 'am' ? 'የፈረቃ ደረሰኝ አትም (Z-Report)' : 'Print Thermal Z-Report'}</span>
+              </button>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const text = `${restaurant?.name || 'RMS'} Shift Z-Report\n` +
+                      `Cashier: ${lastClosedShift.cashier_name}\n` +
+                      `Sales: Br ${Number(lastClosedShift.total_sales || 0).toFixed(2)}\n` +
+                      `Counted Cash: Br ${Number(lastClosedShift.counted_cash || 0).toFixed(2)}\n` +
+                      `Discrepancy: Br ${Number(lastClosedShift.cash_discrepancy || 0).toFixed(2)}`;
+                    const shareUrl = `https://t.me/share/url?text=${encodeURIComponent(text)}`;
+                    window.open(shareUrl, '_blank');
+                  }}
+                  className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold rounded-xl text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span>📤</span>
+                  <span>Telegram</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLastClosedShift(null);
+                    setShowOpenShiftModal(true);
+                  }}
+                  className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{lang === 'am' ? 'አዲስ ፈረቃ ክፈት' : 'Open Next Shift'}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -1114,7 +1891,7 @@ function DockButton({ icon: Icon, label, active, onClick, badge, badgeColor }) {
 }
 
 
-function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrint, onPrintReceipt }) {
+function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrint, onPrintReceipt, activeShift }) {
   const [categories, setCategories] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
   const [selectedCat, setSelectedCat] = useState('all');
@@ -1238,6 +2015,7 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
         order_type: orderType,
         waiter_name: cashierStaff?.name ? `Cashier (${cashierStaff.name})` : 'Direct Cashier',
         cashier_name: paymentStatus === 'paid' ? (cashierStaff?.name || 'Cashier') : null,
+        shift_id: paymentStatus === 'paid' ? (activeShift?.id || null) : null,
         notes: notes.trim() || null,
         subtotal: subtotal,
         tax_amount: taxAmount,
