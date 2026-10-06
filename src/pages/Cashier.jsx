@@ -163,10 +163,14 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     if (isSettling) return;
     setIsSettling(true);
     try {
+      const finalPaymentMethod = (method || 'cash').trim().toLowerCase();
       const updatePayload = {
+        status: 'completed',
         payment_status: 'paid',
-        payment_method: method,
+        payment_method: finalPaymentMethod,
         cashier_name: staff.name,
+        settled_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
       };
 
     const targetOrders = unpaidOrders.filter(o => String(o.table_number) === String(tableNo));
@@ -210,11 +214,16 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     if (isSettling || !restaurant?.id) return;
     setIsSettling(true);
     try {
+      const targetOrder = verifyOrders.find(o => o.id === orderId);
+      const finalPaymentMethod = (targetOrder?.payment_method || 'cash').trim().toLowerCase();
       const { error } = await supabase
         .from('orders')
         .update({
+          status: 'completed',
           payment_status: 'paid',
+          payment_method: finalPaymentMethod,
           cashier_name: staff?.name || 'Cashier',
+          settled_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
         })
         .eq('id', orderId)
@@ -265,9 +274,13 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     let updatePayload = {};
 
     if (approved) {
+      const finalPaymentMethod = (sampleOrder?.payment_method || 'cash').trim().toLowerCase();
       updatePayload = {
+        status: 'completed',
         payment_status: 'paid',
+        payment_method: finalPaymentMethod,
         cashier_name: staff?.name || 'Cashier',
+        settled_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       };
     } else {
@@ -1219,7 +1232,7 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
         table_number: finalTableNo,
         status: 'pending', // Always send to kitchen KDS
         payment_status: paymentStatus, // 'paid' or 'unpaid'
-        payment_method: paymentStatus === 'paid' ? (paymentMethod || 'cash') : null,
+        payment_method: paymentStatus === 'paid' ? (paymentMethod || 'cash').trim().toLowerCase() : null,
         payment_reference: paymentStatus === 'paid' && paymentReference.trim() ? paymentReference.trim() : null,
         receipt_url: receiptUrl,
         order_type: orderType,

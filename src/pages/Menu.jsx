@@ -822,9 +822,10 @@ const App = () => {
       const taxRate = parseFloat(restaurant?.tax_rate) || 0;
       const taxRateDecimal = taxRate > 1 ? taxRate / 100 : taxRate;
 
-      const rawServiceRate = parseFloat(restaurant?.service_charge) || 0;
+      const isServiceEnabled = Boolean(restaurant?.enable_service_charge || restaurant?.service_charge_enabled || restaurant?.settings?.service_charge_enabled);
+      const rawServiceRate = isServiceEnabled ? (parseFloat(restaurant?.service_charge) || 0) : 0;
       const serviceRate = rawServiceRate > 1 ? rawServiceRate / 100 : rawServiceRate;
-      const serviceAmount = subtotal * serviceRate;
+      const serviceAmount = isServiceEnabled ? subtotal * serviceRate : 0;
 
       const taxMode = (restaurant?.tax_mode || restaurant?.vat_mode || 'inclusive').toLowerCase();
       const isTaxInclusive = taxMode === 'inclusive';

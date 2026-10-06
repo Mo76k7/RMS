@@ -329,9 +329,10 @@ export default function Waiter() {
         o => String(o.table_number) === String(tableNo) &&
         ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)
       );
-      const detectedMethod = tableOrders.find(o => o.payment_method)?.payment_method || 'cash';
+      const detectedMethod = (tableOrders.find(o => o.payment_method)?.payment_method || 'cash').trim().toLowerCase();
 
       const updatePayload = {
+        status: 'completed',
         payment_status: 'paid',
         payment_method: detectedMethod,
         collected_by_waiter: staff?.name || 'Waiter',
@@ -408,10 +409,12 @@ export default function Waiter() {
         }
       }
 
-      const isCash = (paymentMethod || '').toLowerCase() === 'cash';
+      const finalPaymentMethod = (paymentMethod || 'cash').trim().toLowerCase();
+      const isCash = finalPaymentMethod === 'cash';
       const updatePayload = {
+        status: 'completed',
         payment_status: 'paid',
-        payment_method: paymentMethod || 'Cash',
+        payment_method: finalPaymentMethod,
         collected_by_waiter: staff.name,
         settled_at: new Date().toISOString(),
         updated_at: new Date().toISOString()

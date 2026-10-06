@@ -4238,8 +4238,16 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
     setEnableTax(Boolean(restaurant.enable_tax));
     setTaxRate(restaurant.tax_rate?.toString() || '15');
     setTaxMode(restaurant.tax_mode || 'inclusive');
-    setEnableService(Boolean(restaurant.enable_service_charge ?? (restaurant.service_charge > 0)));
-    setServiceCharge(restaurant.service_charge?.toString() || '5');
+    const isServiceChargeOn = Boolean(
+      restaurant?.settings?.service_charge_enabled ?? 
+      restaurant?.service_charge_enabled ?? 
+      restaurant?.enable_service_charge ??
+      restaurant?.enable_service ??
+      restaurant?.dna_config?.service_charge_enabled ??
+      false
+    );
+    setEnableService(isServiceChargeOn);
+    setServiceCharge((restaurant.service_charge_rate ?? restaurant.service_charge ?? restaurant?.settings?.service_charge_rate ?? '5').toString());
     setCurrency(restaurant.currency || 'ETB');
     setBusinessDayStart(restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || restaurant?.business_day_start_time || '04:00');
     setCustomerPaymentVerification(restaurant?.settings?.customer_payment_verification || restaurant?.dna_config?.customer_payment_verification || 'call_only');
@@ -4253,8 +4261,50 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
   const settings = {
     ...(restaurant?.dna_config || {}),
     ...(restaurant?.settings || {}),
+    business_day_start_time: businessDayStart,
     customer_payment_verification: customerPaymentVerification,
-    waiter_payment_verification: waiterPaymentVerification
+    waiter_payment_verification: waiterPaymentVerification,
+    service_charge_enabled: enableService,
+    enable_service_charge: enableService,
+    service_charge_rate: parseFloat(serviceCharge) || 5
+  };
+
+  const handleToggleServiceCharge = async (newVal) => {
+    // 1. Optimistic UI update
+    setEnableService(newVal);
+
+    // 2. Persist to Supabase immediately
+    try {
+      if (!restaurant?.id) return;
+      const rateVal = parseFloat(serviceCharge) || parseFloat(restaurant.service_charge) || 5;
+      const updatedDna = {
+        ...(restaurant.dna_config || {}),
+        service_charge_enabled: newVal,
+        service_charge_rate: rateVal,
+        enable_service_charge: newVal
+      };
+      const { error } = await supabase
+        .from('restaurants')
+        .update({
+          enable_service_charge: newVal,
+          service_charge_enabled: newVal,
+          enable_service: newVal,
+          service_charge: rateVal,
+          service_charge_rate: rateVal,
+          dna_config: updatedDna,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', restaurant.id);
+
+      if (error) throw error;
+      if (refreshRestaurant) await refreshRestaurant();
+      if (showToast) showToast(lang === 'am' ? 'የአገልግሎት ክፍያ ተቀይሯል' : 'Service charge updated');
+    } catch (err) {
+      console.error("Failed to update service charge setting:", err);
+      // Revert on error
+      setEnableService(!newVal);
+      if (showToast) showToast(lang === 'am' ? 'ማስተካከል አልተቻለም' : 'Failed to update service charge');
+    }
   };
 
   const updateSetting = async (key, val) => {
@@ -4266,6 +4316,9 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
     }
     if (key === 'waiter_payment_verification') {
       setWaiterPaymentVerification(val);
+    }
+    if (key === 'service_charge_enabled' || key === 'enable_service_charge') {
+      return handleToggleServiceCharge(Boolean(val));
     }
     if (restaurant?.id) {
       const updatedDna = {
@@ -4402,7 +4455,11 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
       enable_tax: Boolean(enableTax),
       tax_rate: parseFloat(taxRate) || 0,
       tax_mode: taxMode || 'inclusive',
+      enable_service_charge: Boolean(enableService),
+      service_charge_enabled: Boolean(enableService),
+      enable_service: Boolean(enableService),
       service_charge: parseFloat(serviceCharge) || 0,
+      service_charge_rate: parseFloat(serviceCharge) || 0,
       currency: currency.trim() || 'Br',
       payment_methods: paymentMethods || {},
       payment_credentials: credentials || {},
@@ -4411,7 +4468,10 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
         ...(restaurant.dna_config || {}),
         business_day_start_time: businessDayStart,
         customer_payment_verification: customerPaymentVerification,
-        waiter_payment_verification: waiterPaymentVerification
+        waiter_payment_verification: waiterPaymentVerification,
+        service_charge_enabled: Boolean(enableService),
+        service_charge_rate: parseFloat(serviceCharge) || 0,
+        enable_service_charge: Boolean(enableService)
       },
       updated_at: new Date().toISOString()
     };
@@ -4552,7 +4612,7 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
             : "Determines when yesterday's orders and financial metrics roll over into the new day."}
         </p>
         <select
-          value={businessDayStart}
+          value={settings?.business_day_start_time || businessDayStart || "04:00"}
           onChange={(e) => updateSetting('business_day_start_time', e.target.value)}
           className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-xs font-semibold outline-none focus:border-[#144734]"
         >
@@ -4560,6 +4620,11 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
           <option value="02:00">02:00 AM</option>
           <option value="04:00">04:00 AM (Recommended for Night/Late Lounges)</option>
           <option value="06:00">06:00 AM (Early Breakfast/Cafe)</option>
+          {!['00:00', '02:00', '04:00', '06:00'].includes(settings?.business_day_start_time || businessDayStart) && (
+            <option value={settings?.business_day_start_time || businessDayStart}>
+              {settings?.business_day_start_time || businessDayStart}
+            </option>
+          )}
         </select>
       </div>
 
@@ -4674,7 +4739,7 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
               <input 
                 type="checkbox" 
                 checked={enableService} 
-                onChange={e => setEnableService(e.target.checked)} 
+                onChange={e => handleToggleServiceCharge(e.target.checked)} 
                 className="sr-only peer"
               />
               <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#ea580c]" />

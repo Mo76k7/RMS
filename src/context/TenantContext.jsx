@@ -15,13 +15,36 @@ export const TenantLayout = ({ defaultSlug = 'bole' }) => {
     if (!data) return null;
     const dna = data.dna_config || {};
     const directSettings = data.settings || {};
+    const isServiceChargeOn = Boolean(
+      directSettings?.service_charge_enabled ??
+      dna?.service_charge_enabled ??
+      data?.service_charge_enabled ??
+      data?.enable_service_charge ??
+      data?.enable_service ??
+      false
+    );
+    const serviceRate = parseFloat(
+      data?.service_charge_rate ??
+      data?.service_charge ??
+      dna?.service_charge_rate ??
+      directSettings?.service_charge_rate ??
+      5
+    ) || 5;
+
     return {
       ...data,
+      enable_service_charge: isServiceChargeOn,
+      service_charge_enabled: isServiceChargeOn,
+      enable_service: isServiceChargeOn,
+      service_charge: serviceRate,
+      service_charge_rate: serviceRate,
       settings: {
         customer_payment_verification: 'call_only',
         waiter_payment_verification: 'quick_settle',
         ...dna,
         ...directSettings,
+        service_charge_enabled: isServiceChargeOn,
+        service_charge_rate: serviceRate
       }
     };
   };
@@ -30,7 +53,7 @@ export const TenantLayout = ({ defaultSlug = 'bole' }) => {
     if (!restaurant?.id) return;
     const { data } = await supabase
       .from('restaurants')
-      .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, payment_methods, payment_credentials, custom_payment_methods, total_tables, menu_layout_style')
+      .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, service_charge_enabled, service_charge_rate, enable_service, payment_methods, payment_credentials, custom_payment_methods, total_tables, menu_layout_style')
       .eq('id', restaurant.id)
       .single();
     if (data) setRestaurant(formatRestaurant(data));
@@ -49,7 +72,7 @@ export const TenantLayout = ({ defaultSlug = 'bole' }) => {
     setLoading(true);
     let { data, error } = await supabase
       .from('restaurants')
-      .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, payment_methods, payment_credentials, custom_payment_methods, total_tables, menu_layout_style')
+      .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, service_charge_enabled, service_charge_rate, enable_service, payment_methods, payment_credentials, custom_payment_methods, total_tables, menu_layout_style')
       .ilike('slug', targetSlug)
       .maybeSingle();
 
@@ -57,7 +80,7 @@ export const TenantLayout = ({ defaultSlug = 'bole' }) => {
       // Fallback: Fetch first active restaurant so pitch demo never breaks
       const fallbackRes = await supabase
         .from('restaurants')
-        .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, payment_methods, payment_credentials, custom_payment_methods, total_tables, menu_layout_style')
+        .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, service_charge_enabled, service_charge_rate, enable_service, payment_methods, payment_credentials, custom_payment_methods, total_tables, menu_layout_style')
         .limit(1)
         .maybeSingle();
       if (fallbackRes.data) {
@@ -106,7 +129,10 @@ export const TenantLayout = ({ defaultSlug = 'bole' }) => {
                 tax_rate: payload.new.tax_rate,
                 tax_mode: payload.new.tax_mode,
                 enable_service_charge: payload.new.enable_service_charge,
+                service_charge_enabled: payload.new.service_charge_enabled,
+                enable_service: payload.new.enable_service,
                 service_charge: payload.new.service_charge,
+                service_charge_rate: payload.new.service_charge_rate,
                 payment_methods: payload.new.payment_methods,
                 payment_credentials: payload.new.payment_credentials,
                 custom_payment_methods: payload.new.custom_payment_methods,
