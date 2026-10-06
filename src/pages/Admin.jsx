@@ -6,6 +6,7 @@ import { compressImage } from '../utils/imageCompressor';
 import { QRCodeSVG } from 'qrcode.react';
 import { useParams } from 'react-router-dom';
 import Cashier from './Cashier';
+import PaymentVerificationSettings from './admin/Settings';
 import { toEthiopianDate } from '../utils/ethiopianDate';
 import { getBusinessDayRange } from '../utils/businessDay';
 import { 
@@ -4200,6 +4201,8 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
   const [serviceCharge, setServiceCharge] = useState('5');
   const [currency, setCurrency] = useState('ETB');
   const [businessDayStart, setBusinessDayStart] = useState('04:00');
+  const [customerPaymentVerification, setCustomerPaymentVerification] = useState('call_only');
+  const [waiterPaymentVerification, setWaiterPaymentVerification] = useState('quick_settle');
 
   // Payment tenders & credentials
   const [paymentMethods, setPaymentMethods] = useState({
@@ -4239,15 +4242,30 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
     setServiceCharge(restaurant.service_charge?.toString() || '5');
     setCurrency(restaurant.currency || 'ETB');
     setBusinessDayStart(restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || restaurant?.business_day_start_time || '04:00');
+    setCustomerPaymentVerification(restaurant?.settings?.customer_payment_verification || restaurant?.dna_config?.customer_payment_verification || 'call_only');
+    setWaiterPaymentVerification(restaurant?.settings?.waiter_payment_verification || restaurant?.dna_config?.waiter_payment_verification || 'quick_settle');
 
     if (restaurant.payment_methods) setPaymentMethods(restaurant.payment_methods);
     if (restaurant.payment_credentials) setCredentials(restaurant.payment_credentials);
     if (Array.isArray(restaurant.custom_payment_methods)) setCustomMethods(restaurant.custom_payment_methods);
   }, [restaurant]);
 
+  const settings = {
+    ...(restaurant?.dna_config || {}),
+    ...(restaurant?.settings || {}),
+    customer_payment_verification: customerPaymentVerification,
+    waiter_payment_verification: waiterPaymentVerification
+  };
+
   const updateSetting = async (key, val) => {
     if (key === 'business_day_start_time') {
       setBusinessDayStart(val);
+    }
+    if (key === 'customer_payment_verification') {
+      setCustomerPaymentVerification(val);
+    }
+    if (key === 'waiter_payment_verification') {
+      setWaiterPaymentVerification(val);
     }
     if (restaurant?.id) {
       const updatedDna = {
@@ -4260,7 +4278,7 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
         .eq('id', restaurant.id);
       if (!error) {
         if (refreshRestaurant) await refreshRestaurant();
-        if (showToast) showToast(lang === 'am' ? 'የስራ ቀን ሰዓት ተቀምጧል' : 'Business day reset time updated');
+        if (showToast) showToast(lang === 'am' ? 'ቅንብር ተቀምጧል' : 'Setting updated successfully');
       }
     }
   };
@@ -4391,7 +4409,9 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
       custom_payment_methods: customMethods || [],
       dna_config: {
         ...(restaurant.dna_config || {}),
-        business_day_start_time: businessDayStart
+        business_day_start_time: businessDayStart,
+        customer_payment_verification: customerPaymentVerification,
+        waiter_payment_verification: waiterPaymentVerification
       },
       updated_at: new Date().toISOString()
     };
@@ -4878,6 +4898,9 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant }) {
           </div>
         ))}
       </div>
+
+      {/* PAYMENT & CHECKOUT VERIFICATION */}
+      <PaymentVerificationSettings settings={settings} updateSetting={updateSetting} />
 
       {/* 4. MAINTENANCE & TEST DATA */}
       <div className="flex items-center justify-between p-4 bg-red-50/50 border border-red-100 rounded-3xl">

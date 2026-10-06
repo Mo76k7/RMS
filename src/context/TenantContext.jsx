@@ -11,6 +11,21 @@ export const TenantLayout = ({ defaultSlug = 'bole' }) => {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
+  const formatRestaurant = (data) => {
+    if (!data) return null;
+    const dna = data.dna_config || {};
+    const directSettings = data.settings || {};
+    return {
+      ...data,
+      settings: {
+        customer_payment_verification: 'call_only',
+        waiter_payment_verification: 'quick_settle',
+        ...dna,
+        ...directSettings,
+      }
+    };
+  };
+
   const refreshRestaurant = async () => {
     if (!restaurant?.id) return;
     const { data } = await supabase
@@ -18,7 +33,7 @@ export const TenantLayout = ({ defaultSlug = 'bole' }) => {
       .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, payment_methods, payment_credentials, custom_payment_methods, total_tables, menu_layout_style')
       .eq('id', restaurant.id)
       .single();
-    if (data) setRestaurant(data);
+    if (data) setRestaurant(formatRestaurant(data));
   };
 
   const fetchTenant = async () => {
@@ -54,7 +69,7 @@ export const TenantLayout = ({ defaultSlug = 'bole' }) => {
     if (error || !data) {
       setNotFound(true);
     } else {
-      setRestaurant(data);
+      setRestaurant(formatRestaurant(data));
       setNotFound(false);
     }
     setLoading(false);
@@ -74,29 +89,32 @@ export const TenantLayout = ({ defaultSlug = 'bole' }) => {
         { event: 'UPDATE', schema: 'public', table: 'restaurants', filter: `id=eq.${restaurant.id}` },
         (payload) => {
           if (payload.new && payload.new.id === restaurant.id) {
-            setRestaurant(prev => ({
-              ...prev,
-              name: payload.new.name,
-              phone: payload.new.phone,
-              status: payload.new.status,
-              logo_url: payload.new.logo_url,
-              tagline: payload.new.tagline,
-              hero_image_url: payload.new.hero_image_url,
-              brand_colors: payload.new.brand_colors,
-              template_id: payload.new.template_id,
-              dna_config: payload.new.dna_config,
-              currency: payload.new.currency,
-              enable_tax: payload.new.enable_tax,
-              tax_rate: payload.new.tax_rate,
-              tax_mode: payload.new.tax_mode,
-              enable_service_charge: payload.new.enable_service_charge,
-              service_charge: payload.new.service_charge,
-              payment_methods: payload.new.payment_methods,
-              payment_credentials: payload.new.payment_credentials,
-              custom_payment_methods: payload.new.custom_payment_methods,
-              total_tables: payload.new.total_tables,
-              menu_layout_style: payload.new.menu_layout_style
-            }));
+            setRestaurant(prev => {
+              const updated = {
+                ...prev,
+                name: payload.new.name,
+                phone: payload.new.phone,
+                status: payload.new.status,
+                logo_url: payload.new.logo_url,
+                tagline: payload.new.tagline,
+                hero_image_url: payload.new.hero_image_url,
+                brand_colors: payload.new.brand_colors,
+                template_id: payload.new.template_id,
+                dna_config: payload.new.dna_config,
+                currency: payload.new.currency,
+                enable_tax: payload.new.enable_tax,
+                tax_rate: payload.new.tax_rate,
+                tax_mode: payload.new.tax_mode,
+                enable_service_charge: payload.new.enable_service_charge,
+                service_charge: payload.new.service_charge,
+                payment_methods: payload.new.payment_methods,
+                payment_credentials: payload.new.payment_credentials,
+                custom_payment_methods: payload.new.custom_payment_methods,
+                total_tables: payload.new.total_tables,
+                menu_layout_style: payload.new.menu_layout_style
+              };
+              return formatRestaurant(updated);
+            });
           }
         }
       )

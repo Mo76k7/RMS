@@ -531,6 +531,8 @@ const LuxuryMenu = ({
                 <i className="fa-solid fa-bell"></i>{' '}
                 {isSubmittingPayment
                   ? 'Alerting Server...'
+                  : restaurant?.settings?.customer_payment_verification === 'receipt_proof' && payment?.method && payment?.method !== 'cash'
+                  ? (lang === 'am' ? 'የክፍያ ማረጋገጫ አስገባ' : 'Provide Payment Proof')
                   : lang === 'am'
                   ? 'ከፍያለሁ • አስተናጋጅ ጥራ'
                   : "I've Paid • Call Waiter"}

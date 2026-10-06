@@ -1961,7 +1961,11 @@ const BillTab = ({
           style={{ backgroundColor: primaryColor }}
         >
           <Bell className="w-5 h-5 animate-bounce" />
-          <span>{lang === 'am' ? 'ክፍያ ለመክፈል አስተናጋጅ ጥራ' : "I've Paid · Call Waiter"}</span>
+          <span>
+            {restaurant?.settings?.customer_payment_verification === 'receipt_proof' && payment?.method && payment?.method !== 'cash'
+              ? (lang === 'am' ? 'የክፍያ ማረጋገጫ አስገባ' : 'Provide Payment Proof · Call Waiter')
+              : (lang === 'am' ? 'ክፍያ ለመክፈል አስተናጋጅ ጥራ' : "I've Paid · Call Waiter")}
+          </span>
         </button>
         <button
           type="button"

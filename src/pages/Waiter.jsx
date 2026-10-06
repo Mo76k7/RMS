@@ -301,19 +301,81 @@ export default function Waiter() {
       .eq('restaurant_id', restaurant.id);
   };
 
+  const waiterPaymentVerification =
+    restaurant?.settings?.waiter_payment_verification ||
+    restaurant?.dna_config?.waiter_payment_verification ||
+    'quick_settle';
+
   const handleOpenPaymentModal = (orderId) => {
     const order = orders.find(o => o.id === orderId);
     setSelectedOrderId(orderId);
     setActivePaymentTable(order?.table_number ?? null);
-    setPaymentMethod('cash');
-    setPaymentReference('');
+    setPaymentMethod(order?.payment_method || 'cash');
+    setPaymentReference(order?.payment_reference || '');
     setReceiptFile(null);
     setShowPaymentModal(true);
   };
 
+  const handleQuickSettleTable = async (tableNo) => {
+    if (!tableNo || !restaurant?.id) return;
+
+    try {
+      const tableOrders = orders.filter(
+        o => String(o.table_number) === String(tableNo) &&
+        ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)
+      );
+      const detectedMethod = tableOrders.find(o => o.payment_method)?.payment_method || 'cash';
+
+      const updatePayload = {
+        payment_status: 'paid',
+        payment_method: detectedMethod,
+        collected_by_waiter: staff?.name || 'Waiter',
+        settled_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      };
+
+      const { error } = await supabase
+        .from('orders')
+        .update(updatePayload)
+        .eq('restaurant_id', restaurant.id)
+        .eq('table_number', tableNo)
+        .in('payment_status', ['unpaid', 'requested', 'rejected', 'pending_verification']);
+
+      if (error) {
+        console.error('Error in quick settle:', error);
+        alert(lang === 'am' ? `ስህተት ተከስቷል: ${error.message}` : `Error settling table: ${error.message}`);
+        return;
+      }
+
+      // Close pending calls for this table
+      await supabase
+        .from('table_calls')
+        .update({ status: 'completed' })
+        .eq('restaurant_id', restaurant.id)
+        .eq('table_number', String(tableNo))
+        .eq('status', 'pending');
+
+      setOrders(prev => prev.map(o =>
+        String(o.table_number) === String(tableNo) &&
+        ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)
+          ? { ...o, ...updatePayload }
+          : o
+      ));
+
+      setCalls(prev => prev.filter(c => String(c.table_number) !== String(tableNo) || c.status !== 'pending'));
+
+      try {
+        playAlertSound('ping');
+      } catch (e) {}
+
+    } catch (err) {
+      console.error('Quick settle exception:', err);
+    }
+  };
+
   const requestPaymentSubmit = async () => {
     if (paymentMethod !== 'cash' && !paymentReference.trim() && !receiptFile) {
-      alert(lang === 'am' ? 'እባክዎ የክፍያ መታወቂያ ወይም ደረሰኝ ያስገቡ' : 'Please enter payment reference or attach receipt');
+      alert(lang === 'am' ? 'እባክዎ የመጨረሻ 4 አሃዞች ወይም የደረሰኝ ፎቶ ያስገቡ' : 'Please enter last 4 digits / transaction ref or attach receipt photo');
       return;
     }
     await executePaymentSubmit();
@@ -329,19 +391,23 @@ export default function Waiter() {
     try {
       let receiptUrl = null;
       if (receiptFile) {
-        const fileExt = receiptFile.name.split('.').pop();
-        const fileName = `receipt-${selectedOrderId}-${Date.now()}.${fileExt}`;
-        const { data: uploadData } = await supabase.storage.from('payment-receipts').upload(fileName, receiptFile);
-        if (uploadData) {
+        const fileExt = receiptFile.name.split('.').pop() || 'jpg';
+        const fileName = `waiter-receipt-${activePaymentTable}-${Date.now()}.${fileExt}`;
+        const { data: uploadData, error: uploadErr } = await supabase.storage
+          .from('payment-receipts')
+          .upload(fileName, receiptFile, { upsert: true });
+        if (!uploadErr && uploadData) {
           const { data: publicData } = supabase.storage.from('payment-receipts').getPublicUrl(fileName);
           receiptUrl = publicData?.publicUrl || uploadData.path;
         }
       }
 
       const updatePayload = {
-        payment_status: 'pending_verification',
+        payment_status: 'paid',
         payment_method: paymentMethod || 'cash',
-        collected_by_waiter: staff.name
+        collected_by_waiter: staff.name,
+        settled_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
       };
 
       if (paymentMethod !== 'cash' && paymentReference.trim()) {
@@ -352,26 +418,41 @@ export default function Waiter() {
         updatePayload.receipt_url = receiptUrl;
       }
 
-      // Update ALL unpaid/requested orders for this table at once (multi-round settlement)
+      // Update ALL unpaid/requested/pending_verification orders for this table at once (multi-round settlement)
       const { error } = await supabase
         .from('orders')
         .update(updatePayload)
         .eq('restaurant_id', restaurant.id)
         .eq('table_number', activePaymentTable)
-        .in('payment_status', ['unpaid', 'requested']);
+        .in('payment_status', ['unpaid', 'requested', 'rejected', 'pending_verification']);
 
       if (error) {
         console.error('Error submitting payment verification:', error);
-        alert(lang === 'am' ? `ክፍያ መላክ አልተቻለም: ${error.message}` : `Payment submission failed: ${error.message}`);
+        alert(lang === 'am' ? `ክፍያ መላክ አልተቻለም: ${error.message}` : `Payment settlement failed: ${error.message}`);
       } else {
+        // Resolve calls for this table
+        await supabase
+          .from('table_calls')
+          .update({ status: 'completed' })
+          .eq('restaurant_id', restaurant.id)
+          .eq('table_number', String(activePaymentTable))
+          .eq('status', 'pending');
+
         // Optimistically update all matching orders in local state
         setOrders(prev => prev.map(o =>
           String(o.table_number) === String(activePaymentTable) &&
-          (o.payment_status === 'unpaid' || o.payment_status === 'requested')
+          ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)
             ? { ...o, ...updatePayload }
             : o
         ));
-        alert(lang === 'am' ? 'ክፍያ ለማረጋገጫ ወደ ገንዘብ ተቀባይ ተልኳል።' : 'Payment sent to cashier for verification.');
+
+        setCalls(prev => prev.filter(c => String(c.table_number) !== String(activePaymentTable) || c.status !== 'pending'));
+
+        try {
+          playAlertSound('ping');
+        } catch (e) {}
+
+        alert(lang === 'am' ? 'ጠረጴዛው በሚገባ ተዘግቷል!' : 'Table settled and marked as paid.');
       }
     } catch (err) {
       console.error('Payment submission exception:', err);
@@ -555,12 +636,23 @@ export default function Waiter() {
                             restaurant={restaurant}
                             onAddMore={handleAddMore}
                             onHandleBill={handleOpenPaymentModal}
+                            waiterVerification={waiterPaymentVerification}
+                            onQuickSettle={handleQuickSettleTable}
                           />
                         );
                       });
                     })()
                   : activeBills.map(order => (
-                      <BillCard key={order.id} order={order} lang={lang} restaurant={restaurant} onAddMore={handleAddMore} onHandleBill={handleOpenPaymentModal} />
+                      <BillCard 
+                        key={order.id} 
+                        order={order} 
+                        lang={lang} 
+                        restaurant={restaurant} 
+                        onAddMore={handleAddMore} 
+                        onHandleBill={handleOpenPaymentModal}
+                        waiterVerification={waiterPaymentVerification}
+                        onQuickSettle={handleQuickSettleTable}
+                      />
                     ))
                 }
               </div>
@@ -1098,7 +1190,7 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
   );
 }
 
-function BillCard({ order, lang, restaurant, onAddMore, onHandleBill }) {
+function BillCard({ order, lang, restaurant, onAddMore, onHandleBill, waiterVerification = 'quick_settle', onQuickSettle }) {
   const [showBreakdown, setShowBreakdown] = useState(false);
   const getStatusBadge = (status) => {
     switch (status) {
@@ -1140,9 +1232,40 @@ function BillCard({ order, lang, restaurant, onAddMore, onHandleBill }) {
         </div>
         <div className="mb-2">
           {order.payment_status === 'pending_verification' ? (
-            <div className="col-span-2 py-3 bg-blue-50 border border-blue-200 text-blue-700 font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-xs">
-              <span className="w-2 h-2 rounded-full bg-blue-500 animate-ping"></span>
-              <span>{lang === 'am' ? 'ካሸር በማረጋገጥ ላይ...' : 'Verifying with Cashier...'}</span>
+            <div className="space-y-2">
+              <div className="py-2 px-3 bg-blue-50 border border-blue-200 text-blue-700 font-bold rounded-xl text-xs flex items-center justify-between shadow-xs">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-blue-500 animate-ping"></span>
+                  <span>{lang === 'am' ? 'በማረጋገጥ ላይ...' : 'Verifying Proof...'}</span>
+                </div>
+                {order.payment_reference && (
+                  <span className="font-mono text-[11px] bg-white px-2 py-0.5 rounded border border-blue-200">
+                    Ref: {order.payment_reference}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button 
+                  type="button"
+                  onClick={() => onAddMore(order.table_number)} 
+                  className="py-2.5 bg-gray-50 text-text-dark font-bold rounded-xl border border-border-tint hover:bg-gray-100 transition flex items-center justify-center gap-2 text-xs shadow-sm"
+                >
+                  <PlusCircle className="w-4 h-4"/> {lang === 'am' ? 'ተጨማሪ' : 'Add Items'}
+                </button>
+                <button 
+                  type="button"
+                  onClick={() => {
+                    if (waiterVerification === 'quick_settle') {
+                      onQuickSettle(order.table_number);
+                    } else {
+                      onHandleBill(order.id);
+                    }
+                  }} 
+                  className="py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition flex items-center justify-center gap-1.5 text-xs shadow-sm"
+                >
+                  <CheckCircle className="w-4 h-4"/> {lang === 'am' ? 'አረጋግጥ / ዝጋ' : 'Verify / Settle Table'}
+                </button>
+              </div>
             </div>
           ) : (order.payment_status === 'unpaid' || order.payment_status === 'requested' || order.payment_status === 'rejected') ? (
             <div className="grid grid-cols-2 gap-3">
@@ -1155,10 +1278,26 @@ function BillCard({ order, lang, restaurant, onAddMore, onHandleBill }) {
               </button>
               <button 
                 type="button"
-                onClick={() => onHandleBill(order.id)} 
+                onClick={() => {
+                  if (waiterVerification === 'quick_settle') {
+                    onQuickSettle(order.table_number);
+                  } else {
+                    onHandleBill(order.id);
+                  }
+                }} 
                 className="py-3 bg-brand-primary text-white font-bold rounded-xl hover:bg-orange-700 transition flex items-center justify-center gap-2 text-sm shadow-sm"
               >
-                <Banknote className="w-4 h-4"/> {lang === 'am' ? 'ክፍያ' : 'Handle Bill'}
+                {waiterVerification === 'quick_settle' ? (
+                  <>
+                    <CheckCircle className="w-4 h-4"/>
+                    <span>{lang === 'am' ? 'አረጋግጥ / ዝጋ' : 'Verify / Settle Table'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Banknote className="w-4 h-4"/>
+                    <span>{lang === 'am' ? 'ክፍያ አረጋግጥ' : 'Verify / Settle Table'}</span>
+                  </>
+                )}
               </button>
             </div>
           ) : (
@@ -1407,7 +1546,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
 
         {/* Header */}
         <h3 className="text-2xl font-black text-[#1E1E1E] tracking-tight mb-1">
-          {lang === 'am' ? 'ክፍያ አስተናግድ' : 'Handle Payment'}
+          {lang === 'am' ? 'ዲጂታል ክፍያ አረጋግጥ እና ሂሳብ ዝጋ' : 'Verify & Settle Table'}
         </h3>
         <p className="text-xs text-gray-500 font-medium mb-5">
           {lang === 'am' ? 'ጠረጴዛ ' : 'Table '}
@@ -1477,13 +1616,13 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
             {/* Reference Input */}
             <div>
               <label className="block text-xs font-bold text-[#1E1E1E] mb-1.5">
-                {lang === 'am' ? 'የክፍያ ቁጥር' : 'Reference Number'}
+                {lang === 'am' ? 'የክፍያ ቁጥር (የመጨረሻ 4 አሃዞች ወይም ሙሉ ማጣቀሻ)' : 'Transaction Ref (Last 4 Digits or Full Code)'}
               </label>
               <input
                 type="text"
                 value={paymentReference}
                 onChange={e => setPaymentReference(e.target.value)}
-                placeholder={lang === 'am' ? 'የማጣቀሻ ቁጥር አስገባ' : 'Enter Ref No.'}
+                placeholder={lang === 'am' ? 'ምሳሌ፡ 4821 ወይም CBE123...' : 'e.g. 4821 or full ref'}
                 className="w-full bg-white border border-gray-200 px-4 py-3 rounded-xl text-xs font-semibold text-[#1E1E1E] outline-none focus:border-[#E5601F] placeholder:text-gray-400"
               />
             </div>
@@ -1519,7 +1658,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                       ✓ {receiptFile.name} {paymentReference ? `(${paymentReference})` : ''}
                     </span>
                   ) : (
-                    lang === 'am' ? 'ምስል ይምረጡ ወይም ያስቀምጡ' : 'Tap to scan or select file'
+                    lang === 'am' ? 'የደረሰኝ ፎቶ አንሳ ወይም ስቀል' : 'Take receipt photo or upload image'
                   )}
                 </p>
               )}
@@ -1553,8 +1692,8 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
               </svg>
             )}
             {isProcessing
-              ? (lang === 'am' ? 'በሂደት ላይ...' : 'Processing...')
-              : (lang === 'am' ? 'ክፍያ አስኬድ' : 'Process Payment')
+              ? (lang === 'am' ? 'በማስቀመጥ ላይ...' : 'Settling...')
+              : (lang === 'am' ? 'አረጋግጥ እና ሂሳብ ዝጋ' : 'Verify & Settle Table')
             }
           </button>
         </div>

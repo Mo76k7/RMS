@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTenant } from '../context/TenantContext';
 import { useLanguage } from '../context/LanguageContext';
 import { supabase } from '../lib/supabase';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { CURATED_TEMPLATES } from '../constants/templates';
-import { Loader2 } from 'lucide-react';
+import { Loader2, X, Camera, CheckCircle2, AlertCircle } from 'lucide-react';
 import ClassicMenu from '../components/menu-templates/ClassicMenu';
 import LuxuryMenu from '../components/menu-templates/LuxuryMenu';
 
@@ -354,6 +354,18 @@ const App = () => {
   const [paymentVerificationType, setPaymentVerificationType] = useState('');
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [showLiveStatusModal, setShowLiveStatusModal] = useState(false);
+
+  // Modular Receipt Proof State
+  const [showReceiptProofDrawer, setShowReceiptProofDrawer] = useState(false);
+  const [proofRefCode, setProofRefCode] = useState('');
+  const [proofReceiptFile, setProofReceiptFile] = useState(null);
+  const [proofReceiptPreview, setProofReceiptPreview] = useState(null);
+  const [isSubmittingProof, setIsSubmittingProof] = useState(false);
+
+  const customerPaymentVerification =
+    restaurant?.settings?.customer_payment_verification ||
+    restaurant?.dna_config?.customer_payment_verification ||
+    'call_only';
 
   // Translation helper
   const t = useCallback(
@@ -963,16 +975,7 @@ const App = () => {
     return ordersTotal + (payment.tip || 0);
   }, [orders, payment.tip]);
 
-  const handlePayAndCallWaiter = useCallback(async () => {
-    if (!restaurant?.id || !tableNumber) {
-      showToast?.(lang === 'am' ? 'የጠረጴዛ መረጃ አልተገኘም' : 'Table information missing', 'error');
-      return;
-    }
-    if (!payment.method) {
-      showToast?.(lang === 'am' ? 'እባክዎ የክፍያ ዘዴ ይምረጡ' : 'Please select a payment method', 'warning');
-      return;
-    }
-
+  const submitCallOnlyPayment = useCallback(async () => {
     setIsSubmittingPayment(true);
     const selectedMethod = payment.method;
 
@@ -1036,6 +1039,138 @@ const App = () => {
       setIsSubmittingPayment(false);
     }
   }, [restaurant?.id, tableNumber, payment.method, payment.tip, orders, lang, showToast]);
+
+  const handlePayAndCallWaiter = useCallback(async () => {
+    if (!restaurant?.id || !tableNumber) {
+      showToast?.(lang === 'am' ? 'የጠረጴዛ መረጃ አልተገኘም' : 'Table information missing', 'error');
+      return;
+    }
+    if (!payment.method) {
+      showToast?.(lang === 'am' ? 'እባክዎ የክፍያ ዘዴ ይምረጡ' : 'Please select a payment method', 'warning');
+      return;
+    }
+
+    // Conditional: If restaurant requires receipt proof for digital payments, open drawer
+    if (customerPaymentVerification === 'receipt_proof' && payment.method !== 'cash') {
+      setShowReceiptProofDrawer(true);
+      return;
+    }
+
+    // Otherwise streamlined call_only flow
+    await submitCallOnlyPayment();
+  }, [restaurant?.id, tableNumber, payment.method, customerPaymentVerification, submitCallOnlyPayment, lang, showToast]);
+
+  const handleSubmitReceiptProof = useCallback(async () => {
+    if (!restaurant?.id || !tableNumber) return;
+    if (!payment.method) {
+      showToast?.(lang === 'am' ? 'እባክዎ የክፍያ ዘዴ ይምረጡ' : 'Please select a payment method', 'warning');
+      return;
+    }
+
+    if (!proofRefCode.trim() && !proofReceiptFile) {
+      showToast?.(
+        lang === 'am'
+          ? 'እባክዎ የማጣቀሻ ቁጥር ወይም ስክሪንሾት ያስገቡ'
+          : 'Please enter reference number or upload receipt screenshot',
+        'warning'
+      );
+      return;
+    }
+
+    setIsSubmittingProof(true);
+    const selectedMethod = payment.method;
+
+    try {
+      let receiptUrl = null;
+      if (proofReceiptFile) {
+        try {
+          const fileExt = proofReceiptFile.name.split('.').pop() || 'jpg';
+          const fileName = `cust-receipt-${restaurant.id}-${tableNumber}-${Date.now()}.${fileExt}`;
+          const { data: uploadData, error: uploadErr } = await supabase.storage
+            .from('payment-receipts')
+            .upload(fileName, proofReceiptFile, { upsert: true });
+
+          if (!uploadErr && uploadData) {
+            const { data: publicData } = supabase.storage
+              .from('payment-receipts')
+              .getPublicUrl(fileName);
+            receiptUrl = publicData?.publicUrl || null;
+          }
+        } catch (uploadEx) {
+          console.warn('Storage upload warning:', uploadEx);
+        }
+      }
+
+      const tipAmount = Number(payment.tip || 0);
+      const orderIds = orders.map((o) => o.id);
+
+      const updatePayload = {
+        payment_status: 'pending_verification',
+        payment_method: selectedMethod,
+        payment_reference: proofRefCode.trim() || null,
+        receipt_url: receiptUrl,
+        updated_at: new Date().toISOString()
+      };
+
+      if (orderIds.length > 0) {
+        const [firstOrderId, ...restOrderIds] = orderIds;
+
+        await supabase
+          .from('orders')
+          .update({
+            ...updatePayload,
+            tip: tipAmount
+          })
+          .eq('id', firstOrderId);
+
+        if (restOrderIds.length > 0) {
+          await supabase
+            .from('orders')
+            .update({
+              ...updatePayload,
+              tip: 0
+            })
+            .in('id', restOrderIds);
+        }
+      }
+
+      await supabase.from('table_calls').insert({
+        restaurant_id: restaurant.id,
+        table_number: String(tableNumber),
+        call_type: 'bill',
+        type: 'payment_ready',
+        status: 'pending',
+        notes: `Customer submitted payment proof via ${selectedMethod}${proofRefCode.trim() ? ` (Ref: ${proofRefCode.trim()})` : ''}`,
+        created_at: new Date().toISOString(),
+      });
+
+      setPayment((prev) => ({
+        ...prev,
+        reference: proofRefCode.trim(),
+        uploadedReceiptName: proofReceiptFile?.name || null
+      }));
+
+      setShowReceiptProofDrawer(false);
+      setWaiterPaymentNotified(true);
+      setWaiterCalledSuccess(true);
+      setTimeout(() => setWaiterCalledSuccess(false), 6000);
+      showToast?.(
+        lang === 'am'
+          ? 'የክፍያ ማረጋገጫ ተልኳል! አስተናጋጅ እና ገንዘብ ተቀባይ እንዲያረጋግጡ ተጠርተዋል::'
+          : 'Payment proof submitted! Your server and cashier have been alerted to verify.',
+        'success',
+        6000
+      );
+    } catch (err) {
+      console.error('Error submitting payment proof:', err);
+      showToast?.(
+        lang === 'am' ? 'ክፍያ ማረጋገጥ አልተቻለም:: እባክዎ እንደገና ይሞክሩ::' : 'Could not submit payment proof. Please try again.',
+        'error'
+      );
+    } finally {
+      setIsSubmittingProof(false);
+    }
+  }, [restaurant?.id, tableNumber, payment.method, payment.tip, proofRefCode, proofReceiptFile, orders, lang, showToast]);
 
   const closePaymentVerification = useCallback(() => {
     setShowPaymentVerification(false);
@@ -1272,6 +1407,14 @@ const App = () => {
     setSelectedOrderForConfirm,
     showLiveStatusModal,
     setShowLiveStatusModal,
+    customerPaymentVerification,
+    showReceiptProofDrawer,
+    setShowReceiptProofDrawer,
+    proofRefCode,
+    setProofRefCode,
+    proofReceiptFile,
+    setProofReceiptFile,
+    handleSubmitReceiptProof,
     toasts,
     setToasts,
     showToast,
@@ -1279,11 +1422,222 @@ const App = () => {
     uiTemplate,
   };
 
-  if (uiTemplate === 'luxury') {
-    return <LuxuryMenu {...allProps} />;
-  }
+  return (
+    <>
+      {uiTemplate === 'luxury' ? (
+        <LuxuryMenu {...allProps} />
+      ) : (
+        <ClassicMenu {...allProps} />
+      )}
 
-  return <ClassicMenu {...allProps} />;
+      {/* Customer Receipt Proof Drawer */}
+      {showReceiptProofDrawer && (
+        <ReceiptProofDrawer
+          lang={lang}
+          restaurant={restaurant}
+          tableNumber={tableNumber}
+          totalDue={getTotalDue()}
+          paymentMethod={payment.method}
+          proofRefCode={proofRefCode}
+          setProofRefCode={setProofRefCode}
+          proofReceiptFile={proofReceiptFile}
+          setProofReceiptFile={setProofReceiptFile}
+          proofReceiptPreview={proofReceiptPreview}
+          setProofReceiptPreview={setProofReceiptPreview}
+          isSubmitting={isSubmittingProof}
+          onSubmit={handleSubmitReceiptProof}
+          onClose={() => setShowReceiptProofDrawer(false)}
+        />
+      )}
+    </>
+  );
 };
+
+// ============================================================
+// RECEIPT PROOF DRAWER COMPONENT
+// ============================================================
+function ReceiptProofDrawer({
+  lang,
+  restaurant,
+  tableNumber,
+  totalDue,
+  paymentMethod,
+  proofRefCode,
+  setProofRefCode,
+  proofReceiptFile,
+  setProofReceiptFile,
+  proofReceiptPreview,
+  setProofReceiptPreview,
+  isSubmitting,
+  onSubmit,
+  onClose
+}) {
+  const fileInputRef = useRef(null);
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setProofReceiptFile(file);
+      const previewUrl = URL.createObjectURL(file);
+      setProofReceiptPreview(previewUrl);
+    }
+  };
+
+  const handleRemoveFile = () => {
+    setProofReceiptFile(null);
+    if (proofReceiptPreview) {
+      URL.revokeObjectURL(proofReceiptPreview);
+      setProofReceiptPreview(null);
+    }
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const currency = restaurant?.currency || (lang === 'am' ? 'ብር' : 'ETB');
+
+  const methodLabel = paymentMethod === 'telebirr'
+    ? 'Telebirr'
+    : (paymentMethod === 'cbe' || paymentMethod === 'cbebirr')
+    ? 'CBE Birr / Transfer'
+    : paymentMethod || 'Digital Payment';
+
+  return (
+    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+      <div 
+        className="bg-white w-full sm:max-w-md rounded-t-[32px] sm:rounded-[32px] p-6 shadow-2xl space-y-5 animate-in slide-in-from-bottom duration-300 max-h-[90vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+          <div>
+            <h3 className="text-lg font-black text-gray-900 tracking-tight">
+              {lang === 'am' ? 'የክፍያ ማረጋገጫ ማስገቢያ' : 'Submit Payment Proof'}
+            </h3>
+            <p className="text-xs text-gray-500 mt-0.5">
+              {lang === 'am' ? 'ክፍያዎን ለማጠናቀቅ ማጣቀሻ ቁጥር ወይም ደረሰኝ ያያይዙ' : 'Attach reference code or receipt screenshot'}
+            </p>
+          </div>
+          <button 
+            type="button" 
+            onClick={onClose} 
+            className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Amount & Method Banner */}
+        <div className="p-3.5 bg-gray-50 border border-gray-200/80 rounded-2xl flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
+              {lang === 'am' ? 'የጠረጴዛ ሂሳብ' : 'Table Bill'} · T{tableNumber}
+            </span>
+            <span className="text-lg font-black text-gray-900">
+              {Number(totalDue).toFixed(2)} {currency}
+            </span>
+          </div>
+          <span className="px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-[#144734]/10 text-[#144734] border border-[#144734]/20">
+            {methodLabel}
+          </span>
+        </div>
+
+        {/* Reference Code Input */}
+        <div className="space-y-1.5">
+          <label className="block text-xs font-bold text-gray-800">
+            {lang === 'am' ? 'የግብይት ማጣቀሻ ቁጥር' : 'Transaction Reference Code'}
+            <span className="text-orange-600 ml-1">*</span>
+          </label>
+          <input
+            type="text"
+            value={proofRefCode}
+            onChange={(e) => setProofRefCode(e.target.value)}
+            placeholder={lang === 'am' ? 'ምሳሌ፡ 928374 ወይም CBE...' : 'e.g. TXN-928374 or last 4 digits'}
+            className="w-full bg-[#fdfcfb] border border-gray-200 rounded-xl px-4 py-3 text-sm font-semibold text-gray-900 outline-none focus:border-[#144734] focus:bg-white transition placeholder:text-gray-400"
+          />
+          <p className="text-[11px] text-gray-400">
+            {lang === 'am' ? 'ከባንክ ወይም ከቴሌብር የደረሰዎትን የማጣቀሻ ቁጥር ያስገቡ' : 'Enter the confirmation reference from your bank/Telebirr SMS'}
+          </p>
+        </div>
+
+        {/* Receipt Screenshot Upload */}
+        <div className="space-y-1.5">
+          <label className="block text-xs font-bold text-gray-800">
+            {lang === 'am' ? 'የደረሰኝ ስክሪንሾት (አማራጭ)' : 'Receipt Screenshot (Optional)'}
+          </label>
+          
+          {proofReceiptPreview ? (
+            <div className="relative rounded-2xl border border-gray-200 overflow-hidden bg-gray-50 p-2 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <img 
+                  src={proofReceiptPreview} 
+                  alt="Receipt Preview" 
+                  className="w-14 h-14 object-cover rounded-xl border border-gray-200 shrink-0" 
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-gray-900 truncate">
+                    {proofReceiptFile?.name || 'receipt.jpg'}
+                  </p>
+                  <p className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1 mt-0.5">
+                    <CheckCircle2 className="w-3 h-3" />
+                    <span>{lang === 'am' ? 'ምስል ተመርጧል' : 'Ready to upload'}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleRemoveFile}
+                className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition"
+                title="Remove image"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <label className="border-2 border-dashed border-gray-200 hover:border-[#144734] rounded-2xl p-4 text-center cursor-pointer transition-colors bg-gray-50/60 hover:bg-gray-50 flex flex-col items-center justify-center gap-1.5">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+              <div className="w-10 h-10 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-500 shadow-2xs">
+                <Camera className="w-5 h-5 text-gray-600" />
+              </div>
+              <p className="text-xs font-bold text-gray-700">
+                {lang === 'am' ? 'የደረሰኝ ምስል ይስቀሉ ወይም ፎቶ ያንሱ' : 'Tap to upload screenshot or take photo'}
+              </p>
+              <p className="text-[10px] text-gray-400 font-medium">PNG, JPG, WebP up to 10MB</p>
+            </label>
+          )}
+        </div>
+
+        {/* Buttons */}
+        <div className="flex gap-3 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 py-3.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-2xl text-xs uppercase tracking-wider transition"
+          >
+            {lang === 'am' ? 'ተመለስ' : 'Cancel'}
+          </button>
+          <button
+            type="button"
+            onClick={onSubmit}
+            disabled={isSubmitting}
+            className="flex-1 py-3.5 bg-[#144734] hover:bg-[#0f3728] disabled:opacity-60 text-white font-bold rounded-2xl text-xs uppercase tracking-wider shadow-md active:scale-95 transition flex items-center justify-center gap-2"
+          >
+            {isSubmitting ? (
+              <Loader2 className="w-4 h-4 animate-spin text-white" />
+            ) : (
+              <span>{lang === 'am' ? 'ክፍያ አረጋግጥ' : 'Submit Notice'}</span>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default App;
