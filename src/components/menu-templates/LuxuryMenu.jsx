@@ -419,7 +419,7 @@ const LuxuryMenu = ({
               </div>
 
               {/* Payment Method Selector Grid */}
-              {orders.length > 0 && (
+              {orders.length > 0 && !waiterPaymentNotified && (
                 <div>
                   <h3 className="text-[11px] font-bold text-white/50 uppercase tracking-wider mb-3">
                     {lang === 'am' ? 'የክፍያ ዘዴ ይምረጡ' : 'Select Payment Method'}
@@ -525,24 +525,26 @@ const LuxuryMenu = ({
               )}
             </main>
 
-            {/* Fixed Footer Payment Call */}
-            <div className="absolute bottom-[72px] inset-x-0 p-4 bg-gradient-to-t from-[#140508] via-[#140508] to-transparent shrink-0">
-              <button
-                type="button"
-                onClick={handlePayAndCallWaiter}
-                disabled={orders.length === 0 || !payment?.method || waiterPaymentNotified || isSubmittingPayment}
-                className="w-full bg-[#D4AF37] text-[#0A0203] font-bold text-sm py-3.5 rounded-xl shadow-[0_4px_15px_rgba(212,175,55,0.2)] hover:bg-[#F5CC47] transition-all active:scale-[0.98] flex justify-center items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-serif tracking-wide"
-              >
-                <i className="fa-solid fa-bell"></i>{' '}
-                {isSubmittingPayment
-                  ? 'Alerting Server...'
-                  : restaurant?.settings?.customer_payment_verification === 'receipt_proof' && payment?.method && payment?.method !== 'cash'
-                  ? (lang === 'am' ? 'የክፍያ ማረጋገጫ አስገባ' : 'Provide Payment Proof')
-                  : lang === 'am'
-                  ? 'ከፍያለሁ • አስተናጋጅ ጥራ'
-                  : "I've Paid • Call Waiter"}
-              </button>
-            </div>
+            {/* Fixed Footer Payment Call — only when waiter is NOT yet notified */}
+            {!waiterPaymentNotified && (
+              <div className="absolute bottom-[72px] inset-x-0 p-4 bg-gradient-to-t from-[#140508] via-[#140508] to-transparent shrink-0">
+                <button
+                  type="button"
+                  onClick={handlePayAndCallWaiter}
+                  disabled={orders.length === 0 || !payment?.method || waiterPaymentNotified || isSubmittingPayment}
+                  className="w-full bg-[#D4AF37] text-[#0A0203] font-bold text-sm py-3.5 rounded-xl shadow-[0_4px_15px_rgba(212,175,55,0.2)] hover:bg-[#F5CC47] transition-all active:scale-[0.98] flex justify-center items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-serif tracking-wide"
+                >
+                  <i className="fa-solid fa-bell"></i>{' '}
+                  {isSubmittingPayment
+                    ? 'Alerting Server...'
+                    : restaurant?.settings?.customer_payment_verification === 'receipt_proof' && payment?.method && payment?.method !== 'cash'
+                    ? (lang === 'am' ? 'የክፍያ ማረጋገጫ አስገባ' : 'Provide Payment Proof')
+                    : lang === 'am'
+                    ? 'ከፍያለሁ • አስተናጋጅ ጥራ'
+                    : "I've Paid • Call Waiter"}
+                </button>
+              </div>
+            )}
           </div>
         )}
 

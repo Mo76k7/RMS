@@ -347,6 +347,8 @@ const App = () => {
   const [isCallingWaiter, setIsCallingWaiter] = useState(false);
   const [waiterCalledSuccess, setWaiterCalledSuccess] = useState(false);
   const [waiterPaymentNotified, setWaiterPaymentNotified] = useState(false);
+  const [billCallSent, setBillCallSent] = useState(false);
+  const [hasActiveBillCall, setHasActiveBillCall] = useState(false);
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
   const [showPaymentAccountModal, setShowPaymentAccountModal] = useState(false);
   const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState(null);
@@ -519,7 +521,7 @@ const App = () => {
         .eq('restaurant_id', restaurant.id)
         .eq('table_number', tableNumber)
         .not('status', 'in', '("cancelled","completed")')
-        .eq('payment_status', 'unpaid')
+        .in('payment_status', ['unpaid', 'requested', 'pending_verification'])
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -532,7 +534,7 @@ const App = () => {
 
         const mappedOrders = data.map((o) => ({
           id: o.id,
-          orderNumber: o.order_number || o.id.substring(0, 5).toUpperCase(),
+          orderNumber: o.order_number || (typeof o.id === 'string' ? o.id.substring(0, 5).toUpperCase() : String(o.id || '')),
           items: o.items || [],
           subtotal: parseFloat(o.subtotal) || 0,
           tax: parseFloat(o.tax_amount) || 0,
@@ -554,6 +556,32 @@ const App = () => {
           initialStatusMap[o.id] = o.status;
         });
         setKitchenStatusMap(initialStatusMap);
+      }
+
+      // Check for pending bill call within the last 15 minutes (ignoring stale historical calls)
+      try {
+        const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+        const { data: callData } = await supabase
+          .from('table_calls')
+          .select('id, status, created_at, call_type, type')
+          .eq('restaurant_id', restaurant.id)
+          .eq('table_number', String(tableNumber))
+          .in('call_type', ['bill', 'payment_ready'])
+          .eq('status', 'pending')
+          .gte('created_at', fifteenMinutesAgo)
+          .order('created_at', { ascending: false })
+          .limit(1);
+
+        const hasRecentPendingBillCall = Boolean(callData && callData.length > 0);
+        setHasActiveBillCall(hasRecentPendingBillCall);
+
+        if (!data || data.length === 0 || data.every(o => o.payment_status === 'paid')) {
+          setBillCallSent(false);
+          setHasActiveBillCall(false);
+          setWaiterPaymentNotified(false);
+        }
+      } catch (callErr) {
+        console.warn('Error checking recent pending bill call:', callErr);
       }
     };
 
@@ -614,6 +642,9 @@ const App = () => {
                 setPayment((prev) => ({ ...prev, status: 'paid' }));
                 setPaymentVerificationType('success');
                 setShowPaymentVerification(true);
+                setBillCallSent(false);
+                setHasActiveBillCall(false);
+                setWaiterPaymentNotified(false);
                 showToast(
                   lang === 'am' ? 'ክፍያዎ በካሸሩ ተረጋግጧል! እናመሰግናለን።' : 'Payment confirmed by cashier! Thank you.',
                   'success',
@@ -627,6 +658,9 @@ const App = () => {
                 }));
                 setPaymentVerificationType('rejected');
                 setShowPaymentVerification(true);
+                setBillCallSent(false);
+                setHasActiveBillCall(false);
+                setWaiterPaymentNotified(false);
                 showToast(
                   lang === 'am'
                     ? `ክፍያ ውድቅ ተደርጓል: ${updated.rejection_reason || 'እባክዎ እንደገና ይሞክሩ'}`
@@ -672,8 +706,43 @@ const App = () => {
       )
       .subscribe();
 
+    const callsChannelName = `table_calls_${restaurant.id}_table_${tableNumber || 1}_${crypto?.randomUUID?.() || Date.now()}`;
+    const callsChannel = supabase
+      .channel(callsChannelName)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'table_calls',
+          filter: `restaurant_id=eq.${restaurant.id}`,
+        },
+        (payload) => {
+          const recTable = String(payload.new?.table_number ?? payload.old?.table_number ?? '');
+          if (recTable === String(tableNumber)) {
+            if (payload.eventType === 'INSERT') {
+              if (payload.new?.status === 'pending' && (payload.new?.call_type === 'bill' || payload.new?.type === 'payment_ready')) {
+                setHasActiveBillCall(true);
+              }
+            } else if (payload.eventType === 'UPDATE') {
+              if (payload.new?.status === 'resolved' || payload.new?.status === 'completed') {
+                setHasActiveBillCall(false);
+                setBillCallSent(false);
+                setWaiterPaymentNotified(false);
+              }
+            } else if (payload.eventType === 'DELETE') {
+              setHasActiveBillCall(false);
+              setBillCallSent(false);
+              setWaiterPaymentNotified(false);
+            }
+          }
+        }
+      )
+      .subscribe();
+
     return () => {
       supabase.removeChannel(channel);
+      supabase.removeChannel(callsChannel);
     };
   }, [restaurant, tableNumber, showToast, lang]);
 
@@ -1084,7 +1153,10 @@ const App = () => {
         created_at: new Date().toISOString(),
       });
 
+      setBillCallSent(true);
+      setHasActiveBillCall(true);
       setWaiterPaymentNotified(true);
+      setOrders((prev) => prev.map((o) => ({ ...o, paymentStatus: 'requested', payment_status: 'requested' })));
       setWaiterCalledSuccess(true);
       setTimeout(() => setWaiterCalledSuccess(false), 6000);
       showToast?.(
@@ -1216,7 +1288,10 @@ const App = () => {
       }));
 
       setShowReceiptProofDrawer(false);
+      setBillCallSent(true);
+      setHasActiveBillCall(true);
       setWaiterPaymentNotified(true);
+      setOrders((prev) => prev.map((o) => ({ ...o, paymentStatus: 'pending_verification', payment_status: 'pending_verification' })));
       setWaiterCalledSuccess(true);
       setTimeout(() => setWaiterCalledSuccess(false), 6000);
       showToast?.(
@@ -1382,6 +1457,14 @@ const App = () => {
   // Determine active template
   const uiTemplate = restaurant?.dna_config?.ui_template || 'classic';
 
+  const isWaiterNotified = Boolean(
+    orders.length > 0 && (
+      billCallSent || (
+        hasActiveBillCall && orders.some(o => (o.paymentStatus || o.payment_status) === 'requested' || (o.paymentStatus || o.payment_status) === 'pending_verification')
+      )
+    )
+  );
+
   const allProps = {
     restaurant,
     brand: brandColors,
@@ -1445,8 +1528,13 @@ const App = () => {
     getTotalDue,
     handlePayAndCallWaiter,
     isSubmittingPayment,
-    waiterPaymentNotified,
+    billCallSent,
+    setBillCallSent,
+    hasActiveBillCall,
+    setHasActiveBillCall,
+    waiterPaymentNotified: isWaiterNotified,
     setWaiterPaymentNotified,
+    isWaiterNotified,
     showPaymentVerification,
     setShowPaymentVerification,
     closePaymentVerification,

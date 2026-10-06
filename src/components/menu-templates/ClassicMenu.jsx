@@ -1652,20 +1652,18 @@ const BillTab = ({
       <div className="max-w-md mx-auto px-4 -mt-4 space-y-4 w-full relative z-10">
         {/* Instant Success Banner if Waiter Notified */}
         {waiterPaymentNotified && (
-          <div className="bg-white border border-gray-100 rounded-[32px] p-6 text-center shadow-lg animate-in fade-in slide-in-from-bottom-4 duration-300 relative mt-8">
-            <div className="absolute -top-8 left-1/2 -translate-x-1/2 w-16 h-16 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center shadow-sm border-[4px] border-[#F4F7F5]">
-              <CheckCircle2 className="w-8 h-8"/>
+          <div className="bg-white rounded-3xl p-6 shadow-sm border border-emerald-100 flex flex-col items-center text-center my-4 animate-in fade-in duration-200">
+            <div className="w-12 h-12 bg-emerald-50 rounded-full flex items-center justify-center text-emerald-600 mb-3 shadow-xs">
+              <CheckCircle2 className="w-6 h-6"/>
             </div>
-            <div className="mt-6">
-              <h3 className="font-black text-lg text-gray-900 leading-tight">
-                {lang === 'am' ? 'አስተናጋጅ ተጠርቷል!' : 'Waiter has been notified!'}
-              </h3>
-              <p className="text-sm text-gray-500 mt-2 font-medium leading-relaxed">
-                {lang === 'am'
-                  ? 'እባክዎ የማረጋገጫ ስክሪንዎን ለአስተናጋጁ ያሳዩ ወይም ጥሬ ገንዘብ ይስጡ።'
-                  : 'Please show your confirmation screen or hand cash to your server.'}
-              </p>
-            </div>
+            <h3 className="text-base font-black text-gray-900">
+              {lang === 'am' ? 'አስተናጋጅ ተጠርቷል!' : 'Waiter has been notified!'}
+            </h3>
+            <p className="text-xs text-gray-500 mt-1 max-w-[240px] leading-relaxed">
+              {lang === 'am'
+                ? 'እባክዎ የማረጋገጫ ስክሪንዎን ለአስተናጋጁ ያሳዩ ወይም ጥሬ ገንዘብ ይስጡ።'
+                : 'Please show your confirmation screen or hand cash to your server.'}
+            </p>
           </div>
         )}
 
@@ -1762,31 +1760,52 @@ const BillTab = ({
           </div>
         </div>
 
-        {/* 2. OPTIONAL TIPPING SECTION */}
-        <div 
-          className="bg-white rounded-2xl border p-4 shadow-sm space-y-3"
-          style={{ borderColor: brandColors.border || '#E5E7EB' }}
-        >
-          <div className="flex justify-between items-center">
-            <div className="flex items-center gap-2">
-              <Coins className="w-4 h-4" style={{ color: primaryColor }} />
-              <span className="font-bold text-xs text-slate-900">
-                {lang === 'am' ? 'ጉርሻ ይጨምሩ' : 'Add Tip'}
-              </span>
-            </div>
-            <span className="text-[10px] text-slate-400 font-medium bg-slate-50 px-2 py-0.5 rounded-full">{lang === 'am' ? 'አማራጭ' : 'Optional'}</span>
-          </div>
+        {/* 2. OPTIONAL TIPPING & PAYMENT METHODS — only when waiter is NOT yet notified */}
+        {!waiterPaymentNotified && (
+          <>
+            {/* 2. OPTIONAL TIPPING SECTION */}
+            <div 
+              className="bg-white rounded-2xl border p-4 shadow-sm space-y-3"
+              style={{ borderColor: brandColors.border || '#E5E7EB' }}
+            >
+              <div className="flex justify-between items-center">
+                <div className="flex items-center gap-2">
+                  <Coins className="w-4 h-4" style={{ color: primaryColor }} />
+                  <span className="font-bold text-xs text-slate-900">
+                    {lang === 'am' ? 'ጉርሻ ይጨምሩ' : 'Add Tip'}
+                  </span>
+                </div>
+                <span className="text-[10px] text-slate-400 font-medium bg-slate-50 px-2 py-0.5 rounded-full">{lang === 'am' ? 'አማራጭ' : 'Optional'}</span>
+              </div>
 
-          <div className="grid grid-cols-4 gap-2">
-            {[20, 50, 100].map(amount => {
-              const isSelected = payment.tip === amount;
-              return (
+              <div className="grid grid-cols-4 gap-2">
+                {[20, 50, 100].map(amount => {
+                  const isSelected = payment.tip === amount;
+                  return (
+                    <button
+                      key={amount}
+                      type="button"
+                      onClick={() => setBillTip?.(amount)}
+                      className="font-bold rounded-xl py-2 text-[11px] transition-all border active:scale-95 cursor-pointer"
+                      style={isSelected ? {
+                        backgroundColor: primaryColor,
+                        color: '#FFFFFF',
+                        borderColor: primaryColor
+                      } : {
+                        backgroundColor: '#F8FAFC',
+                        color: '#334155',
+                        borderColor: '#E2E8F0'
+                      }}
+                    >
+                      +{amount}
+                    </button>
+                  );
+                })}
                 <button
-                  key={amount}
                   type="button"
-                  onClick={() => setBillTip?.(amount)}
+                  onClick={() => setBillTip?.(0)}
                   className="font-bold rounded-xl py-2 text-[11px] transition-all border active:scale-95 cursor-pointer"
-                  style={isSelected ? {
+                  style={(!payment.tip || payment.tip === 0) ? {
                     backgroundColor: primaryColor,
                     color: '#FFFFFF',
                     borderColor: primaryColor
@@ -1796,219 +1815,205 @@ const BillTab = ({
                     borderColor: '#E2E8F0'
                   }}
                 >
-                  +{amount}
+                  {lang === 'am' ? 'ጉርሻ የለም' : 'No Tip'}
                 </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => setBillTip?.(0)}
-              className="font-bold rounded-xl py-2 text-[11px] transition-all border active:scale-95 cursor-pointer"
-              style={(!payment.tip || payment.tip === 0) ? {
-                backgroundColor: primaryColor,
-                color: '#FFFFFF',
-                borderColor: primaryColor
-              } : {
-                backgroundColor: '#F8FAFC',
-                color: '#334155',
-                borderColor: '#E2E8F0'
-              }}
-            >
-              {lang === 'am' ? 'ጉርሻ የለም' : 'No Tip'}
-            </button>
-          </div>
-          <p className="text-[11px] text-gray-500 text-center mt-1">
-            {lang === 'am' ? 'ጉርሻው ሙሉ በሙሉ ለአስተናጋጆች ይደርሳል' : '100% of tips go directly to the service team'}
-          </p>
-        </div>
-
-        {/* 3. PAYMENT METHODS BREAKDOWN */}
-        <div 
-          className="bg-white rounded-2xl border p-4 shadow-sm space-y-4"
-          style={{ borderColor: brandColors.border || '#E5E7EB' }}
-        >
-          <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-            {lang === 'am' ? 'የክፍያ ዘዴ ይምረጡ' : 'Select Payment Method'}
-          </h3>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-            {paymentMethods.map(method => {
-              const isSelected = payment.method === method.id;
-              const Icon = getPaymentIcon(method.id);
-
-              return (
-                <label
-                  key={method.id}
-                  className={`relative p-4 rounded-2xl border flex flex-col items-center justify-center text-center cursor-pointer transition-all active:scale-[0.98] ${
-                    isSelected 
-                      ? 'shadow-md bg-white' 
-                      : 'border-gray-200 bg-gray-50/50 hover:bg-gray-100'
-                  }`}
-                  style={isSelected ? { borderColor: primaryColor } : {}}
-                >
-                  <input type="radio" className="sr-only" checked={isSelected} onChange={() => selectPayment(method.id)} />
-                  
-                  <div 
-                    className={`w-10 h-10 rounded-full flex items-center justify-center mb-2 transition-colors ${
-                      isSelected ? '' : 'bg-white text-gray-400 shadow-sm'
-                    }`}
-                    style={isSelected ? { backgroundColor: brandColors.accent || `${primaryColor}15`, color: primaryColor } : {}}
-                  >
-                    <Icon className="w-5 h-5"/>
-                  </div>
-                  
-                  <span className={`font-bold text-xs ${isSelected ? 'text-gray-900 font-extrabold' : 'text-gray-500'}`}>
-                    {method.label || t(method.nameKey) || method.nameKey}
-                  </span>
-
-                  {isSelected && (
-                    <div 
-                      className="absolute top-3 right-3 w-4 h-4 rounded-full flex items-center justify-center text-white shadow-sm"
-                      style={{ backgroundColor: primaryColor }}
-                    >
-                      <div className="w-1.5 h-1.5 rounded-full bg-white" />
-                    </div>
-                  )}
-                </label>
-              );
-            })}
-          </div>
-
-          {payment.method === 'cash' && (
-            <div className="p-4 bg-amber-50 border border-amber-200/80 rounded-2xl text-xs font-semibold text-amber-900 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-                <Banknote className="w-5 h-5" />
               </div>
-              <p className="leading-relaxed">
-                {lang === 'am'
-                  ? 'እባክዎ በጥሬ ገንዘብ ለአስተናጋጅዎ በቀጥታ ይክፈሉ።'
-                  : 'Please pay cash directly to your waiter.'}
+              <p className="text-[11px] text-gray-500 text-center mt-1">
+                {lang === 'am' ? 'ጉርሻው ሙሉ በሙሉ ለአስተናጋጆች ይደርሳል' : '100% of tips go directly to the service team'}
               </p>
             </div>
-          )}
 
-          {payment.method && payment.method !== 'cash' && (
-            <div className="pt-2">
-              {(() => {
-                const selected = paymentMethods.find(m => m.id === payment.method);
-                const creds = restaurant?.payment_credentials || {};
-                const normKey = (payment.method || '').toLowerCase();
+            {/* 3. PAYMENT METHODS BREAKDOWN */}
+            <div 
+              className="bg-white rounded-2xl border p-4 shadow-sm space-y-4"
+              style={{ borderColor: brandColors.border || '#E5E7EB' }}
+            >
+              <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                {lang === 'am' ? 'የክፍያ ዘዴ ይምረጡ' : 'Select Payment Method'}
+              </h3>
 
-                let accName = selected?.accountName;
-                let accNo = selected?.accountNumber;
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {paymentMethods.map(method => {
+                  const isSelected = payment.method === method.id;
+                  const Icon = getPaymentIcon(method.id);
 
-                if (!accNo) {
-                  if (normKey.includes('telebirr')) {
-                    accNo = creds.telebirr_no || creds.telebirr?.account_number;
-                    accName = creds.telebirr_name || accName;
-                  } else if (normKey.includes('cbe')) {
-                    accNo = creds.cbe_no || creds.cbe?.account_number || creds.cbebirr?.account_number;
-                    accName = creds.cbe_name || accName;
-                  }
-                }
-
-                const isTelebirr = normKey.includes('telebirr');
-                const isCbe = normKey.includes('cbe');
-
-                return (
-                  <div
-                    className="rounded-2xl p-4 border flex items-center justify-between shadow-xs relative overflow-hidden"
-                    style={isTelebirr ? {
-                      backgroundColor: '#00B4D80A',
-                      borderColor: '#00B4D830'
-                    } : isCbe ? {
-                      backgroundColor: '#7C3AED0A',
-                      borderColor: '#7C3AED30'
-                    } : {
-                      backgroundColor: `${primaryColor}08`,
-                      borderColor: `${primaryColor}20`
-                    }}
-                  >
-                    <div className="space-y-1 min-w-0 flex-1 pr-3">
-                      <div className="flex items-center gap-1.5 mb-1.5">
-                        <span
-                          className="w-2 h-2 rounded-full"
-                          style={{ backgroundColor: isTelebirr ? '#00B4D8' : isCbe ? '#7C3AED' : primaryColor }}
-                        />
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                          {isTelebirr ? 'Telebirr Phone / Account' : isCbe ? 'CBE Birr / Bank Account' : 'Account Details'}
-                        </p>
+                  return (
+                    <label
+                      key={method.id}
+                      className={`relative p-4 rounded-2xl border flex flex-col items-center justify-center text-center cursor-pointer transition-all active:scale-[0.98] ${
+                        isSelected 
+                          ? 'shadow-md bg-white' 
+                          : 'border-gray-200 bg-gray-50/50 hover:bg-gray-100'
+                      }`}
+                      style={isSelected ? { borderColor: primaryColor } : {}}
+                    >
+                      <input type="radio" className="sr-only" checked={isSelected} onChange={() => selectPayment(method.id)} />
+                      
+                      <div 
+                        className={`w-10 h-10 rounded-full flex items-center justify-center mb-2 transition-colors ${
+                          isSelected ? '' : 'bg-white text-gray-400 shadow-sm'
+                        }`}
+                        style={isSelected ? { backgroundColor: brandColors.accent || `${primaryColor}15`, color: primaryColor } : {}}
+                      >
+                        <Icon className="w-5 h-5"/>
                       </div>
+                      
+                      <span className={`font-bold text-xs ${isSelected ? 'text-gray-900 font-extrabold' : 'text-gray-500'}`}>
+                        {method.label || t(method.nameKey) || method.nameKey}
+                      </span>
 
-                      <p className="font-extrabold text-xs text-slate-900 truncate uppercase">
-                        {accName || restaurant?.name || 'Restaurant Account'}
-                      </p>
+                      {isSelected && (
+                        <div 
+                          className="absolute top-3 right-3 w-4 h-4 rounded-full flex items-center justify-center text-white shadow-sm"
+                          style={{ backgroundColor: primaryColor }}
+                        >
+                          <div className="w-1.5 h-1.5 rounded-full bg-white" />
+                        </div>
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
 
-                      <p className="font-mono font-black text-base sm:text-lg text-slate-900 tracking-tight select-all">
-                        {accNo || 'Not Configured'}
-                      </p>
-                    </div>
+              {payment.method === 'cash' && (
+                <div className="p-4 bg-amber-50 border border-amber-200/80 rounded-2xl text-xs font-semibold text-amber-900 flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <Banknote className="w-5 h-5" />
+                  </div>
+                  <p className="leading-relaxed">
+                    {lang === 'am'
+                      ? 'እባክዎ በጥሬ ገንዘብ ለአስተናጋጅዎ በቀጥታ ይክፈሉ።'
+                      : 'Please pay cash directly to your waiter.'}
+                  </p>
+                </div>
+              )}
 
-                    {accNo && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const success = await copyTextToClipboard(accNo);
-                          if (success) {
-                            showToast?.(lang === 'am' ? 'ተቀድቷል!' : 'Copied!', 'success', 2000);
-                          } else {
-                            showToast?.(lang === 'am' ? 'መቅዳት አልተቻለም' : 'Could not copy', 'error');
-                          }
-                        }}
-                        className="px-3.5 py-2.5 rounded-xl text-xs font-bold border shadow-xs active:scale-95 transition-all shrink-0 flex items-center gap-1.5 cursor-pointer"
+              {payment.method && payment.method !== 'cash' && (
+                <div className="pt-2">
+                  {(() => {
+                    const selected = paymentMethods.find(m => m.id === payment.method);
+                    const creds = restaurant?.payment_credentials || {};
+                    const normKey = (payment.method || '').toLowerCase();
+
+                    let accName = selected?.accountName;
+                    let accNo = selected?.accountNumber;
+
+                    if (!accNo) {
+                      if (normKey.includes('telebirr')) {
+                        accNo = creds.telebirr_no || creds.telebirr?.account_number;
+                        accName = creds.telebirr_name || accName;
+                      } else if (normKey.includes('cbe')) {
+                        accNo = creds.cbe_no || creds.cbe?.account_number || creds.cbebirr?.account_number;
+                        accName = creds.cbe_name || accName;
+                      }
+                    }
+
+                    const isTelebirr = normKey.includes('telebirr');
+                    const isCbe = normKey.includes('cbe');
+
+                    return (
+                      <div
+                        className="rounded-2xl p-4 border flex items-center justify-between shadow-xs relative overflow-hidden"
                         style={isTelebirr ? {
-                          backgroundColor: '#00B4D8',
-                          color: '#FFFFFF',
-                          borderColor: '#00B4D8'
+                          backgroundColor: '#00B4D80A',
+                          borderColor: '#00B4D830'
                         } : isCbe ? {
-                          backgroundColor: '#7C3AED',
-                          color: '#FFFFFF',
-                          borderColor: '#7C3AED'
+                          backgroundColor: '#7C3AED0A',
+                          borderColor: '#7C3AED30'
                         } : {
-                          backgroundColor: primaryColor,
-                          color: '#FFFFFF',
-                          borderColor: primaryColor
+                          backgroundColor: `${primaryColor}08`,
+                          borderColor: `${primaryColor}20`
                         }}
                       >
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>{lang === 'am' ? 'ቅዳ' : 'Copy'}</span>
-                      </button>
-                    )}
-                  </div>
-                );
-              })()}
+                        <div className="space-y-1 min-w-0 flex-1 pr-3">
+                          <div className="flex items-center gap-1.5 mb-1.5">
+                            <span
+                              className="w-2 h-2 rounded-full"
+                              style={{ backgroundColor: isTelebirr ? '#00B4D8' : isCbe ? '#7C3AED' : primaryColor }}
+                            />
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                              {isTelebirr ? 'Telebirr Phone / Account' : isCbe ? 'CBE Birr / Bank Account' : 'Account Details'}
+                            </p>
+                          </div>
+
+                          <p className="font-extrabold text-xs text-slate-900 truncate uppercase">
+                            {accName || restaurant?.name || 'Restaurant Account'}
+                          </p>
+
+                          <p className="font-mono font-black text-base sm:text-lg text-slate-900 tracking-tight select-all">
+                            {accNo || 'Not Configured'}
+                          </p>
+                        </div>
+
+                        {accNo && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const success = await copyTextToClipboard(accNo);
+                              if (success) {
+                                showToast?.(lang === 'am' ? 'ተቀድቷል!' : 'Copied!', 'success', 2000);
+                              } else {
+                                showToast?.(lang === 'am' ? 'መቅዳት አልተቻለም' : 'Could not copy', 'error');
+                              }
+                            }}
+                            className="px-3.5 py-2.5 rounded-xl text-xs font-bold border shadow-xs active:scale-95 transition-all shrink-0 flex items-center gap-1.5 cursor-pointer"
+                            style={isTelebirr ? {
+                              backgroundColor: '#00B4D8',
+                              color: '#FFFFFF',
+                              borderColor: '#00B4D8'
+                            } : isCbe ? {
+                              backgroundColor: '#7C3AED',
+                              color: '#FFFFFF',
+                              borderColor: '#7C3AED'
+                            } : {
+                              backgroundColor: primaryColor,
+                              color: '#FFFFFF',
+                              borderColor: primaryColor
+                            }}
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>{lang === 'am' ? 'ቅዳ' : 'Copy'}</span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          </>
+        )}
       </div>
 
-      {/* 4. Sticky Footer Action */}
-      <div 
-        className="fixed bottom-0 left-0 right-0 md:bottom-4 md:left-1/2 md:-translate-x-1/2 w-full md:max-w-md bg-white border-t p-4 drop-shadow-[0_-4px_10px_rgba(0,0,0,0.06)] z-20 rounded-t-3xl md:rounded-2xl"
-        style={{ borderColor: brandColors.border || '#E5E7EB' }}
-      >
-        <button
-          type="button"
-          onClick={handlePayAndCallWaiter}
-          disabled={!payment.method || isSubmittingPayment}
-          className="w-full py-4 text-white font-semibold text-base rounded-2xl shadow-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-          style={{ backgroundColor: primaryColor }}
+      {/* 4. Sticky Footer Action — only when waiter is NOT yet notified */}
+      {!waiterPaymentNotified && (
+        <div 
+          className="fixed bottom-0 left-0 right-0 md:bottom-4 md:left-1/2 md:-translate-x-1/2 w-full md:max-w-md bg-white border-t p-4 drop-shadow-[0_-4px_10px_rgba(0,0,0,0.06)] z-20 rounded-t-3xl md:rounded-2xl"
+          style={{ borderColor: brandColors.border || '#E5E7EB' }}
         >
-          <Bell className="w-5 h-5 animate-bounce" />
-          <span>
-            {restaurant?.settings?.customer_payment_verification === 'receipt_proof' && payment?.method && payment?.method !== 'cash'
-              ? (lang === 'am' ? 'የክፍያ ማረጋገጫ አስገባ' : 'Provide Payment Proof · Call Waiter')
-              : (lang === 'am' ? 'ክፍያ ለመክፈል አስተናጋጅ ጥራ' : "I've Paid · Call Waiter")}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setLang(lang === 'en' ? 'am' : 'en')}
-          className="w-full mt-2.5 py-1.5 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors text-center cursor-pointer"
-        >
-          {lang === 'am' ? 'ቋንቋ ቀይር (English)' : 'Switch Language (አማርኛ)'}
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={handlePayAndCallWaiter}
+            disabled={!payment.method || isSubmittingPayment}
+            className="w-full py-4 text-white font-semibold text-base rounded-2xl shadow-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            style={{ backgroundColor: primaryColor }}
+          >
+            <Bell className="w-5 h-5 animate-bounce" />
+            <span>
+              {restaurant?.settings?.customer_payment_verification === 'receipt_proof' && payment?.method && payment?.method !== 'cash'
+                ? (lang === 'am' ? 'የክፍያ ማረጋገጫ አስገባ' : 'Provide Payment Proof · Call Waiter')
+                : (lang === 'am' ? 'ክፍያ ለመክፈል አስተናጋጅ ጥራ' : "I've Paid · Call Waiter")}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setLang(lang === 'en' ? 'am' : 'en')}
+            className="w-full mt-2.5 py-1.5 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors text-center cursor-pointer"
+          >
+            {lang === 'am' ? 'ቋንቋ ቀይር (English)' : 'Switch Language (አማርኛ)'}
+          </button>
+        </div>
+      )}
     </div>
   );
 };
