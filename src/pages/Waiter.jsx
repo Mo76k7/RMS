@@ -718,7 +718,18 @@ export default function Waiter() {
         <PaymentModal
           lang={lang}
           restaurant={restaurant}
-          order={orders.find(o => o.id === selectedOrderId)}
+          order={(() => {
+            const ord = orders.find(o => o.id === selectedOrderId);
+            if (!ord) return null;
+            const tableOrders = ord.table_number
+              ? orders.filter(o => String(o.table_number) === String(ord.table_number))
+              : [ord];
+            const foundMethod = ord.payment_method || tableOrders.find(o => o.payment_method)?.payment_method;
+            return {
+              ...ord,
+              payment_method: foundMethod || ord.payment_method
+            };
+          })()}
           paymentMethod={paymentMethod}
           setPaymentMethod={setPaymentMethod}
           paymentReference={paymentReference}
@@ -1565,6 +1576,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
   const selectedPaymentMethod = paymentMethod;
   const setSelectedPaymentMethod = setPaymentMethod;
   const isCashSelected = (selectedPaymentMethod || '').toLowerCase() === 'cash';
+  const customerRequestedMethod = order?.payment_method;
 
   // Pre-select Customer's Requested Method or default to first configured
   useEffect(() => {
@@ -1637,6 +1649,23 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
           {' · '}{lang === 'am' ? 'ጠቅላላ ' : 'Total '}
           <span className="font-extrabold text-[#1E1E1E]">{Number(order?.total_amount || 0).toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
         </p>
+
+        {/* Customer Requested Method Alert */}
+        {customerRequestedMethod && (
+          <div className="mb-4 p-3 bg-blue-50 border border-blue-100 rounded-xl flex items-center justify-between">
+            <div>
+              <p className="text-[11px] text-blue-600 font-bold uppercase tracking-wider">
+                {lang === 'am' ? 'ደንበኛው የመረጠው ዘዴ' : 'Customer Requested'}
+              </p>
+              <p className="text-sm font-black text-blue-900">{customerRequestedMethod}</p>
+            </div>
+            {selectedPaymentMethod && customerRequestedMethod && (selectedPaymentMethod || '').trim().toLowerCase() !== customerRequestedMethod.trim().toLowerCase() && (
+              <span className="text-[10px] bg-amber-100 text-amber-800 px-2 py-1 rounded-md font-bold">
+                {lang === 'am' ? 'ዘዴው ተቀይሯል!' : 'Method Changed!'}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Payment Method Segment */}
         {configuredMethods.length > 0 && (

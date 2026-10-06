@@ -24,12 +24,17 @@ const LuxuryMenu = ({
   confirmAndSendOrder,
   isSubmittingOrder = false,
   payment = { method: null, status: 'unpaid', tip: 0 },
+  setPayment,
   selectPayment,
   paymentMethods = [],
   getTotalDue,
   handlePayAndCallWaiter,
   isSubmittingPayment = false,
   waiterPaymentNotified = false,
+  setWaiterPaymentNotified,
+  showPaymentVerification = false,
+  closePaymentVerification,
+  paymentVerificationType = '',
   showReceiptModal = false,
   openReceiptModal,
   closeReceiptModal,
@@ -916,6 +921,59 @@ const LuxuryMenu = ({
                 <span className="text-xs font-bold">{toast.message}</span>
               </div>
             ))}
+          </div>
+        )}
+
+        {/* Payment Verification Modal */}
+        {showPaymentVerification && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 animate-in fade-in duration-200">
+            <div className="bg-[#140508] border border-white/10 rounded-[32px] p-8 text-center shadow-2xl mx-4 max-w-sm w-full relative animate-in zoom-in-95 duration-200">
+              {paymentVerificationType === 'success' && (
+                <>
+                  <div className="w-20 h-20 rounded-full bg-emerald-500/10 mx-auto mb-4 flex items-center justify-center border border-emerald-500/20">
+                    <i className="fa-solid fa-circle-check text-3xl text-emerald-400"></i>
+                  </div>
+                  <h3 className="text-lg font-black text-emerald-400">{t('paymentConfirmed')}</h3>
+                  <p className="text-xs text-white/50 font-medium mt-1">{payment.reference}</p>
+                  <button onClick={() => { closePaymentVerification?.(); openReceiptModal?.(); }} className="mt-4 text-[#0A0203] px-6 py-3 rounded-full text-xs font-semibold shadow-sm transition-all cursor-pointer bg-[#D4AF37] hover:bg-[#F5CC47]">
+                    {t('viewReceipt')}
+                  </button>
+                </>
+              )}
+
+              {paymentVerificationType === 'rejected' && (
+                <>
+                  <div className="w-20 h-20 rounded-full bg-rose-500/10 mx-auto mb-4 flex items-center justify-center border border-rose-500/20">
+                    <i className="fa-solid fa-circle-exclamation text-3xl text-rose-400"></i>
+                  </div>
+                  <h3 className="text-lg font-black text-rose-400">
+                    {lang === 'am' ? 'ክፍያ ውድቅ ተደርጓል' : (t('paymentRejected') || 'Payment Rejected')}
+                  </h3>
+                  <p className="text-xs text-white/60 font-medium mt-2 leading-relaxed">
+                    {payment.rejectionReason || (lang === 'am' ? 'ክፍያዎ አልተረጋገጠም። እባክዎ ማጣቀሻውን አረጋግጠው እንደገና ይሞክሩ ወይም በጥሬ ገንዘብ ይክፈሉ።' : 'Your payment could not be verified. Please check your transaction details and try again, or call a server to pay cash.')}
+                  </p>
+                  <div className="mt-6 flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closePaymentVerification?.();
+                        setPayment?.(prev => ({
+                          ...prev,
+                          status: 'unpaid',
+                          reference: '',
+                          rejectionReason: '',
+                          uploadedReceiptName: null,
+                        }));
+                        setWaiterPaymentNotified?.(false);
+                      }}
+                      className="w-full bg-rose-600 hover:bg-rose-700 active:scale-95 text-white px-6 py-3.5 rounded-2xl text-xs font-black uppercase tracking-wider shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      <span>{lang === 'am' ? 'እንደገና ሞክር' : 'Try Again'}</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         )}
 
