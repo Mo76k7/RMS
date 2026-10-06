@@ -1,6 +1,55 @@
 import React from 'react';
 
-export default function PaymentVerificationSettings({ settings = {}, updateSetting }) {
+export function BusinessDayCutoffSettings({ settings = {}, updateSetting }) {
+  return (
+    <div className="bg-white border border-gray-100 rounded-3xl p-5 shadow-sm space-y-4">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h4 className="text-sm font-black text-gray-900">Daily Business Day Cutoff Time</h4>
+          <p className="text-xs text-gray-500 mt-0.5">
+            Select the exact time of day when active shift orders, KDS tickets, and daily revenue roll over into the new day.
+          </p>
+        </div>
+        
+        {/* Native Time Input with Modern Styling */}
+        <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-2xl px-3 py-2 shrink-0 focus-within:border-[#144734] focus-within:ring-1 focus-within:ring-[#144734]">
+          <input
+            type="time"
+            value={settings?.business_day_start_time || "04:00"}
+            onChange={(e) => updateSetting('business_day_start_time', e.target.value)}
+            className="bg-transparent text-sm font-bold text-gray-900 outline-none cursor-pointer"
+          />
+        </div>
+      </div>
+
+      {/* Quick Preset Buttons for Convenience */}
+      <div className="flex items-center gap-2 pt-1 flex-wrap">
+        <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mr-1">Quick Presets:</span>
+        {[
+          { label: "12:00 AM (Midnight)", value: "00:00" },
+          { label: "02:00 AM", value: "02:00" },
+          { label: "04:00 AM (Late Lounge)", value: "04:00" },
+          { label: "06:00 AM (Early Cafe)", value: "06:00" }
+        ].map(preset => (
+          <button
+            key={preset.value}
+            type="button"
+            onClick={() => updateSetting('business_day_start_time', preset.value)}
+            className={`px-2.5 py-1 rounded-xl text-xs font-semibold transition-all ${
+              (settings?.business_day_start_time || "04:00") === preset.value
+                ? "bg-[#144734] text-white shadow-sm"
+                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            }`}
+          >
+            {preset.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function PaymentVerificationSettings({ settings = {}, updateSetting }) {
   return (
     <div className="bg-white border border-gray-100 rounded-3xl p-5 shadow-sm space-y-5">
       <div>
@@ -43,4 +92,5 @@ export default function PaymentVerificationSettings({ settings = {}, updateSetti
   );
 }
 
-export { PaymentVerificationSettings };
+export { BusinessDayCutoffSettings as default };
+
