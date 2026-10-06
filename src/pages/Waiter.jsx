@@ -308,9 +308,14 @@ export default function Waiter() {
 
   const handleOpenPaymentModal = (orderId) => {
     const order = orders.find(o => o.id === orderId);
+    const tableOrders = order?.table_number
+      ? orders.filter(o => String(o.table_number) === String(order.table_number) && ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status))
+      : [order];
+    const customerRequestedMethod = order?.payment_method || tableOrders.find(o => o?.payment_method)?.payment_method;
+
     setSelectedOrderId(orderId);
     setActivePaymentTable(order?.table_number ?? null);
-    setPaymentMethod(order?.payment_method || 'cash');
+    setPaymentMethod(customerRequestedMethod || 'Cash');
     setPaymentReference(order?.payment_reference || '');
     setReceiptFile(null);
     setShowPaymentModal(true);
@@ -374,7 +379,8 @@ export default function Waiter() {
   };
 
   const requestPaymentSubmit = async () => {
-    if (paymentMethod !== 'cash' && !paymentReference.trim() && !receiptFile) {
+    const isCash = (paymentMethod || '').toLowerCase() === 'cash';
+    if (!isCash && !paymentReference.trim() && !receiptFile) {
       alert(lang === 'am' ? 'እባክዎ የመጨረሻ 4 አሃዞች ወይም የደረሰኝ ፎቶ ያስገቡ' : 'Please enter last 4 digits / transaction ref or attach receipt photo');
       return;
     }
@@ -402,15 +408,16 @@ export default function Waiter() {
         }
       }
 
+      const isCash = (paymentMethod || '').toLowerCase() === 'cash';
       const updatePayload = {
         payment_status: 'paid',
-        payment_method: paymentMethod || 'cash',
+        payment_method: paymentMethod || 'Cash',
         collected_by_waiter: staff.name,
         settled_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       };
 
-      if (paymentMethod !== 'cash' && paymentReference.trim()) {
+      if (!isCash && paymentReference.trim()) {
         updatePayload.payment_reference = paymentReference.trim();
       }
 
@@ -1487,49 +1494,122 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
   const cbeNo = creds.cbe_no || creds.cbe?.account_number || creds.cbebirr?.account_number || '';
   const cbeName = creds.cbe_name || creds.cbe?.account_name || creds.cbebirr?.account_name || restaurant?.name || '';
 
-  // Check toggles defensively (supporting top-level flags, creds flags, and payment_methods object/array)
-  const isTelebirrActive = Boolean(
-    restaurant?.enable_telebirr ?? 
-    creds.telebirr_active ?? 
-    creds.enable_telebirr ?? 
-    (Array.isArray(pm) ? pm.includes('telebirr') : pm.telebirr) ??
-    Boolean(telebirrNo)
-  );
-
-  const isCbeActive = Boolean(
-    restaurant?.enable_cbe ?? 
-    creds.cbe_active ?? 
-    creds.enable_cbe ?? 
-    (Array.isArray(pm) ? (pm.includes('cbe') || pm.includes('cbebirr')) : (pm.cbe || pm.cbebirr)) ??
-    Boolean(cbeNo)
-  );
-
-  const isCashActive = Boolean(
-    restaurant?.enable_cash ?? 
-    creds.cash_active ?? 
-    (Array.isArray(pm) ? pm.includes('cash') : (pm.cash ?? true)) ??
-    true // Cash defaults to true if not explicitly disabled
-  );
-
   const credentials = {
     telebirr: telebirrNo ? { account_number: telebirrNo, account_name: telebirrName } : null,
     cbe: cbeNo ? { account_number: cbeNo, account_name: cbeName } : null
   };
 
-  const availableMethods = [
-    isCashActive && { key: 'cash', label: 'Cash', labelAm: 'ጥሬ ገንዘብ' },
-    isTelebirrActive && { key: 'telebirr', label: 'Telebirr', labelAm: 'ቴሌብር' },
-    isCbeActive && { key: 'cbe', label: 'CBE', labelAm: 'ኢሕዴ' }
-  ].filter(Boolean);
+  // Extract enabled payment options from restaurant or settings dynamically
+  const configuredMethods = React.useMemo(() => {
+    const list = [];
+    const addedKeys = new Set();
 
-  // Auto-switch to first available method if currently selected method is disabled
-  useEffect(() => {
-    if (availableMethods.length > 0 && !availableMethods.some(m => m.key === paymentMethod)) {
-      setPaymentMethod(availableMethods[0].key);
+    const addMethod = (id, name, extra = {}) => {
+      const key = (name || id || '').trim().toLowerCase();
+      if (!key || addedKeys.has(key)) return;
+      addedKeys.add(key);
+      list.push({ id: id || key, name: name || id, ...extra });
+    };
+
+    // If physical cash is enabled
+    if (
+      restaurant?.settings?.accept_cash !== false &&
+      restaurant?.payment_methods?.cash !== false &&
+      restaurant?.enable_cash !== false
+    ) {
+      addMethod('cash', 'Cash', { isCash: true });
     }
-  }, [availableMethods, paymentMethod]);
 
-  const activeCredential = credentials[paymentMethod];
+    // Add dynamic bank/mobile accounts (Awash, Abyssinia, Telebirr, CBE, etc.)
+    if (Array.isArray(restaurant?.settings?.payment_methods)) {
+      restaurant.settings.payment_methods
+        .filter(m => m && m.enabled !== false && m.active !== false)
+        .forEach(m => addMethod(m.id || m.name?.toLowerCase(), m.name, m));
+    } else if (Array.isArray(restaurant?.payment_methods)) {
+      restaurant.payment_methods
+        .filter(m => m && m.enabled !== false && m.active !== false)
+        .forEach(m => addMethod(m.id || m.name?.toLowerCase(), m.name, m));
+    } else {
+      // Check object form if present, else fallback
+      if (restaurant?.payment_methods && typeof restaurant.payment_methods === 'object') {
+        if (restaurant.payment_methods.telebirr !== false) addMethod('telebirr', 'Telebirr');
+        if (restaurant.payment_methods.cbebirr !== false && restaurant.payment_methods.cbe !== false) addMethod('cbe', 'CBE');
+      }
+    }
+
+    // Also include any custom added payment methods from restaurant.custom_payment_methods
+    if (Array.isArray(restaurant?.custom_payment_methods)) {
+      restaurant.custom_payment_methods
+        .filter(m => m && m.active !== false && m.enabled !== false)
+        .forEach(m => addMethod(m.id || m.name?.toLowerCase(), m.name, {
+          account_number: m.account_no || m.account_number,
+          account_name: m.account_name
+        }));
+    }
+
+    // Safe fallback if empty
+    if (list.length === 0) {
+      list.push(
+        { id: 'cash', name: 'Cash', isCash: true },
+        { id: 'telebirr', name: 'Telebirr' },
+        { id: 'cbe', name: 'CBE' }
+      );
+    }
+
+    return list;
+  }, [restaurant]);
+
+  const selectedPaymentMethod = paymentMethod;
+  const setSelectedPaymentMethod = setPaymentMethod;
+  const isCashSelected = (selectedPaymentMethod || '').toLowerCase() === 'cash';
+
+  // Pre-select Customer's Requested Method or default to first configured
+  useEffect(() => {
+    if (order?.payment_method) {
+      const match = configuredMethods.find(m =>
+        m.name.toLowerCase() === order.payment_method.toLowerCase() ||
+        m.id.toLowerCase() === order.payment_method.toLowerCase()
+      );
+      if (match) {
+        setPaymentMethod(match.name);
+        return;
+      }
+      setPaymentMethod(order.payment_method);
+      return;
+    }
+
+    if (configuredMethods.length > 0) {
+      const match = configuredMethods.find(m =>
+        m.name.toLowerCase() === (paymentMethod || '').toLowerCase() ||
+        m.id.toLowerCase() === (paymentMethod || '').toLowerCase()
+      );
+      if (!match) {
+        setPaymentMethod(configuredMethods[0].name);
+      }
+    }
+  }, [order?.payment_method, configuredMethods]);
+
+  // Find active credential for non-cash methods
+  let activeCredential = null;
+  if (!isCashSelected) {
+    const selLower = (selectedPaymentMethod || '').toLowerCase();
+    if (selLower === 'telebirr') {
+      activeCredential = credentials.telebirr;
+    } else if (selLower === 'cbe' || selLower === 'cbebirr') {
+      activeCredential = credentials.cbe;
+    } else {
+      const found = configuredMethods.find(m =>
+        (m.name && m.name.toLowerCase() === selLower) ||
+        (m.id && m.id.toLowerCase() === selLower)
+      );
+      if (found?.account_number) {
+        activeCredential = {
+          account_number: found.account_number,
+          account_name: found.account_name || restaurant?.name || ''
+        };
+      }
+    }
+  }
 
   const copyToClipboard = async () => {
     if (!activeCredential) return;
@@ -1556,31 +1636,36 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
         </p>
 
         {/* Payment Method Segment */}
-        {availableMethods.length > 0 && (
+        {configuredMethods.length > 0 && (
           <>
-            <label className="block text-xs font-bold text-[#1E1E1E] mb-2">
+            <label className="block text-xs font-bold text-[#1E1E1E] mb-1">
               {lang === 'am' ? 'የክፍያ ዘዴ' : 'Payment Method'}
             </label>
-            <div className={`grid ${availableMethods.length === 1 ? 'grid-cols-1' : availableMethods.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-2.5 mb-4`}>
-              {availableMethods.map(({ key, label, labelAm }) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setPaymentMethod(key)}
-                  className={`py-3 rounded-2xl border font-bold text-xs shadow-xs transition-all ${paymentMethod === key
-                      ? 'border-[#E5601F] bg-white text-[#E5601F]'
-                      : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+            <div className="flex flex-wrap gap-2 my-3">
+              {configuredMethods.map((method) => {
+                const isSelected = (selectedPaymentMethod || '').toLowerCase() === method.name.toLowerCase() ||
+                  (selectedPaymentMethod || '').toLowerCase() === (method.id || '').toLowerCase();
+                return (
+                  <button
+                    key={method.id || method.name}
+                    type="button"
+                    onClick={() => setSelectedPaymentMethod(method.name)}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold transition-all border ${
+                      isSelected
+                        ? 'bg-[#144734] text-white border-[#144734] shadow-sm'
+                        : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
                     }`}
-                >
-                  {lang === 'am' ? labelAm : label}
-                </button>
-              ))}
+                  >
+                    {method.name}
+                  </button>
+                );
+              })}
             </div>
           </>
         )}
 
         {/* Dynamic Account Info Card */}
-        {paymentMethod !== 'cash' && (
+        {!isCashSelected && (
           activeCredential
             ? (
               <div className="bg-[#FFF9F5] border border-[#F3DFC9] rounded-[22px] p-4 flex items-center justify-between mb-4">
@@ -1611,7 +1696,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
         )}
 
         {/* Reference & Upload — only for non-cash */}
-        {paymentMethod !== 'cash' && (
+        {!isCashSelected && (
           <div className="bg-white border border-gray-100 rounded-[24px] p-4 mb-5 shadow-xs space-y-3">
             {/* Reference Input */}
             <div>
