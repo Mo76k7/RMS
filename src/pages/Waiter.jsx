@@ -136,7 +136,8 @@ export default function Waiter() {
         {
           event: '*',
           schema: 'public',
-          table: 'orders'
+          table: 'orders',
+          filter: `restaurant_id=eq.${restaurant.id}`
         },
         (payload) => {
           console.log('[WAITER REALTIME] orders', payload.eventType, payload.new);
@@ -189,18 +190,27 @@ export default function Waiter() {
     // ---- CALLS channel ----
     const callsChannel = supabase
       .channel(`waiter-calls-${restaurant.id}-${crypto.randomUUID()}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'table_calls' }, (payload) => {
-        console.log('[WAITER REALTIME] calls', payload.eventType, payload.new);
-        const rid = payload.new?.restaurant_id ?? payload.old?.restaurant_id;
-        if (rid && String(rid) !== String(restaurant.id)) return;
-        if (payload.eventType === 'INSERT' && payload.new?.status === 'pending') {
-          if (soundEnabledRef.current) {
-            playAlertSound('ping');
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'table_calls',
+          filter: `restaurant_id=eq.${restaurant.id}`
+        },
+        (payload) => {
+          console.log('[WAITER REALTIME] calls', payload.eventType, payload.new);
+          const rid = payload.new?.restaurant_id ?? payload.old?.restaurant_id;
+          if (rid && String(rid) !== String(restaurant.id)) return;
+          if (payload.eventType === 'INSERT' && payload.new?.status === 'pending') {
+            if (soundEnabledRef.current) {
+              playAlertSound('ping');
+            }
+            if ('vibrate' in navigator) navigator.vibrate([200, 100, 200]);
           }
-          if ('vibrate' in navigator) navigator.vibrate([200, 100, 200]);
+          fetchCalls();
         }
-        fetchCalls();
-      })
+      )
       .subscribe((status) => {
         console.log(`[WAITER REALTIME calls STATUS ${Date.now()}]`, status);
         if (status === 'SUBSCRIBED') fetchCalls();
@@ -209,16 +219,34 @@ export default function Waiter() {
     // ---- MENU channel (categories + menu_items) ----
     const menuChannel = supabase
       .channel(`waiter-menu-${restaurant.id}-${crypto.randomUUID()}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, (payload) => {
-        const rid = payload.new?.restaurant_id ?? payload.old?.restaurant_id;
-        if (rid && String(rid) !== String(restaurant.id)) return;
-        fetchMenu();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, (payload) => {
-        const rid = payload.new?.restaurant_id ?? payload.old?.restaurant_id;
-        if (rid && String(rid) !== String(restaurant.id)) return;
-        fetchMenu();
-      })
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'categories',
+          filter: `restaurant_id=eq.${restaurant.id}`
+        },
+        (payload) => {
+          const rid = payload.new?.restaurant_id ?? payload.old?.restaurant_id;
+          if (rid && String(rid) !== String(restaurant.id)) return;
+          fetchMenu();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'menu_items',
+          filter: `restaurant_id=eq.${restaurant.id}`
+        },
+        (payload) => {
+          const rid = payload.new?.restaurant_id ?? payload.old?.restaurant_id;
+          if (rid && String(rid) !== String(restaurant.id)) return;
+          fetchMenu();
+        }
+      )
       .subscribe((status) => {
         console.log(`[WAITER REALTIME menu STATUS ${Date.now()}]`, status);
         if (status === 'SUBSCRIBED') fetchMenu();

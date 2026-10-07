@@ -136,6 +136,7 @@ export default function Kitchen() {
           event: '*',
           schema: 'public',
           table: 'orders',
+          filter: `restaurant_id=eq.${restaurant.id}`
         },
         (payload) => {
           console.log('[KITCHEN REALTIME] orders', payload.eventType, payload.new);

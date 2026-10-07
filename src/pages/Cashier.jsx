@@ -248,9 +248,17 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     const channelId = `cashier-orders-${restaurant.id}-${crypto.randomUUID()}`;
     const channel = supabase
       .channel(channelId)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
-        const rid = payload.new?.restaurant_id ?? payload.old?.restaurant_id;
-        if (rid && String(rid) !== String(restaurant.id)) return;
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'orders',
+          filter: `restaurant_id=eq.${restaurant.id}`
+        },
+        (payload) => {
+          const rid = payload.new?.restaurant_id ?? payload.old?.restaurant_id;
+          if (rid && String(rid) !== String(restaurant.id)) return;
 
         // Sound alert for cashier: new orders or payment status changes
         if (soundEnabledRef.current) {
