@@ -10,6 +10,7 @@ export const TenantLayout = ({ defaultSlug = 'bole' }) => {
   const [restaurant, setRestaurant] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [error, setError] = useState(null);
 
   const formatRestaurant = (data) => {
     if (!data) return null;
@@ -70,30 +71,21 @@ export const TenantLayout = ({ defaultSlug = 'bole' }) => {
     }
 
     setLoading(true);
-    let { data, error } = await supabase
+    setError(null);
+    const { data, error: dbError } = await supabase
       .from('restaurants')
       .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, service_charge_enabled, service_charge_rate, enable_service, payment_methods, payment_credentials, custom_payment_methods, total_tables, menu_layout_style')
       .ilike('slug', targetSlug)
       .maybeSingle();
 
-    if (!data) {
-      // Fallback: Fetch first active restaurant so pitch demo never breaks
-      const fallbackRes = await supabase
-        .from('restaurants')
-        .select('id, name, slug, phone, status, logo_url, tagline, hero_image_url, brand_colors, template_id, dna_config, currency, enable_tax, tax_rate, tax_mode, enable_service_charge, service_charge, service_charge_enabled, service_charge_rate, enable_service, payment_methods, payment_credentials, custom_payment_methods, total_tables, menu_layout_style')
-        .limit(1)
-        .maybeSingle();
-      if (fallbackRes.data) {
-        data = fallbackRes.data;
-        error = null;
-      }
-    }
-
-    if (error || !data) {
+    if (dbError || !data) {
+      setRestaurant(null);
       setNotFound(true);
+      setError('RESTAURANT_NOT_FOUND');
     } else {
       setRestaurant(formatRestaurant(data));
       setNotFound(false);
+      setError(null);
     }
     setLoading(false);
   };
@@ -159,20 +151,20 @@ export const TenantLayout = ({ defaultSlug = 'bole' }) => {
     );
   }
 
-  if (notFound || !restaurant) {
+  if (notFound || !restaurant || error === 'RESTAURANT_NOT_FOUND') {
     return (
-      <div className="min-h-screen bg-[#FFF5EC] flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-16 h-16 bg-amber-100 text-[#E86315] rounded-3xl flex items-center justify-center text-2xl font-bold mb-4">
+      <div className="min-h-screen bg-[#FFF5EC] flex flex-col items-center justify-center p-6 text-center font-sans">
+        <div className="w-16 h-16 bg-amber-100 text-[#E86315] rounded-3xl flex items-center justify-center text-2xl font-black mb-4">
           !
         </div>
-        <h1 className="text-2xl font-bold text-stone-900 mb-2">Restaurant Not Found</h1>
-        <p className="text-stone-500 max-w-sm">The restaurant you are looking for does not exist or the link is incorrect.</p>
+        <h1 className="text-2xl font-black text-stone-900 mb-2">Restaurant Not Found</h1>
+        <p className="text-stone-500 max-w-sm font-medium">Please verify the QR code or URL.</p>
       </div>
     );
   }
 
   return (
-    <TenantContext.Provider value={{ restaurant, setRestaurant, refreshRestaurant, loading }}>
+    <TenantContext.Provider value={{ restaurant, setRestaurant, refreshRestaurant, loading, error }}>
       <Outlet />
     </TenantContext.Provider>
   );

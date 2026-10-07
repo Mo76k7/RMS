@@ -1426,7 +1426,7 @@ function MenuQRStudio({ restaurant, categories = [], menuItems = [], onUpdate, l
   // Delete Dish
   const handleDeleteDish = async (id) => {
     if (!window.confirm(lang === 'am' ? 'እርግጠኛ ነዎት ይህን ምግብ መሰረዝ ይፈልጋሉ?' : 'Are you sure you want to delete this dish?')) return;
-    await supabase.from('menu_items').delete().eq('id', id);
+    await supabase.from('menu_items').delete().eq('id', id).eq('restaurant_id', restaurant.id);
     setIsDishModalOpen(false);
     showToast(lang === 'am' ? 'ምግብ ተሰርዟል' : 'Dish deleted');
     onUpdate();
@@ -1481,7 +1481,7 @@ function MenuQRStudio({ restaurant, categories = [], menuItems = [], onUpdate, l
 
   const handleDeleteCategory = async (catId) => {
     if (!window.confirm(lang === 'am' ? 'ይህንን ምድብ መሰረዝ ይፈልጋሉ?' : 'Delete this category?')) return;
-    const { error } = await supabase.from('categories').delete().eq('id', catId);
+    const { error } = await supabase.from('categories').delete().eq('id', catId).eq('restaurant_id', restaurant.id);
     if (error) {
       alert(lang === 'am' ? 'ምድቡን መሰረዝ አልተቻለም (ንቁ ምግቦች ይዟል)' : 'Cannot delete category with active dishes');
     } else {
@@ -2368,7 +2368,7 @@ function InventorySection({ restaurant, inventory = [], onUpdate, lang, showToas
 
   const handleDeleteIngredient = async (id) => {
     if (!window.confirm(lang === 'am' ? 'እርግጠኛ ነዎት ይህን ጥሬ እቃ መሰረዝ ይፈልጋሉ?' : 'Delete this inventory item?')) return;
-    await supabase.from('inventory_items').delete().eq('id', id);
+    await supabase.from('inventory_items').delete().eq('id', id).eq('restaurant_id', restaurant.id);
     setIsItemModalOpen(false);
     showToast(lang === 'am' ? 'ጥሬ እቃ ተሰርዟል' : 'Item deleted');
     onUpdate();
@@ -3082,7 +3082,7 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
 
   const handleDeleteStaff = async (id) => {
     if (!window.confirm(lang === 'am' ? 'እርግጠኛ ነዎት ይህን ሰራተኛ መሰረዝ ይፈልጋሉ?' : 'Delete this staff member?')) return;
-    await supabase.from('staff').delete().eq('id', id);
+    await supabase.from('staff').delete().eq('id', id).eq('restaurant_id', restaurant.id);
     setIsStaffModalOpen(false);
     showToast(lang === 'am' ? 'ሰራተኛ ተሰርዟል' : 'Staff deleted');
     onUpdate();
@@ -3577,7 +3577,7 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
 
   const handleDeleteLedgerItem = async (id) => {
     if (!window.confirm(lang === 'am' ? 'ይህንን መዝገብ መሰረዝ ይፈልጋሉ?' : 'Delete this ledger record?')) return;
-    await supabase.from('expenses').delete().eq('id', id);
+    await supabase.from('expenses').delete().eq('id', id).eq('restaurant_id', restaurant.id);
     showToast(lang === 'am' ? 'መዝገብ ተሰርዟል' : 'Record deleted');
     onUpdate();
   };
