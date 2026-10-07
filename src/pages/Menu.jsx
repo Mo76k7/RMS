@@ -292,13 +292,39 @@ const calculateUnitPrice = (item, options) => {
   return price;
 };
 
+const getValidatedTableNumber = (restaurantId) => {
+  if (typeof window === 'undefined') return '1';
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlTable = urlParams.get('table');
+  if (!restaurantId) return urlTable || '1';
+
+  const sessionKey = `rms_table_${restaurantId}`;
+  const storedTable = sessionStorage.getItem(sessionKey);
+
+  // 1. If no active table in session, lock to the scanned URL table (fallback '1')
+  if (!storedTable && urlTable) {
+    sessionStorage.setItem(sessionKey, urlTable);
+    return urlTable;
+  }
+
+  // 2. If stored table exists, ensure user cannot hijack another table just by changing URL
+  if (storedTable && urlTable && storedTable !== urlTable) {
+    console.warn(`Attempted table mismatch: active table is ${storedTable}, attempted ${urlTable}`);
+    // Maintain the verified session table to protect against URL tampering
+    return storedTable;
+  }
+
+  return storedTable || urlTable || '1';
+};
+
 // ============================================================
 // MAIN SMART CONTAINER COMPONENT
 // ============================================================
 const App = () => {
   const { restaurant } = useTenant();
   const { lang, setLang } = useLanguage();
-  const tableNumber = new URLSearchParams(window.location.search).get('table') || '1';
+  const [tableNumber, setTableNumber] = useState(() => getValidatedTableNumber(restaurant?.id));
+  const [switchTablePrompt, setSwitchTablePrompt] = useState(null);
 
   // Extract brand colors
   const templateId = restaurant?.template_id || restaurant?.dna_config?.template || 'nordic_oat';
@@ -384,6 +410,51 @@ const App = () => {
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, duration);
+  }, []);
+
+  // Handle URL Table vs Session Table Mismatch & Confirmation
+  useEffect(() => {
+    if (!restaurant?.id) return;
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlTable = urlParams.get('table');
+    const sessionKey = `rms_table_${restaurant.id}`;
+    const storedTable = sessionStorage.getItem(sessionKey);
+
+    if (storedTable && urlTable && storedTable !== urlTable) {
+      // Check if user has active orders at current storedTable
+      const hasActiveUnpaidOrders = orders.some(
+        (o) => o.payment_status === 'unpaid' || o.payment_status === 'requested' || o.payment_status === 'pending_verification'
+      );
+      if (hasActiveUnpaidOrders) {
+        setSwitchTablePrompt({ currentTable: storedTable, attemptedTable: urlTable });
+      } else {
+        // Safe to switch without modal since no order is active
+        sessionStorage.setItem(sessionKey, urlTable);
+        setTableNumber(urlTable);
+      }
+    } else if (!storedTable && urlTable) {
+      sessionStorage.setItem(sessionKey, urlTable);
+      setTableNumber(urlTable);
+    }
+  }, [restaurant?.id, orders]);
+
+  const handleConfirmSwitchTable = useCallback((newTable) => {
+    if (restaurant?.id) {
+      sessionStorage.setItem(`rms_table_${restaurant.id}`, newTable);
+    }
+    setTableNumber(newTable);
+    const url = new URL(window.location.href);
+    url.searchParams.set('table', newTable);
+    window.history.replaceState({}, '', url.toString());
+    setSwitchTablePrompt(null);
+    showToast(lang === 'am' ? `ወደ ጠረጴዛ ${newTable} ተቀይሯል` : `Switched to Table ${newTable}`, 'info');
+  }, [restaurant?.id, lang, showToast]);
+
+  const handleCancelSwitchTable = useCallback((stayTable) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('table', stayTable);
+    window.history.replaceState({}, '', url.toString());
+    setSwitchTablePrompt(null);
   }, []);
 
   // Fetch Menu Data
@@ -579,6 +650,9 @@ const App = () => {
           setBillCallSent(false);
           setHasActiveBillCall(false);
           setWaiterPaymentNotified(false);
+          if (data && data.length > 0 && data.every(o => o.payment_status === 'paid') && restaurant?.id) {
+            sessionStorage.removeItem(`rms_table_${restaurant.id}`);
+          }
         }
       } catch (callErr) {
         console.warn('Error checking recent pending bill call:', callErr);
@@ -639,6 +713,9 @@ const App = () => {
             const updated = payload.new;
             if (String(updated?.table_number) === String(tableNumber)) {
               if (updated.payment_status === 'paid') {
+                if (restaurant?.id) {
+                  sessionStorage.removeItem(`rms_table_${restaurant.id}`);
+                }
                 setPayment((prev) => ({ ...prev, status: 'paid' }));
                 setPaymentVerificationType('success');
                 setShowPaymentVerification(true);
@@ -1327,7 +1404,10 @@ const App = () => {
 
   const closeReceiptModal = useCallback(() => {
     setShowReceiptModal(false);
-  }, []);
+    if (payment.status === 'paid' && restaurant?.id) {
+      sessionStorage.removeItem(`rms_table_${restaurant.id}`);
+    }
+  }, [payment.status, restaurant?.id]);
 
   const setBillTip = useCallback((amount) => {
     setPayment((prev) => ({ ...prev, tip: parseFloat(amount) || 0 }));
@@ -1581,6 +1661,43 @@ const App = () => {
         <LuxuryMenu {...allProps} />
       ) : (
         <ClassicMenu {...allProps} />
+      )}
+
+      {/* Switch Table Confirmation Modal */}
+      {switchTablePrompt && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[9999] flex items-center justify-center p-4 no-print animate-in fade-in duration-150">
+          <div className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl border border-gray-100 flex flex-col items-center text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+              <AlertCircle className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-base font-black text-gray-900">
+                {lang === 'am' ? 'ጠረጴዛ መቀየር ይፈልጋሉ?' : 'Switch Table?'}
+              </h3>
+              <p className="text-xs text-gray-500 mt-1.5 leading-relaxed">
+                {lang === 'am'
+                  ? `በጠረጴዛ ${switchTablePrompt.currentTable} ላይ ንቁ ትዕዛዝ አለዎት። ወደ ጠረጴዛ ${switchTablePrompt.attemptedTable} መቀየር ይፈልጋሉ?`
+                  : `You have an active session at Table ${switchTablePrompt.currentTable}. Do you want to switch to Table ${switchTablePrompt.attemptedTable}? Any unpaid orders will remain at Table ${switchTablePrompt.currentTable}.`}
+              </p>
+            </div>
+            <div className="w-full flex flex-col gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => handleConfirmSwitchTable(switchTablePrompt.attemptedTable)}
+                className="w-full py-3 bg-[#E05326] hover:bg-[#c9451d] text-white font-bold rounded-2xl text-xs uppercase tracking-wider transition shadow-sm active:scale-98"
+              >
+                {lang === 'am' ? `ወደ ጠረጴዛ ${switchTablePrompt.attemptedTable} ቀይር` : `Switch to Table ${switchTablePrompt.attemptedTable}`}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCancelSwitchTable(switchTablePrompt.currentTable)}
+                className="w-full py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-2xl text-xs uppercase tracking-wider transition"
+              >
+                {lang === 'am' ? `በጠረጴዛ ${switchTablePrompt.currentTable} ቆይ` : `Stay at Table ${switchTablePrompt.currentTable}`}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Customer Receipt Proof Drawer */}
