@@ -375,6 +375,7 @@ const App = () => {
   const [waiterPaymentNotified, setWaiterPaymentNotified] = useState(false);
   const [billCallSent, setBillCallSent] = useState(false);
   const [hasActiveBillCall, setHasActiveBillCall] = useState(false);
+  const [lastCallTime, setLastCallTime] = useState(0);
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
   const [showPaymentAccountModal, setShowPaymentAccountModal] = useState(false);
   const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState(null);
@@ -1441,19 +1442,32 @@ const App = () => {
 
   const notifyWaiter = useCallback(
     async (type) => {
+      const now = Date.now();
+      if (now - lastCallTime < 45000) {
+        const remainingSeconds = Math.ceil((45000 - (now - lastCallTime)) / 1000);
+        alert(`Please wait ${remainingSeconds}s before sending another request.`);
+        return;
+      }
+
       if (!restaurant?.id || !tableNumber) return;
       closeCallWaiterModal();
 
+      const diningSessionObj = typeof diningSession !== 'undefined' ? diningSession : null;
+      const payload = {
+        restaurant_id: restaurant.id,
+        table_number: String(tableNumber),
+        call_type: type,
+        status: 'pending',
+        created_at: new Date().toISOString(),
+        ...(diningSessionObj?.session_id ? { session_id: diningSessionObj.session_id } : {}),
+      };
+
       try {
-        const { error } = await supabase.from('table_calls').insert({
-          restaurant_id: restaurant.id,
-          table_number: String(tableNumber),
-          call_type: type,
-          status: 'pending',
-          created_at: new Date().toISOString(),
-        });
+        const { error } = await supabase.from('table_calls').insert(payload);
 
         if (error) throw error;
+
+        setLastCallTime(now);
 
         const reasonMap = {
           water: lang === 'am' ? 'ውሃ' : 'Water / Refill',
@@ -1471,45 +1485,59 @@ const App = () => {
         showToast(lang === 'am' ? 'አስተናጋጅ መጥራት አልተቻለም::' : 'Could not notify waiter. Please try again.', 'error');
       }
     },
-    [restaurant?.id, tableNumber, showToast, lang, closeCallWaiterModal]
+    [lastCallTime, restaurant?.id, tableNumber, showToast, lang, closeCallWaiterModal]
   );
 
-  const handleCallWaiter = useCallback(async () => {
-    if (isCallingWaiter || waiterCalledSuccess) return;
+  const handleCallWaiter = useCallback(
+    async (callType = 'service') => {
+      const now = Date.now();
+      if (now - lastCallTime < 45000) {
+        const remainingSeconds = Math.ceil((45000 - (now - lastCallTime)) / 1000);
+        alert(`Please wait ${remainingSeconds}s before sending another request.`);
+        return;
+      }
 
-    if (!restaurant?.id) {
-      showToast?.(lang === 'am' ? 'የሬስቶራንቱ መረጃ አልተገኘም' : 'Restaurant information missing', 'error');
-      return;
-    }
+      if (isCallingWaiter) return;
 
-    const currentTable = String(tableNumber || '1');
+      if (!restaurant?.id) {
+        showToast?.(lang === 'am' ? 'የሬስቶራንቱ መረጃ አልተገኘም' : 'Restaurant information missing', 'error');
+        return;
+      }
 
-    try {
-      setIsCallingWaiter(true);
-
-      const { error } = await supabase.from('table_calls').insert({
+      const currentTable = String(tableNumber || '1');
+      const diningSessionObj = typeof diningSession !== 'undefined' ? diningSession : null;
+      const payload = {
         restaurant_id: restaurant.id,
         table_number: currentTable,
-        call_type: 'service',
+        call_type: callType,
         status: 'pending',
         created_at: new Date().toISOString(),
-      });
+        ...(diningSessionObj?.session_id ? { session_id: diningSessionObj.session_id } : {}),
+      };
 
-      if (error) throw error;
+      try {
+        setIsCallingWaiter(true);
 
-      setWaiterCalledSuccess(true);
-      showToast?.(lang === 'am' ? 'አስተናጋጅ ተጠርቷል!' : 'Server notified for your table!', 'success');
+        const { error } = await supabase.from('table_calls').insert(payload);
 
-      setTimeout(() => {
-        setWaiterCalledSuccess(false);
-      }, 6000);
-    } catch (err) {
-      console.error('Call waiter error:', err);
-      showToast?.(lang === 'am' ? 'አስተናጋጅ መጥራት አልተቻለም' : 'Failed to alert server. Please call directly.', 'error');
-    } finally {
-      setIsCallingWaiter(false);
-    }
-  }, [isCallingWaiter, waiterCalledSuccess, restaurant?.id, tableNumber, lang, showToast]);
+        if (error) throw error;
+
+        setLastCallTime(now);
+        setWaiterCalledSuccess(true);
+        showToast?.(lang === 'am' ? 'አስተናጋጅ ተጠርቷል!' : 'Server notified for your table!', 'success');
+
+        setTimeout(() => {
+          setWaiterCalledSuccess(false);
+        }, 6000);
+      } catch (err) {
+        console.error('Call waiter error:', err);
+        showToast?.(lang === 'am' ? 'አስተናጋጅ መጥራት አልተቻለም' : 'Failed to alert server. Please call directly.', 'error');
+      } finally {
+        setIsCallingWaiter(false);
+      }
+    },
+    [lastCallTime, isCallingWaiter, restaurant?.id, tableNumber, lang, showToast]
+  );
 
   const closeOrderConfirmation = useCallback(() => {
     setShowOrderConfirmation(false);
@@ -1652,6 +1680,8 @@ const App = () => {
     closeCallWaiterModal,
     notifyWaiter,
     handleCallWaiter,
+    lastCallTime,
+    setLastCallTime,
     isCallingWaiter,
     waiterCalledSuccess,
     setWaiterCalledSuccess,
