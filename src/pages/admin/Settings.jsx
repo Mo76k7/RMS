@@ -243,6 +243,37 @@ export function AuditLogViewer({ auditLogs = [], loading = false, onRefresh, lan
   );
 }
 
+/**
+ * Safely inserts an audit log entry for settings changes into Supabase audit_logs.
+ * Ensures restaurant_id is guaranteed before the request fires, aborting if undefined.
+ */
+export async function logSettingsAudit(supabaseClient, restaurant, { oldValue, newValue, userName = 'Admin', action = 'UPDATE_SETTINGS', entity = 'restaurant_settings' } = {}) {
+  const restaurantId = restaurant?.id || (typeof restaurant === 'string' ? restaurant : null);
+  if (!restaurantId || !supabaseClient) {
+    console.warn('Aborting audit log: restaurant_id or supabase client is undefined');
+    return false;
+  }
+
+  try {
+    const { error } = await supabaseClient.from('audit_logs').insert({
+      restaurant_id: restaurantId,
+      user_name: userName,
+      action,
+      entity,
+      old_value: oldValue,
+      new_value: newValue
+    });
+    if (error) {
+      console.warn('Supabase audit_logs insert note:', error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error('Failed to write audit log:', err);
+    return false;
+  }
+}
+
 export { PaymentVerificationSettings as default };
 
 

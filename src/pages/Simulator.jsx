@@ -114,7 +114,7 @@ export default function Simulator() {
       badge: `Table ${tableNumber || '1'}`,
       badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
       icon: UtensilsCrossed,
-      src: `/menu?table=${tableNumber || '1'}`,
+      src: `/bole/menu?table=${tableNumber || '1'}`,
       description: 'Browses digital menu, places table order, calls waiter',
       pin: null
     },
@@ -125,7 +125,7 @@ export default function Simulator() {
       badge: 'Waitstaff',
       badgeColor: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
       icon: UserCheck,
-      src: '/waiter',
+      src: '/bole/waiter',
       description: 'Accepts orders, serves tables, marks orders ready',
       pin: 'Ahmed Yasir (No PIN)'
     },
@@ -136,7 +136,7 @@ export default function Simulator() {
       badge: 'Live KDS',
       badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
       icon: ChefHat,
-      src: '/kitchen',
+      src: '/bole/kitchen',
       description: 'Live order tickets, preparation timer, station sync',
       pin: 'q q (No PIN)'
     },
@@ -147,7 +147,7 @@ export default function Simulator() {
       badge: 'Checkout',
       badgeColor: 'bg-purple-500/20 text-purple-300 border-purple-500/30',
       icon: CreditCard,
-      src: '/cashier',
+      src: '/bole/cashier',
       description: 'Table bill settlement, cash & card split payments',
       pin: 'almaz s (No PIN)'
     },
@@ -158,7 +158,7 @@ export default function Simulator() {
       badge: 'Management',
       badgeColor: 'bg-orange-500/20 text-orange-300 border-orange-500/30',
       icon: ShieldCheck,
-      src: '/admin',
+      src: '/bole/admin',
       description: 'Live revenue counters, analytics, menu & staff editor',
       pin: '2244'
     }
@@ -363,7 +363,7 @@ export default function Simulator() {
                           />
                         </div>
                       </div>
-                      <span className="text-[10px] text-slate-500 font-mono">/menu?table={tableNumber || '1'}</span>
+                      <span className="text-[10px] text-slate-500 font-mono">/bole/menu?table={tableNumber || '1'}</span>
                     </div>
                   ) : (
                     <>
@@ -429,7 +429,7 @@ export default function Simulator() {
                   {device.id === 'customer' ? (
                     <iframe
                       key={`${deviceKeys[device.id]}-${tableNumber}`}
-                      src={`/menu?table=${tableNumber || '1'}`}
+                      src={`/bole/menu?table=${tableNumber || '1'}`}
                       className="w-full h-full border-none bg-white"
                       title="Customer View"
                       loading="eager"

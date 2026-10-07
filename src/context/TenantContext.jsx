@@ -67,7 +67,15 @@ export const TenantLayout = ({ defaultSlug = 'bole' }) => {
     let targetSlug = slug;
     if (!targetSlug || reservedRoutes.includes(String(targetSlug).toLowerCase())) {
       const searchParams = new URLSearchParams(window.location.search);
-      targetSlug = searchParams.get('restaurant') || searchParams.get('slug') || defaultSlug || 'bole';
+      targetSlug = searchParams.get('restaurant') || searchParams.get('slug') || defaultSlug || null;
+    }
+
+    if (!targetSlug) {
+      setRestaurant(null);
+      setNotFound(true);
+      setError('RESTAURANT_NOT_FOUND');
+      setLoading(false);
+      return;
     }
 
     setLoading(true);
