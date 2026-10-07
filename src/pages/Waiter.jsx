@@ -353,18 +353,25 @@ export default function Waiter() {
     if (!tableNo || !restaurant?.id) return;
 
     try {
+      const currentStaff = staff;
+      const activeStaffPin = currentStaff?.sessionPin;
+      if (!activeStaffPin) {
+        alert(lang === 'am' ? 'የይለፍ ቃል ክፍለ ጊዜ አልቋል። እባክዎ እንደገና ይግቡ።' : 'Session expired. Please re-authenticate.');
+        handleLogout();
+        return;
+      }
+
       const tableOrders = orders.filter(
         o => String(o.table_number) === String(tableNo) &&
         ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)
       );
       const detectedMethod = (tableOrders.find(o => o.payment_method)?.payment_method || 'cash').trim().toLowerCase();
-      const activeStaffPin = localStorage.getItem(`staff_pin_${restaurant.id}`) || staff?.pin || restaurant?.admin_pin || '';
 
       const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
         p_restaurant_id: restaurant.id,
         p_table_number: parseInt(tableNo, 10),
         p_payment_method: detectedMethod,
-        p_settled_by_name: staff?.name || 'Waiter',
+        p_settled_by_name: currentStaff?.name || 'Waiter',
         p_staff_pin: activeStaffPin,
         p_shift_id: null
       });
@@ -431,15 +438,22 @@ export default function Waiter() {
         }
       }
 
+      const currentStaff = staff;
+      const activeStaffPin = currentStaff?.sessionPin;
+      if (!activeStaffPin) {
+        alert(lang === 'am' ? 'የይለፍ ቃል ክፍለ ጊዜ አልቋል። እባክዎ እንደገና ይግቡ።' : 'Session expired. Please re-authenticate.');
+        handleLogout();
+        return;
+      }
+
       const finalPaymentMethod = (paymentMethod || 'cash').trim().toLowerCase();
       const isCash = finalPaymentMethod === 'cash';
-      const activeStaffPin = localStorage.getItem(`staff_pin_${restaurant.id}`) || staff?.pin || restaurant?.admin_pin || '';
 
       const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
         p_restaurant_id: restaurant.id,
         p_table_number: parseInt(activePaymentTable, 10),
         p_payment_method: finalPaymentMethod,
-        p_settled_by_name: staff?.name || 'Waiter',
+        p_settled_by_name: currentStaff?.name || 'Waiter',
         p_staff_pin: activeStaffPin,
         p_shift_id: null
       });

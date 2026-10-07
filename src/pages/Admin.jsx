@@ -453,7 +453,7 @@ function AdminLogin({ restaurant, onLogin, lang, setLang }) {
       setFailedAttempts(0);
       localStorage.removeItem(lockKey);
       setLockoutSeconds(0);
-      onLogin(loggedInUser);
+      onLogin({ ...loggedInUser, sessionPin: entered });
     } else {
       setFailedAttempts(prev => {
         const newCount = prev + 1;

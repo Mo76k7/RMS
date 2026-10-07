@@ -670,7 +670,7 @@ const App = () => {
           event: '*',
           schema: 'public',
           table: 'orders',
-          filter: `restaurant_id=eq.${restaurant.id}`,
+          filter: `restaurant_id=eq.${restaurant.id}&table_number=eq.${tableNumber}`,
         },
         (payload) => {
           const statusMap = { pending: 0, preparing: 1, ready: 2, served: 3 };
@@ -696,78 +696,74 @@ const App = () => {
 
           if (payload.eventType === 'INSERT') {
             const newOrder = payload.new;
-            if (String(newOrder?.table_number) === String(tableNumber)) {
-              if (newOrder.status !== 'cancelled' && newOrder.status !== 'completed' && newOrder.payment_status !== 'paid') {
-                const formatted = formatOrder(newOrder);
-                setOrders((prev) => {
-                  if (prev.some((o) => o.id === formatted.id)) return prev;
-                  return [...prev, formatted];
-                });
-                setKitchenStatusMap((prev) => ({
-                  ...prev,
-                  [newOrder.id]: formatted.status,
-                }));
-              }
+            if (newOrder?.status !== 'cancelled' && newOrder?.status !== 'completed' && newOrder?.payment_status !== 'paid') {
+              const formatted = formatOrder(newOrder);
+              setOrders((prev) => {
+                if (prev.some((o) => o.id === formatted.id)) return prev;
+                return [...prev, formatted];
+              });
+              setKitchenStatusMap((prev) => ({
+                ...prev,
+                [newOrder.id]: formatted.status,
+              }));
             }
           } else if (payload.eventType === 'UPDATE') {
             const updated = payload.new;
-            if (String(updated?.table_number) === String(tableNumber)) {
-              if (updated.payment_status === 'paid') {
-                if (restaurant?.id) {
-                  sessionStorage.removeItem(`rms_table_${restaurant.id}`);
-                }
-                setPayment((prev) => ({ ...prev, status: 'paid' }));
-                setPaymentVerificationType('success');
-                setShowPaymentVerification(true);
-                setBillCallSent(false);
-                setHasActiveBillCall(false);
-                setWaiterPaymentNotified(false);
-                showToast(
-                  lang === 'am' ? 'ክፍያዎ በካሸሩ ተረጋግጧል! እናመሰግናለን።' : 'Payment confirmed by cashier! Thank you.',
-                  'success',
-                  5000
-                );
-              } else if (updated.payment_status === 'rejected') {
-                setPayment((prev) => ({
-                  ...prev,
-                  status: 'rejected',
-                  rejectionReason: updated.rejection_reason || ''
-                }));
-                setPaymentVerificationType('rejected');
-                setShowPaymentVerification(true);
-                setBillCallSent(false);
-                setHasActiveBillCall(false);
-                setWaiterPaymentNotified(false);
-                showToast(
-                  lang === 'am'
-                    ? `ክፍያ ውድቅ ተደርጓል: ${updated.rejection_reason || 'እባክዎ እንደገና ይሞክሩ'}`
-                    : `Payment rejected: ${updated.rejection_reason || 'Please try again'}`,
-                  'error',
-                  6000
-                );
+            if (updated?.payment_status === 'paid') {
+              if (restaurant?.id) {
+                sessionStorage.removeItem(`rms_table_${restaurant.id}`);
               }
-
-              if (updated.status === 'cancelled' || updated.status === 'completed' || updated.payment_status === 'paid') {
-                setOrders((prev) => prev.filter((o) => o.id !== updated.id));
-                setKitchenStatusMap((prev) => {
-                  const copy = { ...prev };
-                  delete copy[updated.id];
-                  return copy;
-                });
-                return;
-              }
-
-              const formatted = formatOrder(updated);
-              setOrders((prev) => prev.map((o) => (o.id === updated.id ? formatted : o)));
-
-              setKitchenStatusMap((prev) => ({
+              setPayment((prev) => ({ ...prev, status: 'paid' }));
+              setPaymentVerificationType('success');
+              setShowPaymentVerification(true);
+              setBillCallSent(false);
+              setHasActiveBillCall(false);
+              setWaiterPaymentNotified(false);
+              showToast(
+                lang === 'am' ? 'ክፍያዎ በካሸሩ ተረጋግጧል! እናመሰግናለን።' : 'Payment confirmed by cashier! Thank you.',
+                'success',
+                5000
+              );
+            } else if (updated?.payment_status === 'rejected') {
+              setPayment((prev) => ({
                 ...prev,
-                [updated.id]: statusMap[updated.status] ?? 0,
+                status: 'rejected',
+                rejectionReason: updated.rejection_reason || ''
               }));
+              setPaymentVerificationType('rejected');
+              setShowPaymentVerification(true);
+              setBillCallSent(false);
+              setHasActiveBillCall(false);
+              setWaiterPaymentNotified(false);
+              showToast(
+                lang === 'am'
+                  ? `ክፍያ ውድቅ ተደርጓል: ${updated.rejection_reason || 'እባክዎ እንደገና ይሞክሩ'}`
+                  : `Payment rejected: ${updated.rejection_reason || 'Please try again'}`,
+                'error',
+                6000
+              );
+            }
 
-              if (updated.status === 'ready') {
-                showToast('Order is ready to be served!', 'success');
-              }
+            if (updated?.status === 'cancelled' || updated?.status === 'completed' || updated?.payment_status === 'paid') {
+              setOrders((prev) => prev.filter((o) => o.id !== updated.id));
+              setKitchenStatusMap((prev) => {
+                const copy = { ...prev };
+                delete copy[updated.id];
+                return copy;
+              });
+              return;
+            }
+
+            const formatted = formatOrder(updated);
+            setOrders((prev) => prev.map((o) => (o.id === updated.id ? formatted : o)));
+
+            setKitchenStatusMap((prev) => ({
+              ...prev,
+              [updated.id]: statusMap[updated.status] ?? 0,
+            }));
+
+            if (updated?.status === 'ready') {
+              showToast('Order is ready to be served!', 'success');
             }
           } else if (payload.eventType === 'DELETE') {
             if (payload.old?.id) {
@@ -792,26 +788,23 @@ const App = () => {
           event: '*',
           schema: 'public',
           table: 'table_calls',
-          filter: `restaurant_id=eq.${restaurant.id}`,
+          filter: `restaurant_id=eq.${restaurant.id}&table_number=eq.${tableNumber}`,
         },
         (payload) => {
-          const recTable = String(payload.new?.table_number ?? payload.old?.table_number ?? '');
-          if (recTable === String(tableNumber)) {
-            if (payload.eventType === 'INSERT') {
-              if (payload.new?.status === 'pending' && (payload.new?.call_type === 'bill' || payload.new?.type === 'payment_ready')) {
-                setHasActiveBillCall(true);
-              }
-            } else if (payload.eventType === 'UPDATE') {
-              if (payload.new?.status === 'resolved' || payload.new?.status === 'completed') {
-                setHasActiveBillCall(false);
-                setBillCallSent(false);
-                setWaiterPaymentNotified(false);
-              }
-            } else if (payload.eventType === 'DELETE') {
+          if (payload.eventType === 'INSERT') {
+            if (payload.new?.status === 'pending' && (payload.new?.call_type === 'bill' || payload.new?.type === 'payment_ready')) {
+              setHasActiveBillCall(true);
+            }
+          } else if (payload.eventType === 'UPDATE') {
+            if (payload.new?.status === 'resolved' || payload.new?.status === 'completed') {
               setHasActiveBillCall(false);
               setBillCallSent(false);
               setWaiterPaymentNotified(false);
             }
+          } else if (payload.eventType === 'DELETE') {
+            setHasActiveBillCall(false);
+            setBillCallSent(false);
+            setWaiterPaymentNotified(false);
           }
         }
       )

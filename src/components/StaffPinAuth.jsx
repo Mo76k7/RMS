@@ -157,13 +157,17 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
         return;
       }
 
-      // On success, store local session and proceed
-      localStorage.setItem(`staff_pin_${restaurant.id}`, enteredPin);
+      // On success, store local session profile and pass secure in-memory sessionPin
       const staffPayload = (data && typeof data === 'object' && data.staff) ? data.staff : selectedStaff;
+      const authenticatedStaff = { ...selectedStaff, ...staffPayload, sessionPin: enteredPin };
       localStorage.setItem(`current_${role || requiredRole}_staff`, JSON.stringify(staffPayload));
       localStorage.removeItem(lockoutKey);
       setFailedAttempts(0);
-      onSuccess(selectedStaff);
+      if (onAuthenticated) {
+        onAuthenticated(authenticatedStaff);
+      } else if (onSuccess) {
+        onSuccess(authenticatedStaff);
+      }
     } catch (err) {
       console.error('RPC error:', err);
       setError('Authentication service error');

@@ -305,14 +305,22 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         updated_at: new Date().toISOString()
       };
 
+    const currentStaff = staff;
+    const activeStaffPin = currentStaff?.sessionPin;
+    if (!activeStaffPin) {
+      alert(lang === 'am' ? 'የይለፍ ቃል ክፍለ ጊዜ አልቋል። እባክዎ እንደገና ይግቡ።' : 'Session expired. Please re-authenticate.');
+      localStorage.removeItem('current_cashier_staff');
+      setStaff(null);
+      return;
+    }
+
     const targetOrders = unpaidOrders.filter(o => String(o.table_number) === String(tableNo));
-    const activeStaffPin = localStorage.getItem(`staff_pin_${restaurant.id}`) || staff?.pin || restaurant?.admin_pin || '';
 
     const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
       p_restaurant_id: restaurant.id,
       p_table_number: parseInt(tableNo, 10),
       p_payment_method: finalPaymentMethod,
-      p_settled_by_name: staff?.name || 'Cashier',
+      p_settled_by_name: currentStaff?.name || 'Cashier',
       p_staff_pin: activeStaffPin,
       p_shift_id: activeShift?.id || null
     });
@@ -362,16 +370,24 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     if (isSettling || !restaurant?.id) return;
     setIsSettling(true);
     try {
+      const currentStaff = staff;
+      const activeStaffPin = currentStaff?.sessionPin;
+      if (!activeStaffPin) {
+        alert(lang === 'am' ? 'የይለፍ ቃል ክፍለ ጊዜ አልቋል። እባክዎ እንደገና ይግቡ።' : 'Session expired. Please re-authenticate.');
+        localStorage.removeItem('current_cashier_staff');
+        setStaff(null);
+        return;
+      }
+
       const targetOrder = verifyOrders.find(o => o.id === orderId);
       const finalPaymentMethod = (targetOrder?.payment_method || 'cash').trim().toLowerCase();
-      const activeStaffPin = localStorage.getItem(`staff_pin_${restaurant.id}`) || staff?.pin || restaurant?.admin_pin || '';
       const orderTable = targetOrder?.table_number ? parseInt(targetOrder.table_number, 10) : 1;
 
       const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
         p_restaurant_id: restaurant.id,
         p_table_number: orderTable,
         p_payment_method: finalPaymentMethod,
-        p_settled_by_name: staff?.name || 'Cashier',
+        p_settled_by_name: currentStaff?.name || 'Cashier',
         p_staff_pin: activeStaffPin,
         p_shift_id: activeShift?.id || null
       });
@@ -434,14 +450,22 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     if (approved) {
       setIsSettling(true);
       try {
+        const currentStaff = staff;
+        const activeStaffPin = currentStaff?.sessionPin;
+        if (!activeStaffPin) {
+          alert(lang === 'am' ? 'የይለፍ ቃል ክፍለ ጊዜ አልቋል። እባክዎ እንደገና ይግቡ።' : 'Session expired. Please re-authenticate.');
+          localStorage.removeItem('current_cashier_staff');
+          setStaff(null);
+          return;
+        }
+
         const finalPaymentMethod = (sampleOrder?.payment_method || 'cash').trim().toLowerCase();
-        const activeStaffPin = localStorage.getItem(`staff_pin_${restaurant.id}`) || staff?.pin || restaurant?.admin_pin || '';
 
         const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
           p_restaurant_id: restaurant.id,
           p_table_number: parseInt(tableNo, 10),
           p_payment_method: finalPaymentMethod,
-          p_settled_by_name: staff?.name || 'Cashier',
+          p_settled_by_name: currentStaff?.name || 'Cashier',
           p_staff_pin: activeStaffPin,
           p_shift_id: activeShift?.id || null
         });
@@ -516,12 +540,17 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     if (!activeShift || !restaurant?.id || !staff) return;
     setEndShiftError('');
 
-    // PIN verification if staff has a PIN
-    if (staff.pin && String(staff.pin).trim() !== '') {
-      if (signoffPinInput.trim() !== String(staff.pin).trim()) {
-        setEndShiftError(lang === 'am' ? 'የገንዘብ ተቀባይ ሚስጥር ቁጥር (PIN) የተሳሳተ ነው!' : 'Incorrect Cashier PIN. Please enter your valid PIN to close shift.');
-        return;
-      }
+    // Secure server-side PIN verification to close shift
+    const currentStaff = staff;
+    const { data: pinData, error: pinError } = await supabase.rpc('verify_staff_credentials', {
+      p_restaurant_id: restaurant.id,
+      p_staff_id: currentStaff.id,
+      p_pin: signoffPinInput?.trim() || ''
+    });
+
+    if (pinError || !pinData?.success) {
+      setEndShiftError(lang === 'am' ? 'የገንዘብ ተቀባይ ሚስጥር ቁጥር (PIN) የተሳሳተ ነው!' : 'Invalid PIN. Cannot close shift.');
+      return;
     }
 
     if (countedCashInput === '' || isNaN(Number(countedCashInput))) {
