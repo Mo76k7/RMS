@@ -1277,6 +1277,37 @@ const App = () => {
     await submitCallOnlyPayment();
   }, [restaurant?.id, tableNumber, payment.method, customerPaymentVerification, submitCallOnlyPayment, lang, showToast]);
 
+  const handleReceiptUpload = async (file) => {
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    const maxSize = 5 * 1024 * 1024; // 5 MB
+
+    if (!allowedTypes.includes(file.type)) {
+      alert('Please upload a valid image file (JPG, PNG, or WebP).');
+      return;
+    }
+
+    if (file.size > maxSize) {
+      alert('File size exceeds 5 MB. Please choose a smaller photo.');
+      return;
+    }
+
+    // Generate non-colliding file path scoped by restaurant and timestamp
+    const fileExt = file.name.split('.').pop();
+    const filePath = `${restaurant.id}/${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
+
+    const { data, error } = await supabase.storage
+      .from('payment-receipts')
+      .upload(filePath, file);
+
+    if (error) {
+      console.error('Failed to upload receipt:', error);
+      alert('Upload failed: ' + error.message);
+      return;
+    }
+
+    return data.path;
+  };
+
   const handleSubmitReceiptProof = useCallback(async () => {
     if (!restaurant?.id || !tableNumber) return;
     if (!payment.method) {
@@ -1300,22 +1331,15 @@ const App = () => {
     try {
       let receiptUrl = null;
       if (proofReceiptFile) {
-        try {
-          const fileExt = proofReceiptFile.name.split('.').pop() || 'jpg';
-          const fileName = `cust-receipt-${restaurant.id}-${tableNumber}-${Date.now()}.${fileExt}`;
-          const { data: uploadData, error: uploadErr } = await supabase.storage
-            .from('payment-receipts')
-            .upload(fileName, proofReceiptFile, { upsert: true });
-
-          if (!uploadErr && uploadData) {
-            const { data: publicData } = supabase.storage
-              .from('payment-receipts')
-              .getPublicUrl(fileName);
-            receiptUrl = publicData?.publicUrl || null;
-          }
-        } catch (uploadEx) {
-          console.warn('Storage upload warning:', uploadEx);
+        const uploadedPath = await handleReceiptUpload(proofReceiptFile);
+        if (!uploadedPath) {
+          setIsSubmittingProof(false);
+          return;
         }
+        const { data: publicData } = supabase.storage
+          .from('payment-receipts')
+          .getPublicUrl(uploadedPath);
+        receiptUrl = publicData?.publicUrl || uploadedPath;
       }
 
       const tipAmount = Number(payment.tip || 0);
@@ -1752,6 +1776,21 @@ function ReceiptProofDrawer({
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (file) {
+      const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+      const maxSize = 5 * 1024 * 1024; // 5 MB
+
+      if (!allowedTypes.includes(file.type)) {
+        alert('Please upload a valid image file (JPG, PNG, or WebP).');
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
+      }
+
+      if (file.size > maxSize) {
+        alert('File size exceeds 5 MB. Please choose a smaller photo.');
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
+      }
+
       setProofReceiptFile(file);
       const previewUrl = URL.createObjectURL(file);
       setProofReceiptPreview(previewUrl);

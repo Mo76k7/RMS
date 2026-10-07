@@ -1361,8 +1361,16 @@ function MenuQRStudio({ restaurant, categories = [], menuItems = [], onUpdate, l
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      alert(lang === 'am' ? 'እባክዎ ትክክለኛ የምስል ፋይል ይምረጡ' : 'Please select a valid image file');
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    const maxSize = 5 * 1024 * 1024; // 5 MB
+
+    if (!allowedTypes.includes(file.type)) {
+      alert('Please upload a valid image file (JPG, PNG, or WebP).');
+      return;
+    }
+
+    if (file.size > maxSize) {
+      alert('File size exceeds 5 MB. Please choose a smaller photo.');
       return;
     }
 
@@ -4456,8 +4464,16 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
     const file = e.target.files?.[0];
     if (!file || !restaurant?.id) return;
     
-    if (!file.type.startsWith('image/')) {
-      alert(lang === 'am' ? 'እባክዎ ትክክለኛ የምስል ፋይል ይምረጡ' : 'Please select a valid image file');
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    const maxSize = 5 * 1024 * 1024; // 5 MB
+
+    if (!allowedTypes.includes(file.type)) {
+      alert('Please upload a valid image file (JPG, PNG, or WebP).');
+      return;
+    }
+
+    if (file.size > maxSize) {
+      alert('File size exceeds 5 MB. Please choose a smaller photo.');
       return;
     }
 
@@ -4488,6 +4504,20 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
   const handleHeroUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file || !restaurant?.id) return;
+
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    const maxSize = 5 * 1024 * 1024; // 5 MB
+
+    if (!allowedTypes.includes(file.type)) {
+      alert('Please upload a valid image file (JPG, PNG, or WebP).');
+      return;
+    }
+
+    if (file.size > maxSize) {
+      alert('File size exceeds 5 MB. Please choose a smaller photo.');
+      return;
+    }
+
     setUploadingHero(true);
     try {
       const fileExt = file.name.split('.').pop();
