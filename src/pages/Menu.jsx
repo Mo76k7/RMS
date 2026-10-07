@@ -1187,6 +1187,7 @@ const App = () => {
   }, [orders, payment.tip]);
 
   const submitCallOnlyPayment = useCallback(async () => {
+    if (!restaurant?.id || !tableNumber) return;
     setIsSubmittingPayment(true);
     const selectedMethod = payment.method;
 
@@ -1206,7 +1207,8 @@ const App = () => {
             payment_method: selectedMethod,
             tip: tipAmount
           })
-          .eq('id', firstOrderId);
+          .eq('id', firstOrderId)
+          .eq('restaurant_id', restaurant.id);
 
         if (restOrderIds.length > 0) {
           await supabase
@@ -1216,7 +1218,8 @@ const App = () => {
               payment_method: selectedMethod,
               tip: 0
             })
-            .in('id', restOrderIds);
+            .in('id', restOrderIds)
+            .eq('restaurant_id', restaurant.id);
         }
       }
 
@@ -1335,7 +1338,8 @@ const App = () => {
             ...updatePayload,
             tip: tipAmount
           })
-          .eq('id', firstOrderId);
+          .eq('id', firstOrderId)
+          .eq('restaurant_id', restaurant.id);
 
         if (restOrderIds.length > 0) {
           await supabase
@@ -1344,7 +1348,8 @@ const App = () => {
               ...updatePayload,
               tip: 0
             })
-            .in('id', restOrderIds);
+            .in('id', restOrderIds)
+            .eq('restaurant_id', restaurant.id);
         }
       }
 

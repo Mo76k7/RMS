@@ -315,6 +315,14 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       .in('payment_status', ['unpaid', 'requested', 'rejected']);
 
     if (!error) {
+      // Resolve any pending table calls for this table
+      await supabase
+        .from('table_calls')
+        .update({ status: 'completed' })
+        .eq('restaurant_id', restaurant.id)
+        .eq('table_number', String(tableNo))
+        .eq('status', 'pending');
+
       setUnpaidOrders(prev => prev.filter(o => String(o.table_number) !== String(tableNo)));
       // Auto-print if enabled
       if (autoPrint && targetOrders.length > 0) {
@@ -364,6 +372,14 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         .eq('restaurant_id', restaurant.id);
 
       if (error) throw error;
+      if (targetOrder?.table_number) {
+        await supabase
+          .from('table_calls')
+          .update({ status: 'completed' })
+          .eq('restaurant_id', restaurant.id)
+          .eq('table_number', String(targetOrder.table_number))
+          .eq('status', 'pending');
+      }
       setVerifyOrders(prev => prev.filter(o => o.id !== orderId));
     } catch (err) {
       console.error('Error verifying receipt:', err);
@@ -440,6 +456,14 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       .in('payment_status', ['pending_verification', 'verifying', 'unpaid', 'requested']);
 
     if (!error) {
+      if (approved && tableNo) {
+        await supabase
+          .from('table_calls')
+          .update({ status: 'completed' })
+          .eq('restaurant_id', restaurant.id)
+          .eq('table_number', String(tableNo))
+          .eq('status', 'pending');
+      }
       setVerifyOrders(prev => prev.filter(o => String(o.table_number) !== String(tableNo)));
       if (approved) {
         if (sampleOrder && autoPrint) {
@@ -1982,6 +2006,10 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
   }
 
   const handleRecordOrder = async () => {
+    if (!restaurant?.id) {
+      alert(lang === 'am' ? 'የሬስቶራንት መረጃ አልተገኘም' : 'Restaurant information missing');
+      return;
+    }
     if (cartList.length === 0) {
       alert(lang === 'am' ? 'ቢያንስ አንድ ምግብ ይምረጡ' : 'Please add at least one menu item.');
       return;

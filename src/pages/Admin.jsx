@@ -4253,7 +4253,10 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
   }, [restaurant?.id]);
 
   const logSettingsChange = async (oldSettings, newSettings, staffName = adminName) => {
-    if (!restaurant?.id) return;
+    if (!restaurant?.id) {
+      console.warn('Aborting audit log: restaurant_id is undefined');
+      return;
+    }
 
     const newLogEntry = {
       id: 'log_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
@@ -4276,8 +4279,12 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
       console.warn('LocalStorage audit cache write notice:', e);
     }
 
-    // Persist to Supabase audit_logs
+    // Persist to Supabase audit_logs with guaranteed restaurant_id
     try {
+      if (!restaurant?.id) {
+        console.warn('Aborting Supabase audit_logs insert: restaurant_id is undefined');
+        return;
+      }
       const { error } = await supabase.from('audit_logs').insert({
         restaurant_id: restaurant.id,
         user_name: staffName,

@@ -319,7 +319,7 @@ export default function Waiter() {
   };
 
   const executeAcknowledgeCall = async () => {
-    if (!confirmAction?.payload) return;
+    if (!confirmAction?.payload || !restaurant?.id) return;
     const callId = confirmAction.payload;
     setConfirmAction(null);
     await supabase
@@ -417,7 +417,7 @@ export default function Waiter() {
   };
 
   const executePaymentSubmit = async () => {
-    if (!activePaymentTable) {
+    if (!activePaymentTable || !restaurant?.id) {
       setShowPaymentModal(false);
       return;
     }
