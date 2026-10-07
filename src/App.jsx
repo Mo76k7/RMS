@@ -141,14 +141,12 @@ export default function App() {
           {/* 2. Global Super Admin Route (Must be outside TenantLayout) */}
           <Route path="/super-admin" element={<SuperAdminPage />} />
 
-          {/* 3. Direct Un-scoped Pitch Routes (Loaded in Simulator Iframes) */}
-          <Route element={<TenantLayout defaultSlug="bole" />}>
-            <Route path="/menu" element={<MenuPage />} />
-            <Route path="/waiter" element={<WaiterPage />} />
-            <Route path="/cashier" element={<CashierPage />} />
-            <Route path="/kitchen" element={<KitchenPage />} />
-            <Route path="/admin" element={<AdminPage />} />
-          </Route>
+          {/* 3. Un-scoped Routes Redirect to Tenant Selector / Landing Page */}
+          <Route path="/menu" element={<Navigate to="/" replace />} />
+          <Route path="/waiter" element={<Navigate to="/" replace />} />
+          <Route path="/cashier" element={<Navigate to="/" replace />} />
+          <Route path="/kitchen" element={<Navigate to="/" replace />} />
+          <Route path="/admin" element={<Navigate to="/" replace />} />
 
           {/* 4. Tenant Scoped Routes */}
           <Route element={<TenantLayout />} path="/:slug">
