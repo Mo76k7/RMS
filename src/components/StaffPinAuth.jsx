@@ -30,17 +30,17 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
     const fetchStaff = async () => {
       setLoading(true);
       const { data, error } = await supabase
-        .from('staff')
-        .select('id, name, role, restaurant_id, pin')
+        .from('staff_directory')
+        .select('id, name, role, restaurant_id')
         .eq('restaurant_id', restaurant.id)
         .ilike('role', role);
 
       if (error) {
-        console.error('Error fetching staff from staff table:', error);
+        console.error('Error fetching staff from staff_directory:', error);
       } else if (data) {
         const staffWithIndicator = data.map(s => ({
           ...s,
-          has_pin: s.has_pin !== undefined ? s.has_pin : Boolean(s.pin && String(s.pin).trim() !== '')
+          has_pin: true
         }));
         setStaffList(staffWithIndicator);
       }
@@ -177,6 +177,7 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
         const staffPayload = (data && typeof data === 'object' && data.staff) ? data.staff : selectedStaff;
         setFailedAttempts(0);
         localStorage.removeItem(lockoutKey);
+        localStorage.setItem(`staff_pin_${restaurant.id}`, enteredPin);
         localStorage.setItem(`current_${role || requiredRole}_staff`, JSON.stringify(staffPayload));
         if (onSuccess) {
           onSuccess(staffPayload);

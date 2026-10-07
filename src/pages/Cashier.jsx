@@ -306,22 +306,30 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       };
 
     const targetOrders = unpaidOrders.filter(o => String(o.table_number) === String(tableNo));
+    const activeStaffPin = localStorage.getItem(`staff_pin_${restaurant.id}`) || staff?.pin || restaurant?.admin_pin || '';
 
-    const { error } = await supabase
-      .from('orders')
-      .update(updatePayload)
+    const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
+      p_restaurant_id: restaurant.id,
+      p_table_number: parseInt(tableNo, 10),
+      p_payment_method: finalPaymentMethod,
+      p_settled_by_name: staff?.name || 'Cashier',
+      p_staff_pin: activeStaffPin,
+      p_shift_id: activeShift?.id || null
+    });
+
+    if (error) {
+      console.error('Settlement rejected by server:', error);
+      alert(lang === 'am' ? `ክፍያ መመዝገብ አልተቻለም: ${error.message}` : `Settlement failed: ${error.message}`);
+      return;
+    }
+
+    // Resolve any pending table calls for this table
+    await supabase
+      .from('table_calls')
+      .update({ status: 'completed' })
       .eq('restaurant_id', restaurant.id)
-      .eq('table_number', tableNo)
-      .in('payment_status', ['unpaid', 'requested', 'rejected']);
-
-    if (!error) {
-      // Resolve any pending table calls for this table
-      await supabase
-        .from('table_calls')
-        .update({ status: 'completed' })
-        .eq('restaurant_id', restaurant.id)
-        .eq('table_number', String(tableNo))
-        .eq('status', 'pending');
+      .eq('table_number', String(tableNo))
+      .eq('status', 'pending');
 
       setUnpaidOrders(prev => prev.filter(o => String(o.table_number) !== String(tableNo)));
       // Auto-print if enabled
@@ -341,7 +349,6 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         };
         handlePrint(sampleOrder);
       }
-    }
     } catch (err) {
       console.error('Settlement error:', err);
     } finally {
@@ -357,21 +364,24 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     try {
       const targetOrder = verifyOrders.find(o => o.id === orderId);
       const finalPaymentMethod = (targetOrder?.payment_method || 'cash').trim().toLowerCase();
-      const { error } = await supabase
-        .from('orders')
-        .update({
-          status: 'completed',
-          payment_status: 'paid',
-          payment_method: finalPaymentMethod,
-          cashier_name: staff?.name || 'Cashier',
-          shift_id: activeShift?.id || null,
-          settled_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', orderId)
-        .eq('restaurant_id', restaurant.id);
+      const activeStaffPin = localStorage.getItem(`staff_pin_${restaurant.id}`) || staff?.pin || restaurant?.admin_pin || '';
+      const orderTable = targetOrder?.table_number ? parseInt(targetOrder.table_number, 10) : 1;
 
-      if (error) throw error;
+      const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
+        p_restaurant_id: restaurant.id,
+        p_table_number: orderTable,
+        p_payment_method: finalPaymentMethod,
+        p_settled_by_name: staff?.name || 'Cashier',
+        p_staff_pin: activeStaffPin,
+        p_shift_id: activeShift?.id || null
+      });
+
+      if (error) {
+        console.error('Settlement rejected by server:', error);
+        alert('Failed to approve receipt: ' + error.message);
+        return;
+      }
+
       if (targetOrder?.table_number) {
         await supabase
           .from('table_calls')
@@ -421,60 +431,72 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   const handleVerifyTable = async (tableNo, approved, sampleOrder = null) => {
     if (isSettling) return;
 
-    let updatePayload = {};
-
     if (approved) {
-      const finalPaymentMethod = (sampleOrder?.payment_method || 'cash').trim().toLowerCase();
-      updatePayload = {
-        status: 'completed',
-        payment_status: 'paid',
-        payment_method: finalPaymentMethod,
-        cashier_name: staff?.name || 'Cashier',
-        shift_id: activeShift?.id || null,
-        settled_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      };
-    } else {
-      const reason = window.prompt(lang === 'am' ? "የክፍያ ውድቅ ማድረጊያ ምክንያት:" : "Reason for rejecting receipt (e.g., Invalid transaction ID, wrong amount):");
-      if (reason === null) return; // User cancelled prompt
+      setIsSettling(true);
+      try {
+        const finalPaymentMethod = (sampleOrder?.payment_method || 'cash').trim().toLowerCase();
+        const activeStaffPin = localStorage.getItem(`staff_pin_${restaurant.id}`) || staff?.pin || restaurant?.admin_pin || '';
 
-      updatePayload = {
-        payment_status: 'rejected',
-        rejection_reason: reason || 'Receipt verification failed',
-        updated_at: new Date().toISOString()
-      };
+        const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
+          p_restaurant_id: restaurant.id,
+          p_table_number: parseInt(tableNo, 10),
+          p_payment_method: finalPaymentMethod,
+          p_settled_by_name: staff?.name || 'Cashier',
+          p_staff_pin: activeStaffPin,
+          p_shift_id: activeShift?.id || null
+        });
+
+        if (error) {
+          console.error('Settlement rejected by server:', error);
+          alert('Verification approval failed: ' + error.message);
+          return;
+        }
+
+        if (tableNo) {
+          await supabase
+            .from('table_calls')
+            .update({ status: 'completed' })
+            .eq('restaurant_id', restaurant.id)
+            .eq('table_number', String(tableNo))
+            .eq('status', 'pending');
+        }
+        setVerifyOrders(prev => prev.filter(o => String(o.table_number) !== String(tableNo)));
+        if (sampleOrder && autoPrint) {
+          handlePrint({ ...sampleOrder, shift_id: activeShift?.id || null });
+        }
+      } catch (err) {
+        console.error('Verification error:', err);
+      } finally {
+        setIsSettling(false);
+      }
+      return;
     }
+
+    const reason = window.prompt(lang === 'am' ? "የክፍያ ውድቅ ማድረጊያ ምክንያት:" : "Reason for rejecting receipt (e.g., Invalid transaction ID, wrong amount):");
+    if (reason === null) return; // User cancelled prompt
 
     setIsSettling(true);
 
     try {
-      const { error } = await supabase
-      .from('orders')
-      .update(updatePayload)
-      .eq('restaurant_id', restaurant.id)
-      .eq('table_number', tableNo)
-      .in('payment_status', ['pending_verification', 'verifying', 'unpaid', 'requested']);
+      const updatePayload = {
+        payment_status: 'rejected',
+        rejection_reason: reason || 'Receipt verification failed',
+        updated_at: new Date().toISOString()
+      };
 
-    if (!error) {
-      if (approved && tableNo) {
-        await supabase
-          .from('table_calls')
-          .update({ status: 'completed' })
-          .eq('restaurant_id', restaurant.id)
-          .eq('table_number', String(tableNo))
-          .eq('status', 'pending');
-      }
-      setVerifyOrders(prev => prev.filter(o => String(o.table_number) !== String(tableNo)));
-      if (approved) {
-        if (sampleOrder && autoPrint) {
-          handlePrint({ ...sampleOrder, shift_id: activeShift?.id || null });
-        }
-      } else {
+      const { error } = await supabase
+        .from('orders')
+        .update(updatePayload)
+        .eq('restaurant_id', restaurant.id)
+        .eq('table_number', tableNo)
+        .in('payment_status', ['pending_verification', 'verifying', 'unpaid', 'requested']);
+
+      if (!error) {
+        setVerifyOrders(prev => prev.filter(o => String(o.table_number) !== String(tableNo)));
         alert(lang === 'am' ? `ክፍያ ውድቅ ተደርጓል (ጠረጴዛ ${tableNo})` : `Payment rejected for Table ${tableNo}`);
+      } else {
+        alert(`Verification action failed: ${error.message}`);
       }
-    } else {
-      alert(`Verification action failed: ${error.message}`);
-    }
     } catch (err) {
       console.error('Verification error:', err);
     } finally {

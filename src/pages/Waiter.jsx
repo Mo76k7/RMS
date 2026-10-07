@@ -358,22 +358,16 @@ export default function Waiter() {
         ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)
       );
       const detectedMethod = (tableOrders.find(o => o.payment_method)?.payment_method || 'cash').trim().toLowerCase();
+      const activeStaffPin = localStorage.getItem(`staff_pin_${restaurant.id}`) || staff?.pin || restaurant?.admin_pin || '';
 
-      const updatePayload = {
-        status: 'completed',
-        payment_status: 'paid',
-        payment_method: detectedMethod,
-        collected_by_waiter: staff?.name || 'Waiter',
-        settled_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      };
-
-      const { error } = await supabase
-        .from('orders')
-        .update(updatePayload)
-        .eq('restaurant_id', restaurant.id)
-        .eq('table_number', tableNo)
-        .in('payment_status', ['unpaid', 'requested', 'rejected', 'pending_verification']);
+      const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
+        p_restaurant_id: restaurant.id,
+        p_table_number: parseInt(tableNo, 10),
+        p_payment_method: detectedMethod,
+        p_settled_by_name: staff?.name || 'Waiter',
+        p_staff_pin: activeStaffPin,
+        p_shift_id: null
+      });
 
       if (error) {
         console.error('Error in quick settle:', error);
@@ -439,6 +433,36 @@ export default function Waiter() {
 
       const finalPaymentMethod = (paymentMethod || 'cash').trim().toLowerCase();
       const isCash = finalPaymentMethod === 'cash';
+      const activeStaffPin = localStorage.getItem(`staff_pin_${restaurant.id}`) || staff?.pin || restaurant?.admin_pin || '';
+
+      const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
+        p_restaurant_id: restaurant.id,
+        p_table_number: parseInt(activePaymentTable, 10),
+        p_payment_method: finalPaymentMethod,
+        p_settled_by_name: staff?.name || 'Waiter',
+        p_staff_pin: activeStaffPin,
+        p_shift_id: null
+      });
+
+      if (error) {
+        console.error('Error submitting payment verification:', error);
+        alert(lang === 'am' ? `ክፍያ መላክ አልተቻለም: ${error.message}` : `Payment settlement failed: ${error.message}`);
+        return;
+      }
+
+      // Optionally attach receipt_url / payment_reference if present
+      if (receiptUrl || (!isCash && paymentReference.trim())) {
+        await supabase
+          .from('orders')
+          .update({
+            ...(receiptUrl ? { receipt_url: receiptUrl } : {}),
+            ...(!isCash && paymentReference.trim() ? { payment_reference: paymentReference.trim() } : {})
+          })
+          .eq('restaurant_id', restaurant.id)
+          .eq('table_number', activePaymentTable)
+          .eq('payment_status', 'paid');
+      }
+
       const updatePayload = {
         status: 'completed',
         payment_status: 'paid',
@@ -456,25 +480,13 @@ export default function Waiter() {
         updatePayload.receipt_url = receiptUrl;
       }
 
-      // Update ALL unpaid/requested/pending_verification orders for this table at once (multi-round settlement)
-      const { error } = await supabase
-        .from('orders')
-        .update(updatePayload)
+      // Resolve calls for this table
+      await supabase
+        .from('table_calls')
+        .update({ status: 'completed' })
         .eq('restaurant_id', restaurant.id)
-        .eq('table_number', activePaymentTable)
-        .in('payment_status', ['unpaid', 'requested', 'rejected', 'pending_verification']);
-
-      if (error) {
-        console.error('Error submitting payment verification:', error);
-        alert(lang === 'am' ? `ክፍያ መላክ አልተቻለም: ${error.message}` : `Payment settlement failed: ${error.message}`);
-      } else {
-        // Resolve calls for this table
-        await supabase
-          .from('table_calls')
-          .update({ status: 'completed' })
-          .eq('restaurant_id', restaurant.id)
-          .eq('table_number', String(activePaymentTable))
-          .eq('status', 'pending');
+        .eq('table_number', String(activePaymentTable))
+        .eq('status', 'pending');
 
         // Optimistically update all matching orders in local state
         setOrders(prev => prev.map(o =>
@@ -491,7 +503,6 @@ export default function Waiter() {
         } catch (e) {}
 
         alert(lang === 'am' ? 'ጠረጴዛው በሚገባ ተዘግቷል!' : 'Table settled and marked as paid.');
-      }
     } catch (err) {
       console.error('Payment submission exception:', err);
     } finally {
