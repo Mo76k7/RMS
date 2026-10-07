@@ -17,7 +17,7 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
   const [selectedStaff, setSelectedStaff] = useState(null);
   const [showPinPad, setShowPinPad] = useState(false);
   const [pin, setPin] = useState('');
-  const [error, setError] = useState(false);
+  const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [loading, setLoading] = useState(false);
   const [failedAttempts, setFailedAttempts] = useState(0);
@@ -78,38 +78,11 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
     }
   }, [lockoutSeconds]);
 
-  const handleFailedAttempt = () => {
-    setError(true);
-    setFailedAttempts((prev) => {
-      const newCount = prev + 1;
-      if (newCount >= 5) {
-        const unlockTime = Date.now() + 60 * 1000;
-        localStorage.setItem(lockoutKey, unlockTime.toString());
-        setLockoutSeconds(60);
-        setToast(lang === 'am' ? 'ብዙ ሙከራዎች. ለ 60 ሰከንድ ታግዷል.' : 'Too many attempts. Locked for 60s.');
-        return 0;
-      } else {
-        setLockoutSeconds(0);
-        setToast(
-          lang === 'am'
-            ? `የተሳሳተ ፒን! ${5 - newCount} ሙከራዎች ቀርተዋል።`
-            : `Incorrect PIN. ${5 - newCount} attempts remaining.`
-        );
-        return newCount;
-      }
-    });
-
-    setTimeout(() => {
-      setError(false);
-      setPin(''); // Reset PIN buffer on failure so they can immediately re-enter
-      setToast('');
-    }, 1500);
-  };
 
   const handleSelectStaff = async (member) => {
     setSelectedStaff(member);
     setPin('');
-    setError(false);
+    setError('');
 
     setLoading(true);
     try {
@@ -163,31 +136,37 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
     const enteredPin = String(pinToTest).trim();
 
     try {
-      const { data, error } = await supabase.rpc('verify_staff_pin', {
+      const { data, error } = await supabase.rpc('verify_staff_credentials', {
         p_restaurant_id: restaurant.id,
         p_staff_id: selectedStaff.id,
         p_pin: enteredPin
       });
 
       if (error) {
-        console.error('RPC error verifying staff pin:', error);
+        setError('Authentication service error');
+        return;
       }
 
-      if (data?.success || data === true) {
-        const staffPayload = (data && typeof data === 'object' && data.staff) ? data.staff : selectedStaff;
-        setFailedAttempts(0);
-        localStorage.removeItem(lockoutKey);
-        localStorage.setItem(`staff_pin_${restaurant.id}`, enteredPin);
-        localStorage.setItem(`current_${role || requiredRole}_staff`, JSON.stringify(staffPayload));
-        if (onSuccess) {
-          onSuccess(staffPayload);
+      if (!data?.success) {
+        if (data?.error === 'LOCKED') {
+          setError('Terminal locked due to too many failed attempts. Try again in 15 minutes.');
+        } else {
+          setError(`Incorrect PIN. ${data?.remaining_attempts ?? 0} attempts remaining.`);
         }
-      } else {
-        handleFailedAttempt();
+        setPin('');
+        return;
       }
+
+      // On success, store local session and proceed
+      localStorage.setItem(`staff_pin_${restaurant.id}`, enteredPin);
+      const staffPayload = (data && typeof data === 'object' && data.staff) ? data.staff : selectedStaff;
+      localStorage.setItem(`current_${role || requiredRole}_staff`, JSON.stringify(staffPayload));
+      localStorage.removeItem(lockoutKey);
+      setFailedAttempts(0);
+      onSuccess(selectedStaff);
     } catch (err) {
-      console.error('RPC failed:', err);
-      handleFailedAttempt();
+      console.error('RPC error:', err);
+      setError('Authentication service error');
     } finally {
       setLoading(false);
     }
@@ -197,6 +176,7 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
 
   const handleNumpad = (num) => {
     if (lockoutSeconds > 0 || pin.length >= 4) return;
+    if (error) setError('');
     const fullPin = pin + String(num);
     setPin(fullPin);
     if (fullPin.length === 4) {
@@ -206,6 +186,7 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
 
   const handleBackspace = () => {
     if (lockoutSeconds > 0) return;
+    if (error) setError('');
     setPin(prev => prev.slice(0, -1));
   };
 
@@ -284,7 +265,7 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
       {/* Back Button */}
       <div className="absolute top-4 left-4 z-10">
         <button
-          onClick={() => { setSelectedStaff(null); setShowPinPad(false); setPin(''); }}
+          onClick={() => { setSelectedStaff(null); setShowPinPad(false); setPin(''); setError(''); }}
           className="flex items-center gap-1 text-[#1E1E1E] font-bold text-sm bg-white px-4 py-2 rounded-full shadow-xs border border-[#E8DCD2] hover:bg-[#F7ECE1] transition-all active:scale-95"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -292,9 +273,9 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
         </button>
       </div>
 
-      {toast && (
-        <div className="absolute top-20 bg-red-500 text-white px-4 py-2 rounded-full font-bold text-sm shadow-md animate-in fade-in slide-in-from-top-4">
-          {toast}
+      {(error || toast) && (
+        <div className="absolute top-20 bg-red-500 text-white px-5 py-2.5 rounded-full font-bold text-sm shadow-md animate-in fade-in slide-in-from-top-4 z-20 text-center max-w-sm">
+          {error || toast}
         </div>
       )}
 
@@ -311,6 +292,12 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
           </div>
         )}
 
+        {error && (
+          <div className="mb-4 bg-red-50 border border-red-200 text-red-600 px-4 py-2.5 rounded-xl text-xs font-bold text-center w-full animate-in fade-in">
+            {error}
+          </div>
+        )}
+
         {/* Single Direct PIN Input */}
         <div className={`w-full max-w-xs mx-auto mb-5 ${error ? 'animate-[shake_0.4s_ease-in-out]' : ''}`}>
           <input
@@ -322,6 +309,7 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
             value={pin}
             onChange={(e) => {
               if (lockoutSeconds > 0) return;
+              if (error) setError('');
               const val = e.target.value.replace(/\D/g, '').slice(0, 4);
               setPin(val);
               if (val.length === 4) {
