@@ -31,18 +31,14 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
       setLoading(true);
       const { data, error } = await supabase
         .from('staff_directory')
-        .select('id, name, role, restaurant_id')
+        .select('id, name, role, restaurant_id, has_pin')
         .eq('restaurant_id', restaurant.id)
         .ilike('role', role);
 
       if (error) {
         console.error('Error fetching staff from staff_directory:', error);
       } else if (data) {
-        const staffWithIndicator = data.map(s => ({
-          ...s,
-          has_pin: true
-        }));
-        setStaffList(staffWithIndicator);
+        setStaffList(data);
       }
       setLoading(false);
     };
@@ -113,7 +109,7 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
     } catch (err) {
       console.error('Direct login check failed:', err);
       // Fallback: If staff has no PIN configured locally, direct login
-      if (member.has_pin === false || !member.pin || String(member.pin).trim() === '') {
+      if (!(member.has_pin ?? Boolean(member.pin))) {
         const staffPayload = member;
         localStorage.removeItem(lockoutKey);
         localStorage.setItem(`current_${role || requiredRole}_staff`, JSON.stringify(staffPayload));
@@ -260,7 +256,11 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
                 className="w-full py-4 px-5 rounded-2xl bg-[#FFFBF8] hover:bg-[#F7ECE1] border border-[#E8DCD2] text-[#1E1E1E] font-bold text-sm text-center transition-all active:scale-[0.98] disabled:opacity-60 flex items-center justify-center gap-2"
               >
                 <span>{s.name}</span>
-                {(s.has_pin === false || !s.pin || String(s.pin).trim() === '') && (
+                {s.has_pin ?? Boolean(s.pin) ? (
+                  <span className="text-xs text-amber-600 font-medium px-1.5 py-0.5 rounded-full bg-amber-50">
+                    PIN
+                  </span>
+                ) : (
                   <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 font-medium">
                     {lang === 'am' ? 'ፒን የለም' : 'No PIN'}
                   </span>
