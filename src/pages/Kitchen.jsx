@@ -410,8 +410,8 @@ export default function Kitchen() {
                 }`}>
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-extrabold text-xl text-text-dark">T{order.table_number}</span>
-                      <span className="text-xs font-bold text-text-muted bg-gray-200 px-2 py-0.5 rounded-md">#ORD-{order.id.toString().slice(0,4)}</span>
+                      <span className="text-2xl font-black text-stone-900">T{order.table_number}</span>
+                      <span className="text-sm font-bold text-text-muted bg-gray-200 px-2 py-0.5 rounded-md">#ORD-{order.id.toString().slice(0,4)}</span>
                     </div>
 
                   </div>
@@ -465,12 +465,12 @@ export default function Kitchen() {
                           }`}>
                             {isStruck ? '✓' : `${item.quantity || 1}×`}
                           </span>
-                          <span className={`text-sm font-bold truncate ${isStruck ? 'line-through text-gray-400' : 'text-gray-900'}`}>
+                          <span className={`text-lg font-bold truncate ${isStruck ? 'line-through text-gray-400' : 'text-stone-800'}`}>
                             {item.name || item.name_en || item.dish_name || 'Item'}
                           </span>
                         </div>
                         {item.notes && (
-                          <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 ml-2 shrink-0">
+                          <span className="text-sm font-semibold text-amber-900 bg-amber-100/80 px-2 py-0.5 rounded ml-2 shrink-0">
                             {item.notes}
                           </span>
                         )}

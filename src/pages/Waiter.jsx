@@ -53,6 +53,7 @@ export default function Waiter() {
 
   // Confirmation Modals State
   const [confirmAction, setConfirmAction] = useState(null); // { type: 'serve' | 'pay' | 'call', payload: any }
+  const [cancelModal, setCancelModal] = useState({ isOpen: false, orderId: null, reason: '', pin: '' });
 
   // Persistent Sound Toggle State
   const [soundEnabled, setSoundEnabled] = useState(() => {
@@ -558,11 +559,21 @@ export default function Waiter() {
   };
 
   const requestCancelOrder = (orderId) => {
-    const reason = window.prompt(lang === 'am' ? 'የመሰረዝ ምክንያት ያስገቡ:' : 'Enter cancellation reason:');
-    if (reason === null) return;
-    const pin = window.prompt(lang === 'am' ? 'የሰራተኛ ፒን ያስገቡ:' : 'Enter staff PIN to confirm:');
-    if (pin === null) return;
+    setCancelModal({ isOpen: true, orderId, reason: '', pin: '' });
+  };
+
+  const confirmCancelOrder = () => {
+    const { orderId, reason, pin } = cancelModal;
+    if (!reason) {
+      alert(lang === 'am' ? 'እባክዎ ምክንያት ያስገቡ' : 'Please enter a reason');
+      return;
+    }
+    if (!pin) {
+      alert(lang === 'am' ? 'እባክዎ የሰራተኛ ፒን ያስገቡ' : 'Please enter staff PIN');
+      return;
+    }
     handleCancelOrder(orderId, reason, pin);
+    setCancelModal({ isOpen: false, orderId: null, reason: '', pin: '' });
   };
 
   const handleCancelConfirmation = () => {
@@ -1154,7 +1165,72 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
                   </div>
                 )}
               </div>
+              {/* Cancel Order Modal */}
+      {cancelModal.isOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-white rounded-[24px] shadow-2xl p-6 w-full max-w-sm space-y-4">
+            <div className="flex justify-between items-center pb-3 border-b border-gray-100">
+              <h3 className="font-black text-lg text-red-600 flex items-center gap-2">
+                <AlertCircle className="w-5 h-5" />
+                {lang === 'am' ? 'ትዕዛዝ ይሰረዝ?' : 'Cancel Order?'}
+              </h3>
+              <button onClick={() => setCancelModal({ isOpen: false, orderId: null, reason: '', pin: '' })} className="p-1 rounded-lg text-gray-400 hover:bg-gray-50 hover:text-gray-600 transition">
+                <X className="w-5 h-5" />
+              </button>
             </div>
+            
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-gray-500 mb-1.5 uppercase tracking-wider">
+                  {lang === 'am' ? 'የመሰረዝ ምክንያት' : 'Reason for Cancellation'}
+                </label>
+                <input
+                  type="text"
+                  value={cancelModal.reason}
+                  onChange={e => setCancelModal(prev => ({ ...prev, reason: e.target.value }))}
+                  placeholder={lang === 'am' ? 'ለምሳሌ፡ ደንበኛው ሃሳቡን ቀይሯል' : 'e.g. Customer changed mind'}
+                  className="w-full bg-[#fdfcfb] border border-gray-200 focus:border-red-500 rounded-xl px-4 py-3 text-sm font-semibold outline-none transition"
+                  autoFocus
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-500 mb-1.5 uppercase tracking-wider">
+                  {lang === 'am' ? 'የኃላፊ ፒን' : 'Supervisor PIN'}
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  value={cancelModal.pin}
+                  onChange={e => setCancelModal(prev => ({ ...prev, pin: e.target.value }))}
+                  placeholder="••••"
+                  className="w-full bg-[#fdfcfb] border border-gray-200 focus:border-red-500 rounded-xl px-4 py-3 text-sm font-semibold outline-none transition text-center tracking-[0.5em]"
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') confirmCancelOrder();
+                  }}
+                />
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  onClick={() => setCancelModal({ isOpen: false, orderId: null, reason: '', pin: '' })}
+                  className="flex-1 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-xl transition shadow-sm"
+                >
+                  {lang === 'am' ? 'ተመለስ' : 'Keep Order'}
+                </button>
+                <button
+                  onClick={confirmCancelOrder}
+                  className="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl transition shadow-sm"
+                >
+                  {lang === 'am' ? 'አረጋግጥ' : 'Confirm Cancel'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
           );
         })}
       </div>

@@ -79,6 +79,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
 
   // Receipt printing
   const [receiptOrder, setReceiptOrder] = useState(null);
+  const [isReprint, setIsReprint] = useState(false);
 
   // Verify tab: expanded image modal
   const [expandedImage, setExpandedImage] = useState(null);
@@ -579,8 +580,18 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   // ── Print Receipt ──
   const handlePrint = (order) => {
     setZReportToPrint(null);
+    setIsReprint(false);
     setReceiptOrder(order);
     setTimeout(() => window.print(), 120);
+  };
+
+  const handleReprintOrder = (order) => {
+    setIsReprint(true);
+    setReceiptOrder(order);
+    setTimeout(() => {
+      window.print();
+      setIsReprint(false);
+    }, 120);
   };
 
   // ── End Shift & Close Register Action ──
@@ -1382,7 +1393,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                         <X className="w-5 h-5" />
                       </button>
                       <button
-                        onClick={() => handlePrint(order)}
+                        onClick={() => handleReprintOrder(order)}
                         className="w-12 h-12 bg-gray-50 rounded-[14px] border border-border-tint flex items-center justify-center text-text-dark hover:bg-gray-100 active:scale-95 transition shadow-sm shrink-0"
                       >
                         <Printer className="w-5 h-5" />
@@ -1509,8 +1520,16 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       {/* ── Hidden 80mm Thermal Receipt ── */}
       {receiptOrder && (
         <div className="print-area hidden print:block p-4 text-black bg-white font-mono text-xs w-[80mm]">
+          {isReprint && (
+            <div className="text-center font-bold text-lg border-b-2 border-black py-1 mb-2">
+              *** DUPLICATE / REPRINT ***
+            </div>
+          )}
           <div className="text-center pb-2 border-b border-dashed border-black">
             <h2 className="text-base font-bold">{restaurant?.name || 'Restaurant'}</h2>
+            {(restaurant?.tin_number || restaurant?.tax_id) && (
+              <p>TIN/TAX ID: {restaurant?.tin_number || restaurant?.tax_id}</p>
+            )}
             <p>Receipt #{receiptOrder.id.toString().slice(0, 6)}</p>
             <p>Table: T{receiptOrder.table_number} | Server: {receiptOrder.waiter_name || 'Counter'}</p>
             <p>{new Date(receiptOrder.created_at).toLocaleString()}</p>
@@ -1531,10 +1550,16 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
             {Number(receiptOrder.service_charge) > 0 && (
               <div className="flex justify-between"><span>Service:</span><span>{Number(receiptOrder.service_charge).toFixed(2)}</span></div>
             )}
+            {Number(receiptOrder.tip) > 0 && (
+              <div className="flex justify-between"><span>Tip:</span><span>{Number(receiptOrder.tip).toFixed(2)}</span></div>
+            )}
             <div className="flex justify-between font-bold text-sm pt-1 border-t border-black">
               <span>TOTAL:</span><span>{Number(receiptOrder.total_amount || 0).toFixed(2)} Br</span>
             </div>
             <div className="flex justify-between pt-1"><span>Payment:</span><span className="uppercase">{receiptOrder.payment_method}</span></div>
+            {receiptOrder.payment_reference && (
+              <div className="flex justify-between text-[10px]"><span>Ref:</span><span>{receiptOrder.payment_reference}</span></div>
+            )}
             <div className="flex justify-between"><span>Cashier:</span><span>{receiptOrder.cashier_name || staff.name}</span></div>
           </div>
           <div className="text-center pt-4 text-[10px]">Thank you for your visit!</div>

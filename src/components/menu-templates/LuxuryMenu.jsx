@@ -979,6 +979,88 @@ const LuxuryMenu = ({
           </div>
         )}
 
+        {/* Receipt Modal */}
+        {showReceiptModal && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={closeReceiptModal} />
+            <div className="relative bg-[#0A0203] border border-[#D4AF37]/30 rounded-3xl p-6 w-full max-w-sm shadow-2xl">
+              <div className="text-center pb-4 border-b border-[#D4AF37]/20 mb-4">
+                <h2 className="text-xl font-black text-[#D4AF37] uppercase tracking-widest">{restaurant?.name || 'Restaurant'}</h2>
+                <p className="text-xs text-white/50 mt-1 uppercase tracking-widest">{t('table')} {tableNumber}</p>
+                <div className="text-[10px] text-emerald-400 font-bold mt-2 border border-emerald-500/20 bg-emerald-500/10 inline-block px-3 py-1 rounded-full uppercase tracking-wider">
+                  PAID
+                </div>
+              </div>
+              
+              <div className="mb-4 max-h-[40vh] overflow-y-auto no-scrollbar">
+                {(() => {
+                  const aggregatedMap = {};
+                  orders.forEach(order => {
+                    (Array.isArray(order.items) ? order.items : []).forEach(item => {
+                      const key = `${item.id}-${JSON.stringify(item.options || {})}`;
+                      if (!aggregatedMap[key]) {
+                        aggregatedMap[key] = { ...item, quantity: 0, lineTotal: 0 };
+                      }
+                      const qty = Number(item.quantity ?? item.qty ?? 1);
+                      const price = Number(item.price ?? item.unitPrice ?? 0);
+                      aggregatedMap[key].quantity += qty;
+                      aggregatedMap[key].lineTotal += Number(item.lineTotal ?? (price * qty));
+                    });
+                  });
+                  return Object.values(aggregatedMap).map((oi, idx) => {
+                    const name = oi.name ?? (lang === 'en' ? oi.nameEn : oi.nameAm) ?? 'Item';
+                    return (
+                      <div key={idx} className="flex justify-between items-start text-xs py-2 border-b border-white/5">
+                        <div className="flex-1">
+                          <span className="font-mono font-bold text-[#D4AF37] mr-2">{oi.quantity}x</span>
+                          <span className="font-medium text-white/90">{name}</span>
+                        </div>
+                        <span className="font-mono font-bold text-white ml-2">{oi.lineTotal.toFixed(2)}</span>
+                      </div>
+                    );
+                  });
+                })()}
+
+                {(() => {
+                  const aggSubtotal = orders.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0);
+                  const aggTax = orders.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
+                  const aggTotal = orders.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
+                  return (
+                    <div className="mt-3 space-y-1">
+                      <div className="flex justify-between text-xs font-bold text-white/50">
+                        <span>{t('subtotal')}</span><span className="font-mono">{aggSubtotal.toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between text-xs font-bold text-white/50">
+                        <span>{t('vat')}</span><span className="font-mono">{aggTax.toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between text-sm font-black pt-2 mt-2 border-t border-[#D4AF37]/30">
+                        <span className="text-[#D4AF37]">{t('orderTotalLabel')}</span><span className="font-mono text-[#D4AF37]">{aggTotal.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              <div className="bg-[#D4AF37]/10 border border-[#D4AF37]/20 rounded-2xl p-4 mt-4 text-center">
+                <span className="text-[#D4AF37] text-[10px] font-bold uppercase tracking-wider">{t('totalPaid')}</span>
+                <p className="font-mono font-black text-2xl text-white mt-1">{(getTotalDue?.() || 0).toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</p>
+                {payment?.method && (
+                  <p className="text-[10px] text-white/60 font-medium mt-1 uppercase tracking-wider">
+                    {t('paymentMethod')}: {payment.method}
+                  </p>
+                )}
+                {payment?.reference && (
+                  <p className="text-[9px] text-white/40 font-mono mt-1">Ref: {payment.reference}</p>
+                )}
+              </div>
+
+              <button onClick={closeReceiptModal} className="w-full mt-4 bg-white/10 hover:bg-white/20 active:scale-95 text-white px-6 py-3 rounded-2xl text-xs font-bold transition-all shadow-sm">
+                {t('closeReceipt') || 'Close Receipt'}
+              </button>
+            </div>
+          </div>
+        )}
+
       </div>
     </div>
   );
