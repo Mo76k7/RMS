@@ -128,6 +128,15 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
     }
   };
 
+  const getDeviceId = () => {
+    let devId = localStorage.getItem('rms_device_id');
+    if (!devId) {
+      devId = 'dev_' + Math.random().toString(36).substring(2, 12) + '_' + Date.now();
+      localStorage.setItem('rms_device_id', devId);
+    }
+    return devId;
+  };
+
   const verifyPin = async (pinToTest) => {
     if (lockoutSeconds > 0) return;
     if (!selectedStaff || !restaurant?.id) return;
@@ -139,8 +148,15 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
       const { data, error } = await supabase.rpc('verify_staff_credentials', {
         p_restaurant_id: restaurant.id,
         p_staff_id: selectedStaff.id,
-        p_pin: enteredPin
+        p_pin: enteredPin,
+        p_client_device_id: getDeviceId()
       });
+
+      if (data?.error === 'LOCKED') {
+        setError(`Too many failed attempts. Try again in ${data.retry_after_seconds || 60} seconds.`);
+        setPin('');
+        return;
+      }
 
       if (error) {
         setError('Authentication service error');
@@ -148,11 +164,7 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
       }
 
       if (!data?.success) {
-        if (data?.error === 'LOCKED') {
-          setError('Terminal locked due to too many failed attempts. Try again in 15 minutes.');
-        } else {
-          setError(`Incorrect PIN. ${data?.remaining_attempts ?? 0} attempts remaining.`);
-        }
+        setError(`Incorrect PIN. ${data?.remaining_attempts ?? 0} attempts remaining.`);
         setPin('');
         return;
       }
