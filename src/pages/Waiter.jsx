@@ -533,6 +533,30 @@ export default function Waiter() {
     }
   };
 
+  const handleCancelOrder = async (orderId, reason, pin) => {
+    const { data, error } = await supabase.rpc('void_or_refund_order', {
+      p_restaurant_id: restaurant.id,
+      p_order_id: orderId,
+      p_reason: reason || 'Waiter cancelled per customer request',
+      p_staff_pin: pin
+    });
+    if (error) {
+      alert('Cancellation failed: ' + error.message);
+      return;
+    }
+    alert(lang === 'am' ? 'ትዕዛዝ በተሳካ ሁኔታ ተሰርዟል' : 'Order successfully cancelled.');
+    // Refresh table view by removing cancelled order
+    setOrders(prev => prev.filter(o => o.id !== orderId));
+  };
+
+  const requestCancelOrder = (orderId) => {
+    const reason = window.prompt(lang === 'am' ? 'የመሰረዝ ምክንያት ያስገቡ:' : 'Enter cancellation reason:');
+    if (reason === null) return;
+    const pin = window.prompt(lang === 'am' ? 'የሰራተኛ ፒን ያስገቡ:' : 'Enter staff PIN to confirm:');
+    if (pin === null) return;
+    handleCancelOrder(orderId, reason, pin);
+  };
+
   const handleCancelConfirmation = () => {
     setConfirmAction(null);
   };
@@ -706,6 +730,7 @@ export default function Waiter() {
                             onHandleBill={handleOpenPaymentModal}
                             waiterVerification={waiterPaymentVerification}
                             onQuickSettle={handleQuickSettleTable}
+                            onCancelOrder={requestCancelOrder}
                           />
                         );
                       });
@@ -720,6 +745,7 @@ export default function Waiter() {
                         onHandleBill={handleOpenPaymentModal}
                         waiterVerification={waiterPaymentVerification}
                         onQuickSettle={handleQuickSettleTable}
+                        onCancelOrder={requestCancelOrder}
                       />
                     ))
                 }
@@ -1194,7 +1220,7 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
   );
 }
 
-function BillCard({ order, lang, restaurant, onAddMore, onHandleBill, waiterVerification = 'quick_settle', onQuickSettle }) {
+function BillCard({ order, lang, restaurant, onAddMore, onHandleBill, waiterVerification = 'quick_settle', onQuickSettle, onCancelOrder }) {
   const [showBreakdown, setShowBreakdown] = useState(false);
   const getStatusBadge = (status) => {
     switch (status) {
@@ -1315,9 +1341,14 @@ function BillCard({ order, lang, restaurant, onAddMore, onHandleBill, waiterVeri
           )}
         </div>
         {(['unpaid', 'requested', 'rejected', 'pending_verification'].includes(order.payment_status)) && (
-          <button onClick={() => setShowBreakdown(true)} className="w-full py-2.5 text-brand-primary text-xs font-bold hover:underline bg-transparent">
-            {lang === 'am' ? 'ዝርዝር ሂሳብ እይ' : 'View Full Breakdown'}
-          </button>
+          <div className="flex flex-col gap-2 w-full mt-2">
+            <button onClick={() => setShowBreakdown(true)} className="w-full py-2 text-brand-primary text-xs font-bold hover:underline bg-transparent">
+              {lang === 'am' ? 'ዝርዝር ሂሳብ እይ' : 'View Full Breakdown'}
+            </button>
+            <button onClick={() => onCancelOrder(order.id)} className="w-full py-2 text-red-600 text-xs font-bold hover:underline bg-transparent">
+              {lang === 'am' ? 'ትዕዛዝ ሰርዝ' : 'Cancel Ticket'}
+            </button>
+          </div>
         )}
       </div>
       {showBreakdown && <BillBreakdownModal order={order} lang={lang} restaurant={restaurant} onClose={() => setShowBreakdown(false)} />}

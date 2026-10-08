@@ -2426,7 +2426,9 @@ function InventorySection({ restaurant, inventory = [], onUpdate, lang, showToas
       p_item_id: adjustTargetItem.id,
       p_restaurant_id: restaurant.id,
       p_delta: delta,
-      p_log_expense: false
+      p_log_expense: false,
+      p_reason: adjustReason,
+      p_logged_by: (typeof currentStaff !== 'undefined' ? currentStaff?.name : null) || 'Admin'
     });
 
     if (error) {

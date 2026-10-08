@@ -164,6 +164,7 @@ export default function Kitchen() {
           } else if (payload.eventType === 'UPDATE') {
             const inKitchenSet = KITCHEN_STATUS_SET.includes(payload.new?.status);
             const isReady = payload.new?.status === 'ready';
+            const isCancelled = payload.new?.status === 'cancelled';
 
             setOrders((prev) => {
               const exists = prev.some((ord) => ord.id === payload.new.id);
@@ -171,6 +172,16 @@ export default function Kitchen() {
                 return exists
                   ? prev.map((ord) => (ord.id === payload.new.id ? payload.new : ord))
                   : [...prev, payload.new];
+              }
+              if (isCancelled) {
+                if (exists) {
+                  return prev.map((ord) => {
+                    if (ord.id === payload.new.id) {
+                      return { ...ord, status: 'cancelled', cancelledReason: payload.new.notes || 'Order cancelled' };
+                    }
+                    return ord;
+                  });
+                }
               }
               return prev.filter((ord) => ord.id !== payload.new.id);
             });
@@ -377,12 +388,14 @@ export default function Kitchen() {
             const isWarning = elapsed >= 10 && elapsed < 20;
             const isDanger = elapsed >= 20;
             const isReadyCard = order.status === 'ready';
+            const isCancelledCard = order.status === 'cancelled';
             
             return (
               <div
                 key={order.id}
                 className={`bg-white rounded-[24px] shadow-sm flex flex-col transition hover:shadow-md overflow-hidden ${
                   isReadyCard ? 'border-2 border-emerald-300 bg-emerald-50/10' :
+                  isCancelledCard ? 'border-2 border-red-600 bg-red-50/10' :
                   isDanger ? 'border-2 border-red-500 shadow-md' :
                   isWarning ? 'border-2 border-amber-400' :
                   'border border-border-tint'
@@ -391,6 +404,7 @@ export default function Kitchen() {
                 {/* Card Header */}
                 <div className={`p-4 border-b border-border-tint flex justify-between items-start rounded-t-[24px] ${
                   isReadyCard ? 'bg-emerald-50 border-t-4 border-t-emerald-500' :
+                  isCancelledCard ? 'bg-red-50 border-t-4 border-t-red-600' :
                   isDanger ? 'bg-gray-50 border-t-4 border-t-red-500' :
                   isWarning ? 'bg-gray-50 border-t-4 border-t-amber-400' : 'bg-gray-50'
                 }`}>
@@ -403,17 +417,29 @@ export default function Kitchen() {
                   </div>
                   <div className={`px-2.5 py-1 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
                     isReadyCard ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' :
+                    isCancelledCard ? 'bg-red-100 text-red-800 border border-red-200' :
                     isDanger ? 'bg-red-100 text-red-800 animate-pulse border border-red-200' :
                     isWarning ? 'bg-amber-100 text-amber-800 border border-amber-200' :
                     'bg-gray-100 text-gray-600 border border-gray-200'
                   }`}>
-                    {isReadyCard ? <CheckCircle className="w-3.5 h-3.5" /> : isDanger ? <AlertCircle className="w-3.5 h-3.5" /> : (isWarning ? <AlertTriangle className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />)}
-                    <span>{isReadyCard ? (lang === 'am' ? 'ተጠናቋል' : 'Ready') : `${elapsed}m`}</span>
+                    {isReadyCard ? <CheckCircle className="w-3.5 h-3.5" /> : (isDanger || isCancelledCard) ? <AlertCircle className="w-3.5 h-3.5" /> : (isWarning ? <AlertTriangle className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />)}
+                    <span>{isReadyCard ? (lang === 'am' ? 'ተጠናቋል' : 'Ready') : isCancelledCard ? 'Cancelled' : `${elapsed}m`}</span>
                   </div>
                 </div>
 
                 {/* Global Kitchen Notes Banner */}
-                {order.notes && (
+                {isCancelledCard && (
+                  <div className="mx-4 mt-3 p-3 bg-red-600 border border-red-700 rounded-xl flex items-start gap-2 shadow-sm animate-pulse">
+                    <AlertTriangle className="w-5 h-5 text-white shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-sm font-black text-white leading-tight">⚠️ CANCELLED — STOP PREPARATION</p>
+                      {order.cancelledReason && (
+                        <p className="text-xs font-bold text-red-100 mt-1">{order.cancelledReason}</p>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {order.notes && !isCancelledCard && (
                   <div className="mx-4 mt-3 p-2.5 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2">
                     <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                     <p className="text-xs font-black text-red-700 leading-tight">{order.notes}</p>
@@ -455,7 +481,15 @@ export default function Kitchen() {
 
                 {/* Actions */}
                 <div className="p-4 bg-white border-t border-border-tint rounded-b-[24px]">
-                  {isReadyCard ? (
+                  {isCancelledCard ? (
+                    <button
+                      onClick={() => setOrders(prev => prev.filter(o => o.id !== order.id))}
+                      className="w-full py-3.5 bg-gray-100 hover:bg-gray-200 text-gray-800 font-extrabold rounded-[16px] transition shadow-xs active:scale-95 flex items-center justify-center gap-2"
+                    >
+                      <CheckCircle className="w-4 h-4" />
+                      <span>{lang === 'am' ? 'አረጋግጥ / አጥፋ' : 'Acknowledge / Dismiss'}</span>
+                    </button>
+                  ) : isReadyCard ? (
                     <button
                       onClick={() => recallOrderToKitchen(order.id)}
                       className="w-full py-3.5 bg-[#FFF9F5] hover:bg-orange-100/70 text-[#E5601F] border border-[#E5601F]/40 font-extrabold rounded-[16px] transition shadow-xs active:scale-95 flex items-center justify-center gap-2"
