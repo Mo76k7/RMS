@@ -368,10 +368,10 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           id: targetOrders[0].id,
           table_number: tableNo,
           items: targetOrders.flatMap(o => o.items || []),
-          subtotal: targetOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0),
-          tax_amount: targetOrders.reduce((s, o) => s + Number(o.tax_amount || 0), 0),
-          service_charge: targetOrders.reduce((s, o) => s + Number(o.service_charge || 0), 0),
-          total_amount: targetOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0),
+          subtotal: Math.round((Number(targetOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0)) + Number.EPSILON) * 100) / 100,
+          tax_amount: Math.round((Number(targetOrders.reduce((s, o) => s + Number(o.tax_amount || 0), 0)) + Number.EPSILON) * 100) / 100,
+          service_charge: Math.round((Number(targetOrders.reduce((s, o) => s + Number(o.service_charge || 0), 0)) + Number.EPSILON) * 100) / 100,
+          total_amount: Math.round((Number(targetOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0)) + Number.EPSILON) * 100) / 100,
           payment_method: method,
           cashier_name: staff.name,
           shift_id: activeShift?.id || null,
@@ -654,10 +654,10 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     tableNo,
     orders: rows,
     items: rows.flatMap(o => o.items || []),
-    subtotal: rows.reduce((s, o) => s + Number(o.subtotal || 0), 0),
-    tax_amount: rows.reduce((s, o) => s + Number(o.tax_amount || 0), 0),
-    service_charge: rows.reduce((s, o) => s + Number(o.service_charge || 0), 0),
-    total_amount: rows.reduce((s, o) => s + Number(o.total_amount || 0), 0),
+    subtotal: Math.round((Number(rows.reduce((s, o) => s + Number(o.subtotal || 0), 0)) + Number.EPSILON) * 100) / 100,
+    tax_amount: Math.round((Number(rows.reduce((s, o) => s + Number(o.tax_amount || 0), 0)) + Number.EPSILON) * 100) / 100,
+    service_charge: Math.round((Number(rows.reduce((s, o) => s + Number(o.service_charge || 0), 0)) + Number.EPSILON) * 100) / 100,
+    total_amount: Math.round((Number(rows.reduce((s, o) => s + Number(o.total_amount || 0), 0)) + Number.EPSILON) * 100) / 100,
     payment_status: rows.some(o => o.payment_status === 'requested') ? 'requested' : 'unpaid',
     roundCount: rows.length,
     latestAt: rows[0]?.created_at,
@@ -672,10 +672,10 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   });
   const verifyTableGroups = Object.entries(verifyTableMap).map(([tableNo, rows]) => {
     const items = rows.flatMap(o => o.items || []);
-    const total_amount = rows.reduce((s, o) => s + Number(o.total_amount || 0), 0);
-    const subtotal = rows.reduce((s, o) => s + Number(o.subtotal || 0), 0);
-    const tax_amount = rows.reduce((s, o) => s + Number(o.tax_amount || 0), 0);
-    const service_charge = rows.reduce((s, o) => s + Number(o.service_charge || 0), 0);
+    const total_amount = Math.round((Number(rows.reduce((s, o) => s + Number(o.total_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
+    const subtotal = Math.round((Number(rows.reduce((s, o) => s + Number(o.subtotal || 0), 0)) + Number.EPSILON) * 100) / 100;
+    const tax_amount = Math.round((Number(rows.reduce((s, o) => s + Number(o.tax_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
+    const service_charge = Math.round((Number(rows.reduce((s, o) => s + Number(o.service_charge || 0), 0)) + Number.EPSILON) * 100) / 100;
     const payment_method = rows[0]?.payment_method || 'cash';
     const payment_reference = rows.find(o => o.payment_reference)?.payment_reference || null;
     const receipt_url = rows.find(o => o.receipt_url)?.receipt_url || null;

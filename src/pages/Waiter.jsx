@@ -663,10 +663,11 @@ export default function Waiter() {
                       });
                       return Object.entries(tableMap).map(([tableNo, tableOrders]) => {
                         const combinedItems = tableOrders.flatMap(o => o.items || []);
-                        const combinedTotal = tableOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
-                        const combinedSubtotal = tableOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0);
-                        const combinedTax = tableOrders.reduce((s, o) => s + Number(o.tax_amount || 0), 0);
-                        const combinedService = tableOrders.reduce((s, o) => s + Number(o.service_charge || 0), 0);
+                        const round2 = (num) => Math.round((Number(num || 0) + Number.EPSILON) * 100) / 100;
+                        const combinedTotal = round2(tableOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0));
+                        const combinedSubtotal = round2(tableOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0));
+                        const combinedTax = round2(tableOrders.reduce((s, o) => s + Number(o.tax_amount || 0), 0));
+                        const combinedService = round2(tableOrders.reduce((s, o) => s + Number(o.service_charge || 0), 0));
                         let worstStatus = 'unpaid';
                         if (tableOrders.some(o => o.payment_status === 'rejected')) {
                           worstStatus = 'rejected';
