@@ -691,7 +691,7 @@ const App = () => {
           event: '*',
           schema: 'public',
           table: 'orders',
-          filter: `restaurant_id=eq.${restaurant.id}`,
+          filter: `restaurant_id=eq.${restaurant.id}&table_number=eq.${tableNumber}`,
         },
         (payload) => {
           const row = payload.new || payload.old;
@@ -1549,7 +1549,11 @@ const App = () => {
       try {
         setIsCallingWaiter(true);
 
-        const { error } = await supabase.from('table_calls').insert(payload);
+        const { error } = await supabase.rpc('request_table_call', {
+          p_restaurant_id: restaurant.id,
+          p_table_number: currentTable,
+          p_call_type: callType
+        });
 
         if (error) throw error;
 

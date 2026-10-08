@@ -269,6 +269,14 @@ export default function Waiter() {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    const handleOnline = async () => {
+      await syncPendingOrders(supabase);
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, []);
+
   if (!staff) {
     return <StaffPinAuth onAuthenticated={(staff) => setStaff(staff)} requiredRole="waiter" />;
   }
@@ -984,18 +992,34 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
         selectedAddonIds: item.selectedAddonIds || item.options?.addOns || []
       }));
 
-      const { data, error } = await supabase.rpc('create_verified_order', {
+      const payload = {
         p_restaurant_id: restaurant.id,
         p_table_number: String(tableNo),
         p_session_id: null,
         p_items: formattedItems,
         p_order_source: orderSource,
         p_idempotency_key: idempotencyKey
-      });
+      };
 
-      if (error) {
-        console.error('Failed to create verified order:', error);
-        alert('Order submission failed: ' + error.message);
+      let data, error;
+      try {
+        const res = await supabase.rpc('create_verified_order', payload);
+        data = res.data;
+        error = res.error;
+        if (error) throw error;
+      } catch (err) {
+        if (!navigator.onLine || err.message?.includes('Failed to fetch') || err.message?.includes('NetworkError')) {
+          queueOfflineOrder({ ...payload, queuedAt: Date.now() });
+          alert(lang === 'am' ? 'ኢንተርኔት ተቋርጧል፡ ትዕዛዙ ተቀምጧል፣ ኢንተርኔት ሲመለስ ይላካል።' : 'Network disconnected: Order saved to offline queue. It will automatically submit once connection restores.');
+          setCart({});
+          setWaiterNotes('');
+          setItemNotes({});
+          setShowConfirmModal(false);
+          setIsSendingOrder(false);
+          return;
+        }
+        console.error('Failed to create verified order:', err);
+        alert('Order submission failed: ' + err.message);
         setIsSendingOrder(false);
         setShowConfirmModal(false);
         return;

@@ -51,6 +51,13 @@ export default function Admin() {
   useEffect(() => {
     if (!restaurant || !adminStaff) return;
     fetchData();
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchData();
+      }
+    }, 30000);
+    return () => clearInterval(interval);
   }, [restaurant, adminStaff]);
 
   const fetchData = async () => {
