@@ -4705,21 +4705,8 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
 
   // Clear Test Orders and Calls
   const handleClearTestData = async () => {
-    if (!restaurant?.id) return;
-
-    setClearingData(true);
-    try {
-      await Promise.all([
-        supabase.from('orders').delete().eq('restaurant_id', restaurant.id),
-        supabase.from('table_calls').delete().eq('restaurant_id', restaurant.id)
-      ]);
-      setShowResetModal(false);
-      showToast(lang === 'am' ? 'የሙከራ ትዕዛዞች ጸድተዋል' : 'Test operational data cleared');
-    } catch (err) {
-      alert(err.message || 'Failed to clear test data');
-    } finally {
-      setClearingData(false);
-    }
+    alert("Direct data wipes are disabled in production for security and compliance.");
+    setShowResetModal(false);
   };
 
   return (

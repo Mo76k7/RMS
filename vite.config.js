@@ -9,7 +9,8 @@ export default defineConfig(({ mode }) => ({
     tailwindcss(),
   ],
   esbuild: {
-    drop: mode === 'production' ? ['console', 'debugger'] : [],
+    // Keep console and debugger available for production diagnostics
+    drop: [],
   },
   resolve: {
     dedupe: ['react', 'react-dom', 'react-router-dom'],
