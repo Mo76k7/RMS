@@ -2,7 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { LanguageProvider } from './context/LanguageContext';
 import { TenantLayout } from './context/TenantContext';
-import { ErrorBoundary } from './components/ErrorBoundary';
+import { ErrorBoundary, StationErrorBoundary } from './components/ErrorBoundary';
 
 import MenuPage from './pages/Menu';
 import WaiterPage from './pages/Waiter';
@@ -151,11 +151,11 @@ export default function App() {
           {/* 4. Tenant Scoped Routes */}
           <Route element={<TenantLayout />} path="/:slug">
             <Route index element={<Navigate to="menu" replace />} />
-            <Route path="menu" element={<MenuPage />} />
-            <Route path="waiter" element={<WaiterPage />} />
-            <Route path="cashier" element={<CashierPage />} />
-            <Route path="kitchen" element={<KitchenPage />} />
-            <Route path="admin" element={<AdminPage />} />
+            <Route path="menu" element={<StationErrorBoundary stationName="Digital Menu"><MenuPage /></StationErrorBoundary>} />
+            <Route path="waiter" element={<StationErrorBoundary stationName="Waiter POS"><WaiterPage /></StationErrorBoundary>} />
+            <Route path="cashier" element={<StationErrorBoundary stationName="Cashier POS"><CashierPage /></StationErrorBoundary>} />
+            <Route path="kitchen" element={<StationErrorBoundary stationName="Kitchen KDS"><KitchenPage /></StationErrorBoundary>} />
+            <Route path="admin" element={<StationErrorBoundary stationName="Admin Dashboard"><AdminPage /></StationErrorBoundary>} />
             {/* Catch typo under a valid tenant: redirect to that tenant's menu */}
             <Route path="*" element={<TenantFallbackRedirect />} />
           </Route>

@@ -37,3 +37,36 @@ export class ErrorBoundary extends React.Component {
     return this.props.children;
   }
 }
+
+export class StationErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error, errorInfo) {
+    console.error(`[${this.props.stationName || 'Component'} Error]:`, error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="p-4 m-2 bg-red-50 border border-red-200 rounded-lg text-red-800 text-sm">
+          <p className="font-bold">⚠️ Component error in {this.props.stationName || 'this section'}</p>
+          <p className="text-xs text-red-600 mt-1">This section crashed, but the rest of the application remains active.</p>
+          <button 
+            onClick={() => this.setState({ hasError: false, error: null })}
+            className="mt-2 px-3 py-1 bg-red-600 text-white rounded text-xs hover:bg-red-700"
+          >
+            Retry Component
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}

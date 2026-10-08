@@ -4411,12 +4411,7 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
       };
 
       if (enableService !== newVal) {
-        logSettingsChange(
-          { service_charge_enabled: enableService, service_charge_rate: rateVal },
-          { service_charge_enabled: newVal, service_charge_rate: rateVal },
-          adminName
-        );
-      }
+              }
 
       const { error } = await supabase
         .from('restaurants')
@@ -4458,12 +4453,7 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
     if (restaurant?.id) {
       const oldVal = settings[key];
       if (oldVal !== val) {
-        logSettingsChange(
-          { [key]: oldVal ?? null },
-          { [key]: val },
-          adminName
-        );
-      }
+              }
 
       const updatedDna = {
         ...(restaurant.dna_config || {}),
@@ -4660,8 +4650,7 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
     });
 
     if (Object.keys(diffNew).length > 0) {
-      logSettingsChange(diffOld, diffNew, adminName);
-    }
+          }
 
     const payload = {
       name: name.trim(),
