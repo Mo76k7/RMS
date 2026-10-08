@@ -948,104 +948,43 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
     let finalOrderId = 'ord' + Date.now();
     let finalTotal = cartTotal;
 
-    const existingIdx = orders.findIndex(o => String(o.table_number) === String(tableNo) && (o.payment_status === 'unpaid' || o.payment_status === 'requested'));
+    const orderPayload = {
+      restaurant_id: restaurant.id,
+      table_number: tableNo,
+      items: itemsWithNotes,
+      status: 'pending',
+      order_type: 'dine_in',
+      payment_status: 'unpaid',
+      waiter_name: staff.name,
+      waiter_id: staff.id,
+      order_source: 'waiter',
+      source: 'waiter',
+      notes: waiterNotes.trim() || null,
+      subtotal: cartSubtotal,
+      tax_amount: taxAmount,
+      service_charge: serviceAmount,
+      total_amount: cartTotal,
+      idempotency_key: 'pos_' + (window.crypto?.randomUUID ? crypto.randomUUID() : Date.now() + '_' + Math.random().toString(36).substring(2))
+    };
 
-    if (existingIdx !== -1) {
-      const existing = orders[existingIdx];
-      finalOrderId = existing.id;
-
-      // Fetch absolute latest order state from Supabase to prevent race conditions
-      let baseOrder = existing;
-      try {
-        const { data: latestOrder } = await supabase
-          .from('orders')
-          .select('items, subtotal, tax_amount, service_charge, total_amount')
-          .eq('id', existing.id)
-          .eq('restaurant_id', restaurant.id)
-          .single();
-        if (latestOrder) {
-          baseOrder = latestOrder;
-        }
-      } catch (fetchErr) {
-        console.warn('Could not fetch latest order state before update, falling back to local state:', fetchErr);
-      }
-
-      const mergedItems = [...(baseOrder?.items || []), ...itemsWithNotes];
-      const newSubtotal = (Number(baseOrder?.subtotal) || 0) + cartSubtotal;
-      const newTax = (Number(baseOrder?.tax_amount) || 0) + taxAmount;
-      const newService = (Number(baseOrder?.service_charge) || 0) + serviceAmount;
-      finalTotal = (Number(baseOrder?.total_amount) || 0) + cartTotal;
-
-      const updatePayload = {
-        items: mergedItems,
-        subtotal: newSubtotal,
-        tax_amount: newTax,
-        service_charge: newService,
-        total_amount: finalTotal,
-        status: 'pending'
-      };
-
-      try {
-        const { error } = await supabase
-          .from('orders')
-          .update(updatePayload)
-          .eq('id', existing.id)
-          .eq('restaurant_id', restaurant.id);
-        if (error) throw error;
-      } catch (err) {
-        if (isNetworkError(err)) {
-          queueOfflineOrder({
-            type: 'update',
-            targetId: existing.id,
-            payload: updatePayload,
-            localId: `upd_${existing.id}_${Date.now()}`
-          });
-          alert(lang === 'am' ? 'ከመስመር ውጭ: ትዕዛዙ ተቀምጧል። ኢንተርኔት ሲመለስ ራሱ ይላካል።' : 'Offline: Order queued locally. Retrying automatically when back online...');
-        } else {
-          console.error("Order submission failed:", err);
-          alert(lang === 'am' ? `ትዕዛዝ አልተላከም: ${err.message}` : `Order failed to send: ${err.message}`);
-          setShowConfirmModal(false);
-          return;
-        }
-      }
-
-    } else {
-      const orderPayload = {
-        restaurant_id: restaurant.id,
-        table_number: tableNo,
-        items: itemsWithNotes,
-        status: 'pending', // Make sure this matches what the Kitchen views listen for
-        order_type: 'dine_in',
-        payment_status: 'unpaid',
-        waiter_name: staff.name,
-        waiter_id: staff.id,
-        source: 'waiter',
-        notes: waiterNotes.trim() || null,
-        subtotal: cartSubtotal,
-        tax_amount: taxAmount,
-        service_charge: serviceAmount,
-        total_amount: cartTotal
-      };
-
-      try {
-        const { data, error } = await supabase.from('orders').insert(orderPayload).select();
-        if (error) throw error;
-        if (data && data.length > 0) finalOrderId = data[0].id;
-      } catch (err) {
-        if (isNetworkError(err)) {
-          const queued = queueOfflineOrder({
-            type: 'insert',
-            payload: orderPayload,
-            localId: finalOrderId
-          });
-          finalOrderId = queued.localId;
-          alert(lang === 'am' ? 'ከመስመር ውጭ: ትዕዛዙ ተቀምጧል። ኢንተርኔት ሲመለስ ራሱ ይላካል።' : 'Offline: Order queued locally. Retrying automatically when back online...');
-        } else {
-          console.error("Order submission failed:", err);
-          alert(lang === 'am' ? `ትዕዛዝ አልተላከም: ${err.message}` : `Order failed to send: ${err.message}`);
-          setShowConfirmModal(false);
-          return;
-        }
+    try {
+      const { data, error } = await supabase.from('orders').insert(orderPayload).select();
+      if (error) throw error;
+      if (data && data.length > 0) finalOrderId = data[0].id;
+    } catch (err) {
+      if (isNetworkError(err)) {
+        const queued = queueOfflineOrder({
+          type: 'insert',
+          payload: orderPayload,
+          localId: finalOrderId
+        });
+        finalOrderId = queued.localId;
+        alert(lang === 'am' ? 'ከመስመር ውጭ: ትዕዛዙ ተቀምጧል። ኢንተርኔት ሲመለስ ራሱ ይላካል።' : 'Offline: Order queued locally. Retrying automatically when back online...');
+      } else {
+        console.error("Order submission failed:", err);
+        alert(lang === 'am' ? `ትዕዛዝ አልተላከም: ${err.message}` : `Order failed to send: ${err.message}`);
+        setShowConfirmModal(false);
+        return;
       }
     }
 

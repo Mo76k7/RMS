@@ -671,9 +671,11 @@ const App = () => {
           event: '*',
           schema: 'public',
           table: 'orders',
-          filter: `restaurant_id=eq.${restaurant.id}&table_number=eq.${tableNumber}`,
+          filter: `restaurant_id=eq.${restaurant.id}`,
         },
         (payload) => {
+          const row = payload.new || payload.old;
+          if (String(row?.table_number) !== String(tableNumber)) return;
           const statusMap = { pending: 0, preparing: 1, ready: 2, served: 3 };
 
           const formatOrder = (o) => ({
@@ -1061,6 +1063,7 @@ const App = () => {
         tip: 0,
         total_amount: Number(finalTotal.toFixed(2)),
         tax_mode: taxMode,
+        idempotency_key: 'menu_' + (window.crypto?.randomUUID ? crypto.randomUUID() : Date.now() + '_' + Math.random().toString(36).substring(2)),
         items: orderItems.map((line) => ({
           id: line.itemId,
           name: line.nameEn,
@@ -1458,14 +1461,12 @@ const App = () => {
       if (!restaurant?.id || !tableNumber) return;
       closeCallWaiterModal();
 
-      const diningSessionObj = typeof diningSession !== 'undefined' ? diningSession : null;
       const payload = {
         restaurant_id: restaurant.id,
         table_number: String(tableNumber),
         call_type: type,
         status: 'pending',
         created_at: new Date().toISOString(),
-        ...(diningSessionObj?.session_id ? { session_id: diningSessionObj.session_id } : {}),
       };
 
       try {
@@ -1511,14 +1512,12 @@ const App = () => {
       }
 
       const currentTable = String(tableNumber || '1');
-      const diningSessionObj = typeof diningSession !== 'undefined' ? diningSession : null;
       const payload = {
         restaurant_id: restaurant.id,
         table_number: currentTable,
         call_type: callType,
         status: 'pending',
         created_at: new Date().toISOString(),
-        ...(diningSessionObj?.session_id ? { session_id: diningSessionObj.session_id } : {}),
       };
 
       try {
