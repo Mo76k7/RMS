@@ -582,83 +582,103 @@ const App = () => {
     fetchData();
   }, [restaurant, showToast]);
 
+  // Fetch Active Orders for Table
+  const fetchActiveOrders = useCallback(async () => {
+    if (!restaurant?.id) return;
+
+    const { data, error } = await supabase
+      .from('orders')
+      .select('*')
+      .eq('restaurant_id', restaurant.id)
+      .eq('table_number', tableNumber)
+      .not('status', 'in', '("cancelled","completed")')
+      .in('payment_status', ['unpaid', 'requested', 'pending_verification'])
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.error('Error fetching active orders:', error);
+      return;
+    }
+
+    if (data) {
+      const statusMap = { pending: 0, preparing: 1, ready: 2, served: 3 };
+
+      const mappedOrders = data.map((o) => ({
+        id: o.id,
+        orderNumber: o.order_number || (typeof o.id === 'string' ? o.id.substring(0, 5).toUpperCase() : String(o.id || '')),
+        items: o.items || [],
+        subtotal: parseFloat(o.subtotal) || 0,
+        tax: parseFloat(o.tax_amount) || 0,
+        serviceCharge: parseFloat(o.service_charge) || 0,
+        tip: parseFloat(o.tip) || 0,
+        total: parseFloat(o.total_amount) || 0,
+        status: statusMap[o.status] ?? 0,
+        rawStatus: o.status,
+        paymentStatus: o.payment_status,
+        notes: o.notes,
+        timestamp: o.created_at,
+        estimatedTime: 15,
+      }));
+
+      setOrders(mappedOrders);
+
+      const initialStatusMap = {};
+      mappedOrders.forEach((o) => {
+        initialStatusMap[o.id] = o.status;
+      });
+      setKitchenStatusMap(initialStatusMap);
+    }
+
+    // Check for pending bill call within the last 15 minutes (ignoring stale historical calls)
+    try {
+      const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      const { data: callData } = await supabase
+        .from('table_calls')
+        .select('id, status, created_at, call_type, type')
+        .eq('restaurant_id', restaurant.id)
+        .eq('table_number', String(tableNumber))
+        .in('call_type', ['bill', 'payment_ready'])
+        .eq('status', 'pending')
+        .gte('created_at', fifteenMinutesAgo)
+        .order('created_at', { ascending: false })
+        .limit(1);
+
+      const hasRecentPendingBillCall = Boolean(callData && callData.length > 0);
+      setHasActiveBillCall(hasRecentPendingBillCall);
+
+      if (!data || data.length === 0 || data.every(o => o.payment_status === 'paid')) {
+        setBillCallSent(false);
+        setHasActiveBillCall(false);
+        setWaiterPaymentNotified(false);
+        if (data && data.length > 0 && data.every(o => o.payment_status === 'paid') && restaurant?.id) {
+          sessionStorage.removeItem(`rms_table_${restaurant.id}`);
+        }
+      }
+    } catch (callErr) {
+      console.warn('Error checking recent pending bill call:', callErr);
+    }
+  }, [restaurant?.id, tableNumber]);
+
+  // Visibility and Reconnection Sync (phone wake-up / Wi-Fi reconnection)
+  useEffect(() => {
+    const handleSyncOnWake = () => {
+      if (document.visibilityState === 'visible' && restaurant?.id && tableNumber) {
+        fetchActiveOrders();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleSyncOnWake);
+    window.addEventListener('online', handleSyncOnWake);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleSyncOnWake);
+      window.removeEventListener('online', handleSyncOnWake);
+    };
+  }, [restaurant?.id, tableNumber, fetchActiveOrders]);
+
   // Realtime Orders
   useEffect(() => {
     if (!restaurant) return;
-
-    const fetchActiveOrders = async () => {
-      const { data, error } = await supabase
-        .from('orders')
-        .select('*')
-        .eq('restaurant_id', restaurant.id)
-        .eq('table_number', tableNumber)
-        .not('status', 'in', '("cancelled","completed")')
-        .in('payment_status', ['unpaid', 'requested', 'pending_verification'])
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        console.error('Error fetching active orders:', error);
-        return;
-      }
-
-      if (data) {
-        const statusMap = { pending: 0, preparing: 1, ready: 2, served: 3 };
-
-        const mappedOrders = data.map((o) => ({
-          id: o.id,
-          orderNumber: o.order_number || (typeof o.id === 'string' ? o.id.substring(0, 5).toUpperCase() : String(o.id || '')),
-          items: o.items || [],
-          subtotal: parseFloat(o.subtotal) || 0,
-          tax: parseFloat(o.tax_amount) || 0,
-          serviceCharge: parseFloat(o.service_charge) || 0,
-          tip: parseFloat(o.tip) || 0,
-          total: parseFloat(o.total_amount) || 0,
-          status: statusMap[o.status] ?? 0,
-          rawStatus: o.status,
-          paymentStatus: o.payment_status,
-          notes: o.notes,
-          timestamp: o.created_at,
-          estimatedTime: 15,
-        }));
-
-        setOrders(mappedOrders);
-
-        const initialStatusMap = {};
-        mappedOrders.forEach((o) => {
-          initialStatusMap[o.id] = o.status;
-        });
-        setKitchenStatusMap(initialStatusMap);
-      }
-
-      // Check for pending bill call within the last 15 minutes (ignoring stale historical calls)
-      try {
-        const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000).toISOString();
-        const { data: callData } = await supabase
-          .from('table_calls')
-          .select('id, status, created_at, call_type, type')
-          .eq('restaurant_id', restaurant.id)
-          .eq('table_number', String(tableNumber))
-          .in('call_type', ['bill', 'payment_ready'])
-          .eq('status', 'pending')
-          .gte('created_at', fifteenMinutesAgo)
-          .order('created_at', { ascending: false })
-          .limit(1);
-
-        const hasRecentPendingBillCall = Boolean(callData && callData.length > 0);
-        setHasActiveBillCall(hasRecentPendingBillCall);
-
-        if (!data || data.length === 0 || data.every(o => o.payment_status === 'paid')) {
-          setBillCallSent(false);
-          setHasActiveBillCall(false);
-          setWaiterPaymentNotified(false);
-          if (data && data.length > 0 && data.every(o => o.payment_status === 'paid') && restaurant?.id) {
-            sessionStorage.removeItem(`rms_table_${restaurant.id}`);
-          }
-        }
-      } catch (callErr) {
-        console.warn('Error checking recent pending bill call:', callErr);
-      }
-    };
 
     fetchActiveOrders();
 
@@ -817,7 +837,7 @@ const App = () => {
       supabase.removeChannel(channel);
       supabase.removeChannel(callsChannel);
     };
-  }, [restaurant, tableNumber, showToast, lang]);
+  }, [restaurant, tableNumber, showToast, lang, fetchActiveOrders]);
 
   // Filtering
   const getFilteredMenuItems = useCallback(() => {
