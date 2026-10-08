@@ -93,10 +93,12 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   const [startingFloatInput, setStartingFloatInput] = useState('500');
   const [countedCashInput, setCountedCashInput] = useState('');
   const [signoffPinInput, setSignoffPinInput] = useState('');
+  const [shiftClosingNotes, setShiftClosingNotes] = useState('');
   const [endShiftError, setEndShiftError] = useState('');
   const [isClosingShift, setIsClosingShift] = useState(false);
   const [isOpeningShift, setIsOpeningShift] = useState(false);
   const [lastClosedShift, setLastClosedShift] = useState(null);
+  const [shiftSummary, setShiftSummary] = useState(null);
   const [zReportToPrint, setZReportToPrint] = useState(null);
   const [settledViewMode, setSettledViewMode] = useState('shift'); // 'shift' | 'all'
 
@@ -562,73 +564,53 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     if (!activeShift || !restaurant?.id || !staff) return;
     setEndShiftError('');
 
-    // Secure server-side PIN verification to close shift
-    const currentStaff = staff;
-    const { data: pinData, error: pinError } = await supabase.rpc('verify_staff_credentials', {
-      p_restaurant_id: restaurant.id,
-      p_staff_id: currentStaff.id,
-      p_pin: signoffPinInput?.trim() || ''
-    });
-
-    if (pinError || !pinData?.success) {
-      setEndShiftError(lang === 'am' ? 'የገንዘብ ተቀባይ ሚስጥር ቁጥር (PIN) የተሳሳተ ነው!' : 'Invalid PIN. Cannot close shift.');
-      return;
-    }
-
     if (countedCashInput === '' || isNaN(Number(countedCashInput))) {
       setEndShiftError(lang === 'am' ? 'እባክዎ የተቆጠረውን ጥሬ ገንዘብ መጠን ያስገቡ!' : 'Please enter the actual counted cash in drawer.');
       return;
     }
 
+    if (!signoffPinInput || !signoffPinInput.trim()) {
+      setEndShiftError(lang === 'am' ? 'እባክዎ የይለፍ ቃልዎን ያስገቡ!' : 'Please enter your Cashier PIN to close shift.');
+      return;
+    }
+
     setIsClosingShift(true);
     try {
-      const countedCashNum = Number(countedCashInput);
-      const shiftTenders = {
-        cash: shiftCashTotal,
-        telebirr: shiftTelebirrTotal,
-        cbe: shiftCbeTotal,
-        ...customTenderBreakdown
-      };
+      const currentStaff = staff;
+      const { data, error } = await supabase.rpc('close_shift_session', {
+        p_shift_id: activeShift.id,
+        p_restaurant_id: restaurant.id,
+        p_staff_id: currentStaff.id,
+        p_staff_pin: signoffPinInput.trim(),
+        p_counted_cash: Number(countedCashInput || 0),
+        p_closing_notes: shiftClosingNotes || ''
+      });
 
-      const closePayload = {
-        status: 'closed',
-        closed_at: new Date().toISOString(),
-        counted_cash: countedCashNum,
-        expected_cash: shiftExpectedCash,
-        cash_discrepancy: countedCashNum - shiftExpectedCash,
-        total_sales: shiftTotal,
-        tender_breakdown: shiftTenders,
-        cashier_name: staff.name
-      };
-
-      if (activeShift.id && !activeShift._localOnly) {
-        const { error } = await supabase
-          .from('shift_sessions')
-          .update(closePayload)
-          .eq('id', activeShift.id);
-
-        if (error) {
-          console.warn('shift_sessions update note:', error.message);
-        }
+      if (error) {
+        setEndShiftError(error.message);
+        return;
       }
 
-      const closedSummary = {
-        ...activeShift,
-        ...closePayload,
-        restaurant_name: restaurant.name
-      };
-
-      // Reset local shift session
+      // Reset local shift session and inputs
       localStorage.removeItem(`active_shift_${restaurant.id}`);
+
+      // Use verified server totals for summary modal
       setActiveShift(null);
+      setShiftSummary(data);
       setShowEndShiftModal(false);
       setCountedCashInput('');
       setSignoffPinInput('');
+      setShiftClosingNotes('');
       setEndShiftError('');
 
-      // Retain last closed shift for modal & thermal print
-      setLastClosedShift(closedSummary);
-      handlePrintZReport(closedSummary);
+      // Retain verified server summary for modal & thermal print
+      const summaryPayload = (data && typeof data === 'object')
+        ? { ...data, restaurant_name: restaurant.name, cashier_name: data.cashier_name || currentStaff.name }
+        : { ...activeShift, cashier_name: currentStaff.name, restaurant_name: restaurant.name };
+      setLastClosedShift(summaryPayload);
+      if (summaryPayload) {
+        handlePrintZReport(summaryPayload);
+      }
     } catch (err) {
       console.error('Error closing shift:', err);
       setEndShiftError('Failed to close shift: ' + err.message);
@@ -1856,24 +1838,36 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
               </div>
 
               {/* PIN Sign-off */}
-              {staff?.pin && (
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                    {lang === 'am' ? 'የገንዘብ ተቀባይ ሚስጥር ቁጥር (Cashier PIN)' : 'Sign-Off PIN'} *
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="password"
-                      maxLength={6}
-                      value={signoffPinInput}
-                      onChange={(e) => setSignoffPinInput(e.target.value)}
-                      placeholder="••••"
-                      className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-2xl text-base font-bold text-gray-900 tracking-widest outline-none focus:ring-2 focus:ring-brand-primary"
-                    />
-                    <Key className="w-4 h-4 absolute right-4 top-3 text-gray-400" />
-                  </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                  {lang === 'am' ? 'የገንዘብ ተቀባይ ሚስጥር ቁጥር (Cashier PIN)' : 'Sign-Off PIN'} *
+                </label>
+                <div className="relative">
+                  <input
+                    type="password"
+                    maxLength={6}
+                    value={signoffPinInput}
+                    onChange={(e) => setSignoffPinInput(e.target.value)}
+                    placeholder="••••"
+                    className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-2xl text-base font-bold text-gray-900 tracking-widest outline-none focus:ring-2 focus:ring-brand-primary"
+                  />
+                  <Key className="w-4 h-4 absolute right-4 top-3 text-gray-400" />
                 </div>
-              )}
+              </div>
+
+              {/* Optional Closing Notes */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                  {lang === 'am' ? 'የመዝጊያ ማስታወሻ (አማራጭ)' : 'Closing Notes (Optional)'}
+                </label>
+                <textarea
+                  rows={2}
+                  value={shiftClosingNotes}
+                  onChange={(e) => setShiftClosingNotes(e.target.value)}
+                  placeholder={lang === 'am' ? 'ምሳሌ፡ የጥሬ ገንዘብ ልዩነት ምክንያት ወይም መልእክት...' : 'e.g. Reason for cash variance, handover notes...'}
+                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-2xl text-xs text-gray-900 outline-none focus:ring-2 focus:ring-brand-primary resize-none"
+                />
+              </div>
 
               <div className="pt-2 flex gap-2">
                 <button
