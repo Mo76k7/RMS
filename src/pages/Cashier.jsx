@@ -31,6 +31,8 @@ function PaymentMethodBadge({ method }) {
   );
 }
 
+const formatCurrency = (val) => `${Number(val || 0).toFixed(2)} Br`;
+
 export default function Cashier({ initialStaff = null, embedded = false }) {
   const { restaurant } = useTenant();
   const { lang, setLang } = useLanguage();
@@ -69,8 +71,11 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       return next;
     });
   };
-  // showDigitalModal stores the table_number string (not order id) for table-wide settlement
   const [showDigitalModal, setShowDigitalModal] = useState(null);
+  const [paymentAmountInput, setPaymentAmountInput] = useState('');
+  const [transactionReferenceInput, setTransactionReferenceInput] = useState('');
+  const [proofUrlInput, setProofUrlInput] = useState('');
+  const [selectedTableTip, setSelectedTableTip] = useState('');
 
   // Receipt printing
   const [receiptOrder, setReceiptOrder] = useState(null);
@@ -339,29 +344,36 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     }
 
     const targetOrders = unpaidOrders.filter(o => String(o.table_number) === String(tableNo));
+    const tableTotal = targetOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
 
-    const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
+    const { data, error } = await supabase.rpc('record_table_payment', {
       p_restaurant_id: restaurant.id,
       p_table_number: parseInt(tableNo, 10),
+      p_amount: Number(paymentAmountInput || tableTotal),
+      p_tip_amount: Number(selectedTableTip || 0),
       p_payment_method: finalPaymentMethod,
+      p_transaction_reference: transactionReferenceInput || null,
+      p_proof_url: proofUrlInput || null,
       p_settled_by_name: currentStaff?.name || 'Cashier',
       p_staff_pin: activeStaffPin,
       p_shift_id: activeShift?.id || null
     });
 
     if (error) {
-      console.error('Settlement rejected by server:', error);
-      alert(lang === 'am' ? `ክፍያ መመዝገብ አልተቻለም: ${error.message}` : `Settlement failed: ${error.message}`);
+      alert('Payment failed: ' + error.message);
+      setIsSettling(false);
       return;
     }
 
-    // Resolve any pending table calls for this table
-    await supabase
-      .from('table_calls')
-      .update({ status: 'completed' })
-      .eq('restaurant_id', restaurant.id)
-      .eq('table_number', String(tableNo))
-      .eq('status', 'pending');
+    if (data.fully_settled) {
+      alert(`Table ${tableNo} fully paid and settled!`);
+      // Resolve any pending table calls for this table
+      await supabase
+        .from('table_calls')
+        .update({ status: 'completed' })
+        .eq('restaurant_id', restaurant.id)
+        .eq('table_number', String(tableNo))
+        .eq('status', 'pending');
 
       setUnpaidOrders(prev => prev.filter(o => String(o.table_number) !== String(tableNo)));
       // Auto-print if enabled
@@ -381,11 +393,18 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         };
         handlePrint(sampleOrder);
       }
+    } else {
+      alert(`Partial payment recorded: ${data.amount_paid_now} ETB. Remaining balance: ${data.remaining_due} ETB.`);
+    }
     } catch (err) {
       console.error('Settlement error:', err);
     } finally {
       setIsSettling(false);
       setShowDigitalModal(null);
+      setPaymentAmountInput('');
+      setTransactionReferenceInput('');
+      setProofUrlInput('');
+      setSelectedTableTip('');
     }
   };
 
@@ -594,19 +613,46 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       // Reset local shift session and inputs
       localStorage.removeItem(`active_shift_${restaurant.id}`);
 
+      // Calculate shift cash metrics for summary
+      const shiftCashOrders = currentShiftOrders.filter(o => (o.payment_method || '').toLowerCase() === 'cash');
+      const calculatedCashTips = shiftCashOrders.reduce((sum, o) => sum + (parseFloat(o.tip) || 0), 0);
+      const calculatedCashSales = shiftCashOrders.reduce((sum, o) => sum + (parseFloat(o.total_amount) || 0), 0);
+      const calculatedStartingCash = Number(data?.starting_cash ?? activeShift?.starting_cash ?? 0);
+      const calculatedExpectedCash = Number(data?.expected_cash ?? (calculatedStartingCash + calculatedCashSales + calculatedCashTips));
+
+      const summaryPayload = (data && typeof data === 'object')
+        ? {
+            ...data,
+            restaurant_name: restaurant.name,
+            cashier_name: data.cashier_name || currentStaff.name,
+            starting_cash: Number(data.starting_cash ?? calculatedStartingCash),
+            cash_sales: Number(data.cash_sales ?? calculatedCashSales),
+            cash_tips: Number(data.cash_tips ?? calculatedCashTips),
+            expected_cash: Number(data.expected_cash ?? calculatedExpectedCash),
+            counted_cash: Number(data.counted_cash ?? countedCashInput ?? 0),
+            cash_discrepancy: Number(data.cash_discrepancy ?? (Number(countedCashInput || 0) - calculatedExpectedCash))
+          }
+        : {
+            ...activeShift,
+            cashier_name: currentStaff.name,
+            restaurant_name: restaurant.name,
+            starting_cash: calculatedStartingCash,
+            cash_sales: calculatedCashSales,
+            cash_tips: calculatedCashTips,
+            expected_cash: calculatedExpectedCash,
+            counted_cash: Number(countedCashInput || 0),
+            cash_discrepancy: Number(countedCashInput || 0) - calculatedExpectedCash
+          };
+
       // Use verified server totals for summary modal
       setActiveShift(null);
-      setShiftSummary(data);
+      setShiftSummary(summaryPayload);
       setShowEndShiftModal(false);
       setCountedCashInput('');
       setSignoffPinInput('');
       setShiftClosingNotes('');
       setEndShiftError('');
 
-      // Retain verified server summary for modal & thermal print
-      const summaryPayload = (data && typeof data === 'object')
-        ? { ...data, restaurant_name: restaurant.name, cashier_name: data.cashier_name || currentStaff.name }
-        : { ...activeShift, cashier_name: currentStaff.name, restaurant_name: restaurant.name };
       setLastClosedShift(summaryPayload);
       if (summaryPayload) {
         handlePrintZReport(summaryPayload);
@@ -1014,11 +1060,11 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
 
                     <div className="grid grid-cols-2 gap-3 mt-auto">
                       <button onClick={() => handleSettleTable(group.tableNo, 'cash')} disabled={isSettling} className="py-3.5 bg-gray-900 text-white font-bold rounded-[16px] shadow-md hover:bg-black transition active:scale-95 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                        {lang === 'am' ? 'በጥሬ ገንዘብ' : 'Settle Cash'}
+                        {lang === 'am' ? 'ሙሉ ጥሬ ገንዘብ' : 'Full Cash'}
                       </button>
                       <button onClick={() => setShowDigitalModal(group.tableNo)} disabled={isSettling} className="py-3.5 bg-brand-primary text-white font-bold rounded-[16px] shadow-md hover:bg-orange-700 transition active:scale-95 text-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
                         <Smartphone className="w-4 h-4" />
-                        {lang === 'am' ? 'ዲጂታል ክፍያ' : 'Digital'}
+                        {lang === 'am' ? 'ክፍያ/Split' : 'Pay / Split'}
                       </button>
                     </div>
                   </div>
@@ -1387,15 +1433,39 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           <div className="bg-white w-full rounded-t-[32px] md:max-w-sm md:rounded-[32px] shadow-2xl overflow-hidden max-h-[90vh] md:max-h-[80vh]">
             <div className="p-6 border-b border-border-tint flex justify-between items-center bg-warm-background/50">
               <div>
-                <h3 className="font-extrabold text-xl text-text-dark">{lang === 'am' ? 'ዲጂታል ክፍያ' : 'Digital Settlement'}</h3>
+                <h3 className="font-extrabold text-xl text-text-dark">{lang === 'am' ? 'የክፍያ ማስተናገጃ' : 'Table Settlement'}</h3>
                 <p className="text-xs text-text-muted font-bold mt-0.5">{lang === 'am' ? 'ጠረጴዛ' : 'Table'} {showDigitalModal}</p>
               </div>
               <button onClick={() => setShowDigitalModal(null)} className="w-8 h-8 bg-white border border-border-tint rounded-full flex items-center justify-center hover:bg-gray-50 transition shadow-sm">
                 <X className="w-4 h-4 text-gray-600" />
               </button>
             </div>
-            <div className="p-5 space-y-3 bg-white">
+            <div className="p-5 space-y-4 bg-white">
+              <div className="space-y-3 bg-gray-50 p-4 rounded-2xl border border-gray-100">
+                <div>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{lang === 'am' ? 'የሚከፈልበት መጠን (Amount)' : 'Amount to Pay (ETB)'}</label>
+                  <input
+                    type="number"
+                    value={paymentAmountInput}
+                    onChange={(e) => setPaymentAmountInput(e.target.value)}
+                    placeholder="Full balance if empty"
+                    className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-brand-primary outline-none text-sm font-bold bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{lang === 'am' ? 'የማጣቀሻ ቁጥር (Reference)' : 'Reference #'}</label>
+                  <input
+                    type="text"
+                    value={transactionReferenceInput}
+                    onChange={(e) => setTransactionReferenceInput(e.target.value)}
+                    placeholder="Optional transaction ID"
+                    className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-brand-primary outline-none text-sm bg-white"
+                  />
+                </div>
+              </div>
+              <div className="space-y-3 mt-4">
               {[
+                { method: 'cash',     label: 'Cash', abbr: 'Br', color: 'bg-green-600', hoverBorder: 'hover:border-green-600/30 hover:bg-green-600/5', chevronHover: 'group-hover:text-green-600' },
                 { method: 'telebirr', label: 'Telebirr', abbr: 'TB', color: 'bg-[#00B4D8]', hoverBorder: 'hover:border-[#00B4D8]/30 hover:bg-[#00B4D8]/5', chevronHover: 'group-hover:text-[#00B4D8]' },
                 { method: 'cbe',      label: 'CBE Birr', abbr: 'CBE', color: 'bg-[#6B21A8]', hoverBorder: 'hover:border-[#6B21A8]/30 hover:bg-[#6B21A8]/5', chevronHover: 'group-hover:text-[#6B21A8]' },
                 { method: 'chapa',    label: 'Chapa Pay', abbr: 'CP', color: 'bg-[#10B981]', hoverBorder: 'hover:border-[#10B981]/30 hover:bg-[#10B981]/5', chevronHover: 'group-hover:text-[#10B981]' },
@@ -1917,24 +1987,40 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
             <div className="space-y-2 mb-4 bg-gray-50 p-4 rounded-2xl border border-gray-100 text-xs">
               <div className="flex justify-between">
                 <span className="text-gray-600">Total Shift Sales:</span>
-                <span className="font-extrabold text-brand-primary">{Number(lastClosedShift.total_sales || 0).toFixed(2)} Br</span>
+                <span className="font-extrabold text-brand-primary">{formatCurrency(lastClosedShift.total_sales)}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Starting Float:</span>
-                <span className="font-bold text-gray-900">{Number(lastClosedShift.starting_cash || 0).toFixed(2)} Br</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Expected Cash:</span>
-                <span className="font-bold text-gray-900">{Number(lastClosedShift.expected_cash || 0).toFixed(2)} Br</span>
-              </div>
-              <div className="flex justify-between">
+
+              {(shiftSummary || lastClosedShift) && (
+                <div className="space-y-2 py-3 border-y border-stone-200 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-stone-500">Starting Float:</span>
+                    <span className="font-medium">{formatCurrency((shiftSummary || lastClosedShift).starting_cash)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-stone-500">Cash Sales:</span>
+                    <span className="font-medium">{formatCurrency((shiftSummary || lastClosedShift).cash_sales ?? (shiftSummary || lastClosedShift).total_sales)}</span>
+                  </div>
+                  {Number((shiftSummary || lastClosedShift).cash_tips || 0) > 0 && (
+                    <div className="flex justify-between text-emerald-600">
+                      <span>Cash Tips Collected:</span>
+                      <span className="font-medium">+{formatCurrency((shiftSummary || lastClosedShift).cash_tips)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between font-semibold border-t pt-2">
+                    <span>Total Drawer Target:</span>
+                    <span>{formatCurrency((shiftSummary || lastClosedShift).expected_cash)}</span>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-between pt-1">
                 <span className="text-gray-600">Counted Cash:</span>
-                <span className="font-bold text-gray-900">{Number(lastClosedShift.counted_cash || 0).toFixed(2)} Br</span>
+                <span className="font-bold text-gray-900">{formatCurrency(lastClosedShift.counted_cash)}</span>
               </div>
               <div className="border-t border-gray-200 pt-1.5 flex justify-between font-black">
                 <span>Discrepancy:</span>
                 <span className={Number(lastClosedShift.cash_discrepancy || 0) === 0 ? 'text-emerald-700' : Number(lastClosedShift.cash_discrepancy || 0) > 0 ? 'text-blue-700' : 'text-rose-700'}>
-                  {Number(lastClosedShift.cash_discrepancy || 0) === 0 ? '0.00 Br (Balanced)' : `${Number(lastClosedShift.cash_discrepancy || 0) > 0 ? '+' : ''}${Number(lastClosedShift.cash_discrepancy || 0).toFixed(2)} Br`}
+                  {Number(lastClosedShift.cash_discrepancy || 0) === 0 ? '0.00 Br (Balanced)' : `${Number(lastClosedShift.cash_discrepancy || 0) > 0 ? '+' : ''}${formatCurrency(lastClosedShift.cash_discrepancy)}`}
                 </span>
               </div>
             </div>
