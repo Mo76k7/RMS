@@ -1602,6 +1602,9 @@ const BillTab = ({
   const serviceRate = parseFloat(restaurant?.service_charge) || 0;
   const rawServiceRate = serviceRate > 1 ? serviceRate : serviceRate * 100;
 
+  const taxMode = (restaurant?.tax_mode || restaurant?.vat_mode || 'inclusive').toLowerCase();
+  const isTaxInclusive = Boolean(restaurant?.tax_inclusive ?? (taxMode === 'inclusive' || taxMode === 'price_includes_vat'));
+
   const aggregatedItemsMap = {};
   orders.forEach(order => {
     (Array.isArray(order.items) ? order.items : []).forEach(item => {
@@ -1739,10 +1742,17 @@ const BillTab = ({
               </div>
             )}
 
-            <div className="flex justify-between text-xs font-medium text-slate-500">
-              <span>{lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}%)` : `VAT (${rawTaxRate}%)`}</span>
-              <span className="font-mono font-medium text-slate-800">+{tax.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
-            </div>
+            {isTaxInclusive ? (
+              <div className="flex justify-between text-xs font-medium text-slate-500 italic py-0.5">
+                <span>{lang === 'am' ? `ተ.እ.ታ ተካቷል (${rawTaxRate}%)` : `Includes VAT (${rawTaxRate}%)`}</span>
+                <span className="font-mono font-medium text-slate-800">{tax.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
+              </div>
+            ) : (
+              <div className="flex justify-between text-xs font-medium text-slate-500 py-0.5">
+                <span>{lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}%)` : `VAT (${rawTaxRate}%)`}</span>
+                <span className="font-mono font-medium text-slate-800">+{tax.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
+              </div>
+            )}
 
             {tip > 0 && (
               <div className="flex justify-between text-xs font-medium text-slate-500">

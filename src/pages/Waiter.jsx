@@ -942,52 +942,38 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
     setIsSendingOrder(true);
 
     try {
-      const itemsWithNotes = cartArray.map(i => ({
-      id: i.id, name: i.name_en || i.name_am || i.name || 'Item', price: i.price, quantity: i.quantity, notes: itemNotes[i.id] || ''
-    }));
+      const orderSource = 'waiter';
+      const idempotencyKey = `${orderSource}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
-    let finalOrderId = 'ord' + Date.now();
-    let finalTotal = cartTotal;
+      const formattedItems = cartArray.map(item => ({
+        id: item.id,
+        name: item.name_en || item.name_am || item.name || 'Item',
+        quantity: Number(item.quantity),
+        options: item.options || {},
+        specialInstructions: itemNotes[item.id] || waiterNotes.trim() || '',
+        selectedAddonIds: item.selectedAddonIds || item.options?.addOns || []
+      }));
 
-    const orderPayload = {
-      restaurant_id: restaurant.id,
-      table_number: tableNo,
-      items: itemsWithNotes,
-      status: 'pending',
-      order_type: 'dine_in',
-      payment_status: 'unpaid',
-      waiter_name: staff.name,
-      waiter_id: staff.id,
-      order_source: 'waiter',
-      source: 'waiter',
-      notes: waiterNotes.trim() || null,
-      subtotal: cartSubtotal,
-      tax_amount: taxAmount,
-      service_charge: serviceAmount,
-      total_amount: cartTotal,
-      idempotency_key: 'pos_' + (window.crypto?.randomUUID ? crypto.randomUUID() : Date.now() + '_' + Math.random().toString(36).substring(2))
-    };
+      const { data, error } = await supabase.rpc('create_verified_order', {
+        p_restaurant_id: restaurant.id,
+        p_table_number: String(tableNo),
+        p_session_id: null,
+        p_items: formattedItems,
+        p_order_source: orderSource,
+        p_idempotency_key: idempotencyKey
+      });
 
-    try {
-      const { data, error } = await supabase.from('orders').insert(orderPayload).select();
-      if (error) throw error;
-      if (data && data.length > 0) finalOrderId = data[0].id;
-    } catch (err) {
-      if (isNetworkError(err)) {
-        const queued = queueOfflineOrder({
-          type: 'insert',
-          payload: orderPayload,
-          localId: finalOrderId
-        });
-        finalOrderId = queued.localId;
-        alert(lang === 'am' ? 'ከመስመር ውጭ: ትዕዛዙ ተቀምጧል። ኢንተርኔት ሲመለስ ራሱ ይላካል።' : 'Offline: Order queued locally. Retrying automatically when back online...');
-      } else {
-        console.error("Order submission failed:", err);
-        alert(lang === 'am' ? `ትዕዛዝ አልተላከም: ${err.message}` : `Order failed to send: ${err.message}`);
+      if (error) {
+        console.error('Failed to create verified order:', error);
+        alert('Order submission failed: ' + error.message);
+        setIsSendingOrder(false);
         setShowConfirmModal(false);
         return;
       }
-    }
+
+      const createdOrder = (Array.isArray(data) ? data[0] : data) || {};
+      const finalOrderId = createdOrder.id || (typeof data === 'string' ? data : ('ord' + Date.now()));
+      const finalTotal = Number(createdOrder.total_amount ?? cartTotal);
 
       const time = new Date().toLocaleTimeString(lang === 'am' ? 'am-ET' : 'en-US', { hour: '2-digit', minute: '2-digit' });
       setCart({});

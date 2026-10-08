@@ -1070,53 +1070,59 @@ const App = () => {
 
       const notes = kitchenNotes.trim() || null;
 
-      const orderPayload = {
-        restaurant_id: restaurant.id,
-        table_number: tableNumber,
-        status: 'pending',
-        payment_status: 'unpaid',
-        order_type: 'dine_in',
-        notes: notes,
-        subtotal: Number(subtotal.toFixed(2)),
-        tax_amount: Number(taxAmount.toFixed(2)),
-        service_charge: Number(serviceAmount.toFixed(2)),
-        tip: 0,
-        total_amount: Number(finalTotal.toFixed(2)),
-        tax_mode: taxMode,
-        idempotency_key: 'menu_' + (window.crypto?.randomUUID ? crypto.randomUUID() : Date.now() + '_' + Math.random().toString(36).substring(2)),
-        items: orderItems.map((line) => ({
+      const orderSource = 'customer';
+      const idempotencyKey = `${orderSource}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
+      const formattedItems = cart.map((line) => {
+        const item = getMenuItemById(line.itemId);
+        return {
           id: line.itemId,
-          name: line.nameEn,
-          name_en: line.nameEn,
-          name_am: line.nameAm || line.nameEn,
-          quantity: Number(line.qty),
-          price: Number(line.unitPrice),
+          name: item?.nameEn || item?.name || 'Item',
+          quantity: Number(line.quantity),
           options: line.options || {},
-          img: line.img || null,
-        })),
-      };
+          specialInstructions: line.options?.notes || kitchenNotes.trim() || '',
+          selectedAddonIds: line.options?.addOns || []
+        };
+      });
 
-      const { data, error } = await supabase.from('orders').insert(orderPayload).select().single();
+      const diningSessionObj = typeof diningSession !== 'undefined' ? diningSession : null;
 
-      if (error) throw error;
+      const { data, error } = await supabase.rpc('create_verified_order', {
+        p_restaurant_id: restaurant.id,
+        p_table_number: String(tableNumber),
+        p_session_id: diningSessionObj?.session_id || null,
+        p_items: formattedItems,
+        p_order_source: orderSource,
+        p_idempotency_key: idempotencyKey
+      });
+
+      if (error) {
+        console.error('Failed to create verified order:', error);
+        alert('Order submission failed: ' + error.message);
+        setIsSubmittingOrder(false);
+        return;
+      }
+
+      const createdOrder = (Array.isArray(data) ? data[0] : data) || {};
+      const createdId = createdOrder.id || (typeof data === 'string' ? data : `ord_${Date.now()}`);
 
       const newOrder = {
-        id: data.id,
-        orderNumber: data.order_number || data.id.substring(0, 5).toUpperCase(),
+        id: createdId,
+        orderNumber: createdOrder.order_number || (typeof createdId === 'string' ? createdId.substring(0, 5).toUpperCase() : String(createdId)),
         items: orderItems,
-        subtotal: Number(subtotal.toFixed(2)),
-        tax: Number(taxAmount.toFixed(2)),
-        serviceCharge: Number(serviceAmount.toFixed(2)),
+        subtotal: Number(createdOrder.subtotal ?? subtotal.toFixed(2)),
+        tax: Number(createdOrder.tax_amount ?? taxAmount.toFixed(2)),
+        serviceCharge: Number(createdOrder.service_charge ?? serviceAmount.toFixed(2)),
         tip: 0,
-        total: Number(finalTotal.toFixed(2)),
+        total: Number(createdOrder.total_amount ?? finalTotal.toFixed(2)),
         status: 0,
         notes,
-        timestamp: data.created_at || new Date(),
+        timestamp: createdOrder.created_at || new Date(),
         estimatedTime: Math.max(...orderItems.map((oi) => getMenuItemById(oi.itemId)?.estimatedTime || 15)),
       };
 
       setOrders((prev) => [newOrder, ...prev]);
-      setKitchenStatusMap((prev) => ({ ...prev, [data.id]: 0 }));
+      setKitchenStatusMap((prev) => ({ ...prev, [createdId]: 0 }));
       setCart([]);
       setIsSubmittingOrder(false);
       closeCartModal();
