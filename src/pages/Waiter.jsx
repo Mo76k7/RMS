@@ -96,7 +96,7 @@ export default function Waiter() {
         .from('orders')
         .select('*')
         .eq('restaurant_id', restaurant.id)
-        .gte('created_at', startIso)
+        .or(`created_at.gte.${startIso},payment_status.in.(unpaid,requested,pending_verification)`)
         .in('status', ['pending', 'in_prep', 'preparing', 'ready', 'served', 'completed'])
         .order('created_at', { ascending: false });
 
@@ -145,7 +145,11 @@ export default function Waiter() {
           if (rid && String(rid) !== String(restaurant.id)) return;
           const cutoff = restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || "04:00";
           const { startIso } = getBusinessDayRange(cutoff);
-          if (payload.new?.created_at && new Date(payload.new.created_at) < new Date(startIso)) return;
+          
+          const isOlder = payload.new?.created_at && new Date(payload.new.created_at) < new Date(startIso);
+          const isActivePayment = payload.new?.payment_status && ['unpaid', 'requested', 'pending_verification'].includes(payload.new.payment_status);
+          
+          if (isOlder && !isActivePayment) return;
           if (payload.eventType === 'INSERT') {
             if (payload.new && payload.new.id) {
               setOrders((prev) => {

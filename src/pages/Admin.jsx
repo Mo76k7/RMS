@@ -3931,9 +3931,21 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
 
               <div className="pt-2 flex gap-2">
                 <button 
-                  onClick={() => {
-                    showToast(lang === 'am' ? 'ቆጠራው ጸድቋል' : 'Cash reconciliation locked');
-                    setIsCashAuditModalOpen(false);
+                  onClick={async () => {
+                    const { error } = await supabase.from('cash_audits').insert({
+                      restaurant_id: restaurant.id,
+                      audited_by: 'Admin',
+                      expected_cash: systemExpectedCash,
+                      counted_cash: Number(countedCash || 0),
+                      discrepancy: Number(countedCash || 0) - systemExpectedCash,
+                      notes: ''
+                    });
+                    if (!error) {
+                      showToast(lang === 'am' ? 'ቆጠራው ጸድቋል' : 'Cash reconciliation locked & saved');
+                      setIsCashAuditModalOpen(false);
+                    } else {
+                      alert('Failed to save audit: ' + error.message);
+                    }
                   }}
                   className="flex-1 bg-gray-900 hover:bg-black text-white font-bold py-2.5 rounded-xl transition text-sm active:scale-[0.98]"
                 >

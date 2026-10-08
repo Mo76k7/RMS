@@ -106,14 +106,12 @@ export default function Kitchen() {
         .from('orders')
         .select('*')
         .eq('restaurant_id', restaurant.id)
-        .gte('created_at', startIso)
         .in('status', KITCHEN_STATUS_SET)
         .order('created_at', { ascending: true }),
       supabase
         .from('orders')
         .select('*')
         .eq('restaurant_id', restaurant.id)
-        .gte('created_at', startIso)
         .eq('status', 'ready')
         .order('updated_at', { ascending: false })
         .limit(15)
@@ -144,7 +142,11 @@ export default function Kitchen() {
           if (rid && String(rid) !== String(restaurant.id)) return;
           const cutoff = restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || "04:00";
           const { startIso } = getBusinessDayRange(cutoff);
-          if (payload.new?.created_at && new Date(payload.new.created_at) < new Date(startIso)) return;
+          
+          const isOlder = payload.new?.created_at && new Date(payload.new.created_at) < new Date(startIso);
+          const isActive = payload.new?.status && (KITCHEN_STATUS_SET.includes(payload.new.status) || payload.new.status === 'ready');
+          
+          if (isOlder && !isActive) return;
 
           if (payload.eventType === 'INSERT') {
             if (KITCHEN_STATUS_SET.includes(payload.new.status)) {

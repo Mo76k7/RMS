@@ -246,7 +246,12 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         
         const cutoff = restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || "04:00";
         const { startIso } = getBusinessDayRange(cutoff);
-        setSettledOrders(data.filter(o => o.payment_status === 'paid' && new Date(o.created_at) >= new Date(startIso)));
+        const settled = data.filter(o => 
+          o.payment_status === 'paid' && 
+          o.settled_at && 
+          new Date(o.settled_at) >= new Date(startIso)
+        );
+        setSettledOrders(settled);
       }
     };
     
