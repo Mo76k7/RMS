@@ -290,6 +290,28 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   // ── Table-wide settlement (clears all unpaid/requested rounds for a table) ──
   const [isSettling, setIsSettling] = useState(false);
 
+  const handleVoidOrderClick = async (orderId) => {
+    const reason = window.prompt(lang === 'am' ? 'ምክንያት ያስገቡ:' : 'Reason for void/refund (e.g. Customer left, Wrong item, Spill):');
+    if (!reason) return;
+    const pin = window.prompt(lang === 'am' ? 'የማናጀር/ካሸር ፒን:' : 'Manager/Cashier PIN:');
+    if (!pin) return;
+    const { data, error } = await supabase.rpc('void_or_refund_order', {
+      p_restaurant_id: restaurant.id,
+      p_order_id: orderId,
+      p_reason: reason || 'Customer cancellation',
+      p_staff_pin: pin
+    });
+    if (error) {
+      alert('Void failed: ' + error.message);
+      return false;
+    }
+    alert(lang === 'am' ? 'ትዕዛዙ ተሰርዟል' : 'Order voided successfully.');
+    setUnpaidOrders(prev => prev.filter(o => o.id !== orderId));
+    setSettledOrders(prev => prev.filter(o => o.id !== orderId));
+    setVerifyOrders(prev => prev.filter(o => o.id !== orderId));
+    return true;
+  };
+
   const handleSettleTable = async (tableNo, method) => {
     if (isSettling) return;
     setIsSettling(true);
@@ -982,11 +1004,23 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                       </div>
                     </div>
 
-                    <div className="space-y-1.5 mb-4 max-h-36 overflow-y-auto pr-1">
-                      {group.items.map((item, idx) => (
-                        <div key={idx} className="flex justify-between text-sm">
-                          <span className="text-text-muted"><span className="font-bold text-text-dark mr-1">{item.quantity}x</span>{item.name}</span>
-                          <span className="font-bold text-text-dark">{(Number(item.price) * item.quantity).toFixed(0)} Br</span>
+                    <div className="space-y-3 mb-4 max-h-48 overflow-y-auto pr-1">
+                      {group.orders.map((order) => (
+                        <div key={order.id} className="border-b border-gray-100 pb-2 mb-2 last:border-0 last:pb-0 last:mb-0">
+                          {order.items?.map((item, idx) => (
+                            <div key={idx} className="flex justify-between text-sm mb-1">
+                              <span className="text-text-muted"><span className="font-bold text-text-dark mr-1">{item.quantity}x</span>{item.name}</span>
+                              <span className="font-bold text-text-dark">{(Number(item.price) * item.quantity).toFixed(0)} Br</span>
+                            </div>
+                          ))}
+                          <div className="flex justify-end mt-1">
+                            <button
+                              onClick={() => handleVoidOrderClick(order.id)}
+                              className="text-[10px] font-bold text-red-600 bg-red-50 hover:bg-red-100 px-2 py-1 rounded transition-colors"
+                            >
+                              {lang === 'am' ? 'ሰርዝ / መልስ' : 'Void / Refund'}
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -1306,12 +1340,21 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                         <p className="text-[10px] text-gray-400 font-bold mt-1">Cashier: {order.cashier_name}</p>
                       )}
                     </div>
-                    <button
-                      onClick={() => handlePrint(order)}
-                      className="w-12 h-12 bg-gray-50 rounded-[14px] border border-border-tint flex items-center justify-center text-text-dark hover:bg-gray-100 active:scale-95 transition shadow-sm shrink-0 ml-3"
-                    >
-                      <Printer className="w-5 h-5" />
-                    </button>
+                    <div className="flex items-center gap-2 ml-3">
+                      <button
+                        onClick={() => handleVoidOrderClick(order.id)}
+                        className="w-12 h-12 bg-red-50 rounded-[14px] border border-red-200 flex items-center justify-center text-red-600 hover:bg-red-100 active:scale-95 transition shadow-sm shrink-0"
+                        title={lang === 'am' ? 'ሰርዝ / መልስ' : 'Void / Refund'}
+                      >
+                        <X className="w-5 h-5" />
+                      </button>
+                      <button
+                        onClick={() => handlePrint(order)}
+                        className="w-12 h-12 bg-gray-50 rounded-[14px] border border-border-tint flex items-center justify-center text-text-dark hover:bg-gray-100 active:scale-95 transition shadow-sm shrink-0"
+                      >
+                        <Printer className="w-5 h-5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

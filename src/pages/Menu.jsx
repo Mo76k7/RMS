@@ -1119,6 +1119,12 @@ const App = () => {
   // Order cancellation
   const handleCancelOrder = useCallback(
     async (orderId) => {
+      const targetOrder = orders.find(o => o.id === orderId);
+      if (targetOrder && targetOrder.status !== 0 && targetOrder.rawStatus !== 'pending') {
+        alert(lang === 'am' ? 'ይህ ትዕዛዝ አስቀድሞ በኩሽና ውስጥ እየተዘጋጀ ነው። እባክዎ እንዲሰረዝ አስተናጋጅዎን ይጠይቁ።' : 'This order is already being prepared in the kitchen. Please ask your waiter to cancel it.');
+        return;
+      }
+
       if (!window.confirm(lang === 'am' ? 'ትዕዛዙን መሰረዝ ይፈልጋሉ?' : 'Are you sure you want to cancel this order?'))
         return;
 
@@ -1140,7 +1146,7 @@ const App = () => {
         showToast(lang === 'am' ? 'ትዕዛዙ ተሰርዟል' : 'Order cancelled', 'info');
       }
     },
-    [lang, showToast]
+    [lang, showToast, orders]
   );
 
   const switchTab = useCallback((tab) => {
