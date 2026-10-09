@@ -26,6 +26,12 @@ function getCallIcon(type) {
   return map[type] || BellRing;
 }
 
+function getCurrencySymbol(currency, lang) {
+  if (!currency) return lang === 'am' ? 'ብር' : 'Br';
+  if (currency.toUpperCase() === 'ETB' || currency.toLowerCase() === 'ethiopian birr') return lang === 'am' ? 'ብር' : 'Br';
+  return currency;
+}
+
 export default function Waiter() {
   const { restaurant } = useTenant();
   const { lang, setLang } = useLanguage();
@@ -1201,7 +1207,7 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
                   {lang === 'am' && item.name_am ? item.name_am : item.name_en}
                 </h3>
                 <span className="font-extrabold text-sm text-[#E5601F] mt-1 font-mono">
-                  {Number(item.price || 0).toFixed(0)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}
+                  {Number(item.price || 0).toFixed(0)} {getCurrencySymbol(restaurant?.currency, lang)}
                 </span>
 
                 {/* Optional item-level note if item is in cart */}
@@ -1271,7 +1277,7 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
             />
           </div>
           <button onClick={handleSendOrder} className="w-full bg-brand-primary text-white py-4 rounded-[20px] shadow-[0_10px_25px_rgba(232,99,21,0.35)] font-extrabold text-lg flex items-center justify-center gap-3 hover:bg-orange-700 transition active:scale-95">
-            <span>{lang === 'am' ? 'ትዕዛዝ ላክ' : 'Send Order'}</span><span className="bg-white/20 px-3 py-1 rounded-full text-sm">{totalCount} {lang === 'am' ? 'እቃ' : 'items'}</span><span className="font-bold">{cartTotal.toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
+            <span>{lang === 'am' ? 'ትዕዛዝ ላክ' : 'Send Order'}</span><span className="bg-white/20 px-3 py-1 rounded-full text-sm">{totalCount} {lang === 'am' ? 'እቃ' : 'items'}</span><span className="font-bold">{cartTotal.toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
           </button>
         </div>
       )}
@@ -1287,27 +1293,27 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
             <div className="bg-[#FFF5EC] p-4 rounded-2xl border border-border-tint mb-4">
               <div className="flex justify-between items-center mb-3"><span className="text-sm text-text-muted font-bold">{lang === 'am' ? 'ጠረጴዛ' : 'Table'}</span><span className="text-2xl font-extrabold text-brand-primary">T{tableNo}</span></div>
               <div className="space-y-1 max-h-40 overflow-y-auto">
-                {cartArray.map(item => <div key={item.id} className="flex justify-between text-sm border-b border-border-tint/60 py-1"><span><span className="font-bold">{item.quantity}x</span> {item.name_en}</span><span className="font-bold">{(item.price * item.quantity).toFixed(0)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span></div>)}
+                {cartArray.map(item => <div key={item.id} className="flex justify-between text-sm border-b border-border-tint/60 py-1"><span><span className="font-bold">{item.quantity}x</span> {item.name_en}</span><span className="font-bold">{(item.price * item.quantity).toFixed(0)} {getCurrencySymbol(restaurant?.currency, lang)}</span></div>)}
               </div>
               <div className="border-t border-border-tint/60 mt-3 pt-2 space-y-1 text-xs text-text-muted">
                 <div className="flex justify-between">
                   <span>{lang === 'am' ? 'ንዑስ ድምር' : 'Subtotal'}</span>
-                  <span className="font-bold text-text-dark">{cartSubtotal.toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
+                  <span className="font-bold text-text-dark">{cartSubtotal.toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
                 </div>
                 {isServiceEnabled && serviceAmount > 0 && (
                   <div className="flex justify-between">
                     <span>{lang === 'am' ? 'የአገልግሎት ክፍያ' : 'Service Charge'} ({rawServiceRate}%)</span>
-                    <span className="font-bold text-text-dark">+{serviceAmount.toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
+                    <span className="font-bold text-text-dark">+{serviceAmount.toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
                   </div>
                 )}
                 {isTaxEnabled && taxAmount > 0 && (
                   <div className="flex justify-between">
                     <span>{lang === 'am' ? 'ታክስ' : 'Tax / VAT'} ({rawTaxRate}%{isInclusive ? ' Incl.' : ''})</span>
-                    <span className="font-bold text-text-dark">{isInclusive ? '' : '+'}{taxAmount.toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
+                    <span className="font-bold text-text-dark">{isInclusive ? '' : '+'}{taxAmount.toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
                   </div>
                 )}
               </div>
-              <div className="border-t border-gray-300 mt-2 pt-2 flex justify-between font-extrabold text-lg"><span className="text-text-dark">{lang === 'am' ? 'ጠቅላላ' : 'Total'}</span><span className="text-brand-primary">{cartTotal.toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span></div>
+              <div className="border-t border-gray-300 mt-2 pt-2 flex justify-between font-extrabold text-lg"><span className="text-text-dark">{lang === 'am' ? 'ጠቅላላ' : 'Total'}</span><span className="text-brand-primary">{cartTotal.toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span></div>
             </div>
             <div className="flex gap-3">
               <button onClick={() => setShowConfirmModal(false)} className="flex-1 py-3 bg-gray-100 text-gray-700 font-bold rounded-xl hover:bg-gray-200 transition">{lang === 'am' ? 'ተመልስ' : 'Cancel'}</button>
@@ -1329,7 +1335,7 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
                 <p className="font-bold text-brand-primary text-xl">T{showOrderConfirmation.table}</p>
                 <p className="text-text-muted">#{showOrderConfirmation.orderId.slice(0, 6)}</p>
                 <p className="text-text-muted">{lang === 'am' ? 'ወደ ማእድ ቤት ተልኳል' : 'Sent to kitchen'} · {showOrderConfirmation.time}</p>
-                <p className="font-extrabold text-lg text-text-dark">{showOrderConfirmation.total.toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</p>
+                <p className="font-extrabold text-lg text-text-dark">{showOrderConfirmation.total.toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</p>
               </div>
               <button onClick={() => setShowOrderConfirmation(null)} className="mt-6 w-full py-3 bg-brand-primary text-white font-bold rounded-xl hover:bg-orange-700 transition">{lang === 'am' ? 'አዲስ ትዕዛዝ ጀምር' : 'Start New Order'}</button>
             </div>
@@ -1372,13 +1378,13 @@ function BillCard({ order, lang, restaurant, onAddMore, onHandleBill, waiterVeri
           {order.items?.map((item, idx) => (
             <div key={idx} className="flex justify-between text-sm">
               <span className="text-text-muted"><span className="font-bold text-text-dark mr-1">{item.quantity}x</span> {item.name}</span>
-              <span className="font-bold text-text-dark">{(item.price * item.quantity).toFixed(0)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
+              <span className="font-bold text-text-dark">{(item.price * item.quantity).toFixed(0)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
             </div>
           ))}
         </div>
         <div className="flex justify-between items-center py-3 border-t border-b border-border-tint mb-4">
           <span className="font-bold text-text-muted">{lang === 'am' ? 'ድምር' : 'Total'}</span>
-          <span className="font-extrabold text-brand-primary text-lg">{Number(order.total_amount || 0).toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
+          <span className="font-extrabold text-brand-primary text-lg">{Number(order.total_amount || 0).toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
         </div>
         <div className="mb-2">
           {(['unpaid', 'requested', 'rejected', 'pending_verification'].includes(order.payment_status)) ? (
@@ -1448,28 +1454,28 @@ function BillBreakdownModal({ order, lang, restaurant, onClose }) {
                 <span className="text-text-muted">{item.name}</span>
                 {item.notes && <div className="text-[10px] text-gray-400 italic ml-6 leading-tight mt-0.5">Note: {item.notes}</div>}
               </div>
-              <span className="font-bold text-text-dark">{(item.price * item.quantity).toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
+              <span className="font-bold text-text-dark">{(item.price * item.quantity).toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
             </div>
           ))}
         </div>
         <div className="border-t border-border-tint pt-4 space-y-2 text-sm text-text-muted mb-4">
-          <div className="flex justify-between"><span>{lang === 'am' ? 'ያለ ታክስ' : 'Subtotal'}</span><span className="font-bold text-text-dark">{Number(order.subtotal || 0).toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span></div>
+          <div className="flex justify-between"><span>{lang === 'am' ? 'ያለ ታክስ' : 'Subtotal'}</span><span className="font-bold text-text-dark">{Number(order.subtotal || 0).toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span></div>
           {Number(order.tax_amount) > 0 && (
             <div className="flex justify-between">
               <span>{lang === 'am' ? `ታክስ (${taxRate}%)` : `Tax (${taxRate}%)`}</span>
-              <span className="font-bold text-text-dark">{Number(order.tax_amount).toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
+              <span className="font-bold text-text-dark">{Number(order.tax_amount).toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
             </div>
           )}
           {Number(order.service_charge) > 0 && (
             <div className="flex justify-between">
               <span>{lang === 'am' ? `አገልግሎት (${serviceRate}%)` : `Service Charge (${serviceRate}%)`}</span>
-              <span className="font-bold text-text-dark">{Number(order.service_charge).toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
+              <span className="font-bold text-text-dark">{Number(order.service_charge).toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
             </div>
           )}
         </div>
         <div className="flex justify-between items-center py-4 border-t border-border-tint bg-gray-50 -mx-6 px-6 mb-4">
           <span className="font-bold text-text-muted">{lang === 'am' ? 'አጠቃላይ ድምር' : 'Grand Total'}</span>
-          <span className="font-extrabold text-brand-primary text-2xl">{Number(order.total_amount || 0).toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
+          <span className="font-extrabold text-brand-primary text-2xl">{Number(order.total_amount || 0).toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
         </div>
         <button onClick={onClose} className="w-full py-3.5 bg-gray-100 text-text-dark font-bold rounded-xl hover:bg-gray-200 transition">
           {lang === 'am' ? 'ዝጋ' : 'Close'}
@@ -1654,7 +1660,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                 {lang === 'am' ? 'ጠረጴዛ ' : 'Table '}
                 <span className="font-extrabold text-[#E5601F]">T{order?.table_number}</span>
                 {' · '}{lang === 'am' ? 'ጠቅላላ ' : 'Total '}
-                <span className="font-extrabold text-[#1E1E1E]">{Number(order?.total_amount || 0).toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
+                <span className="font-extrabold text-[#1E1E1E]">{Number(order?.total_amount || 0).toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
               </p>
             </>
           ) : (
@@ -1665,7 +1671,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
               <div>
                 <h3 className="text-lg font-black text-[#1E1E1E] tracking-tight truncate">{selectedMethodObj?.label}</h3>
                 <p className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">
-                  {lang === 'am' ? 'ጠቅላላ ' : 'Total '}: {Number(order?.total_amount || 0).toFixed(2)} {restaurant?.currency || 'Br'}
+                  {lang === 'am' ? 'ጠቅላላ ' : 'Total '}: {Number(order?.total_amount || 0).toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}
                 </p>
               </div>
             </div>
