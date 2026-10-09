@@ -439,11 +439,11 @@ export default function Waiter() {
     }
   };
 
-  const requestPaymentSubmit = async (receiptFile = null, paymentRef = '') => {
-    await executePaymentSubmit(null, receiptFile, paymentRef);
+  const requestPaymentSubmit = async (receiptFile = null, paymentRef = '', tipAmount = 0) => {
+    await executePaymentSubmit(null, receiptFile, paymentRef, tipAmount);
   };
 
-  const executePaymentSubmit = async (overrideStaff = null, receiptFile = null, paymentRef = '') => {
+  const executePaymentSubmit = async (overrideStaff = null, receiptFile = null, paymentRef = '', tipAmount = 0) => {
     if (!activePaymentTable || !restaurant?.id) {
       setShowPaymentModal(false);
       return;
@@ -489,6 +489,7 @@ export default function Waiter() {
         receipt_url: finalReceiptUrl,
         payment_reference: paymentRef || null,
         collected_by_waiter: currentStaff?.name || 'Waiter',
+        tip_amount: tipAmount,
         updated_at: new Date().toISOString()
       };
 
@@ -1587,6 +1588,9 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
   const [receiptFile, setReceiptFile] = React.useState(null);
   const [paymentRef, setPaymentRef] = React.useState('');
   const [previewUrl, setPreviewUrl] = React.useState(null);
+  const [tipAmount, setTipAmount] = React.useState(0);
+  const [customTip, setCustomTip] = React.useState('');
+  const [isCustomTip, setIsCustomTip] = React.useState(false);
 
   const methods = React.useMemo(() => {
     if (!restaurant) return [];
@@ -1697,7 +1701,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
               <div>
                 <h3 className="text-lg font-black text-[#1E1E1E] tracking-tight truncate">{selectedMethodObj?.label}</h3>
                 <p className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">
-                  {lang === 'am' ? 'ጠቅላላ ' : 'Total '}: {Number(order?.total_amount || 0).toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}
+                  {lang === 'am' ? 'ጠቅላላ ' : 'Total '}: {Number((order?.total_amount || 0) + tipAmount).toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}
                 </p>
               </div>
             </div>
@@ -1772,6 +1776,45 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                     </div>
                   )}
 
+                  {/* Tip Selector */}
+                  <div className="space-y-2 mb-4">
+                    <label className="text-[10px] font-bold uppercase text-gray-400 tracking-widest block ml-1">
+                      {lang === 'am' ? 'ቲፕ / Gratuity' : 'Tip / Gratuity'}
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {[0, 20, 50, 100].map(amt => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => { setTipAmount(amt); setIsCustomTip(false); setCustomTip(''); }}
+                          className={`px-3 py-2 rounded-xl text-xs font-bold transition-all ${!isCustomTip && tipAmount === amt ? 'bg-emerald-500 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                        >
+                          +{amt} {getCurrencySymbol(restaurant?.currency, lang)}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => { setIsCustomTip(true); setTipAmount(Number(customTip) || 0); }}
+                        className={`px-3 py-2 rounded-xl text-xs font-bold transition-all ${isCustomTip ? 'bg-emerald-500 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                      >
+                        {lang === 'am' ? 'ሌላ' : 'Custom'}
+                      </button>
+                    </div>
+                    {isCustomTip && (
+                      <input
+                        type="number"
+                        min="0"
+                        value={customTip}
+                        onChange={e => {
+                          setCustomTip(e.target.value);
+                          setTipAmount(Number(e.target.value) || 0);
+                        }}
+                        placeholder={lang === 'am' ? 'መጠን ያስገቡ' : 'Enter amount'}
+                        className="w-full mt-2 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 outline-none focus:bg-white focus:ring-2 focus:ring-emerald-500"
+                      />
+                    )}
+                  </div>
+
                   <div className="space-y-4">
                     <div>
                       <label className="text-[10px] font-bold uppercase text-gray-400 tracking-widest block mb-1.5 ml-1">
@@ -1841,7 +1884,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                 {lang === 'am' ? 'ሰርዝ' : 'Cancel'}
               </button>
               <button
-                onClick={() => onConfirm(receiptFile, paymentRef)}
+                onClick={() => onConfirm(receiptFile, paymentRef, tipAmount)}
                 disabled={isProcessing || (!selectedMethodObj?.isCash && !receiptFile)}
                 className="flex-[2] py-4 bg-[#E5601F] hover:bg-[#d9560e] disabled:opacity-50 disabled:bg-gray-300 disabled:text-gray-500 text-white font-extrabold rounded-2xl text-xs uppercase tracking-widest shadow-lg active:scale-[0.98] transition-all flex items-center justify-center gap-2"
               >

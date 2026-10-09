@@ -882,17 +882,33 @@ const ClassicMenu = (props) => {
                   const itemsToRender = receiptOrders?.length > 0 ? receiptOrders : orders;
                   const aggSubtotal = itemsToRender.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0);
                   const aggTax = itemsToRender.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
+                  const aggService = itemsToRender.reduce((sum, o) => sum + Number(o.service_charge ?? 0), 0);
+                  const aggTip = itemsToRender.reduce((sum, o) => sum + Number(o.tip_amount ?? 0), 0);
                   const aggTotal = itemsToRender.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
+                  const finalTotalPaid = aggTotal + aggTip;
+
                   return (
                     <div className="mt-2 space-y-1">
                       <div className="flex justify-between text-xs font-bold text-gray-500">
-                        <span>{t('subtotal')}</span><span className="font-mono">{aggSubtotal.toFixed(2)}</span>
+                        <span>{t('subtotal')}</span><span className="font-mono">{aggSubtotal.toFixed(2)} Br</span>
                       </div>
-                      <div className="flex justify-between text-xs font-bold text-gray-500">
-                        <span>{t('vat')}</span><span className="font-mono">{aggTax.toFixed(2)}</span>
-                      </div>
+                      {aggTax > 0 && (
+                        <div className="flex justify-between text-xs font-bold text-gray-500">
+                          <span>{t('vat')}</span><span className="font-mono">{aggTax.toFixed(2)} Br</span>
+                        </div>
+                      )}
+                      {aggService > 0 && (
+                        <div className="flex justify-between text-xs font-bold text-gray-500">
+                          <span>Service Charge</span><span className="font-mono">{aggService.toFixed(2)} Br</span>
+                        </div>
+                      )}
+                      {aggTip > 0 && (
+                        <div className="flex justify-between text-xs font-bold text-gray-500">
+                          <span>Tip Amount</span><span className="font-mono">{aggTip.toFixed(2)} Br</span>
+                        </div>
+                      )}
                       <div className="flex justify-between text-sm font-black pt-1 mt-1 border-t" style={{ borderColor: brand.border || '#E5E7EB' }}>
-                        <span className="text-[#1E1E1E]">{t('orderTotalLabel')}</span><span className="font-mono" style={{ color: brand.primary }}>{aggTotal.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
+                        <span className="text-[#1E1E1E]">Total Paid</span><span className="font-mono" style={{ color: brand.primary }}>{finalTotalPaid.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
                       </div>
                     </div>
                   );
@@ -900,7 +916,12 @@ const ClassicMenu = (props) => {
               </div>
               <div className="bg-[#1E1E1E] rounded-2xl p-4 mt-2 text-center">
                 <span className="text-white text-[10px] font-bold uppercase tracking-wider">{t('totalPaid')}</span>
-                <p className="font-mono font-black text-2xl" style={{ color: brand.primary }}>{getTotalDue?.().toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</p>
+                {(() => {
+                  const itemsToRender = receiptOrders?.length > 0 ? receiptOrders : orders;
+                  const aggTip = itemsToRender.reduce((sum, o) => sum + Number(o.tip_amount ?? 0), 0);
+                  const aggTotal = itemsToRender.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
+                  return <p className="font-mono font-black text-2xl" style={{ color: brand.primary }}>{(aggTotal + aggTip).toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</p>;
+                })()}
                 <p className="text-[10px] text-gray-400 font-medium mt-1">{t('paymentMethod')}: {payment.method?.toUpperCase()}</p>
               </div>
               <div className="text-center mt-4">

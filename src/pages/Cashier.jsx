@@ -754,6 +754,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     const subtotal = Math.round((Number(rows.reduce((s, o) => s + Number(o.subtotal || 0), 0)) + Number.EPSILON) * 100) / 100;
     const tax_amount = Math.round((Number(rows.reduce((s, o) => s + Number(o.tax_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
     const service_charge = Math.round((Number(rows.reduce((s, o) => s + Number(o.service_charge || 0), 0)) + Number.EPSILON) * 100) / 100;
+    const tip_amount = Math.round((Number(rows.reduce((s, o) => s + Number(o.tip_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
     const payment_method = rows[0]?.payment_method || 'cash';
     const payment_reference = rows.find(o => o.payment_reference)?.payment_reference || null;
     const receipt_url = rows.find(o => o.receipt_url)?.receipt_url || null;
@@ -766,6 +767,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       subtotal,
       tax_amount,
       service_charge,
+      tip_amount,
       total_amount,
       payment_method,
       payment_reference,
@@ -780,6 +782,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       rows,
       items,
       total_amount,
+      tip_amount,
       payment_method,
       payment_reference,
       receipt_url,
@@ -1224,9 +1227,17 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                           )}
                       </div>
 
-                      <div className="flex items-baseline justify-between mb-3 bg-gray-50 p-3 rounded-2xl border border-gray-100">
-                        <span className="text-xs font-bold text-text-muted">{lang === 'am' ? 'አጠቃላይ ክፍያ' : 'Total Amount'}:</span>
-                        <span className="font-black text-brand-primary text-2xl">{group.total_amount.toFixed(2)} Br</span>
+                      <div className="flex flex-col mb-3 bg-gray-50 p-3 rounded-2xl border border-gray-100">
+                        <div className="flex items-baseline justify-between">
+                          <span className="text-xs font-bold text-text-muted">{lang === 'am' ? 'አጠቃላይ ክፍያ' : 'Total Amount'}:</span>
+                          <span className="font-black text-brand-primary text-2xl">{(group.total_amount + group.tip_amount).toFixed(2)} Br</span>
+                        </div>
+                        {group.tip_amount > 0 && (
+                          <div className="flex justify-between items-center text-xs font-bold text-gray-500 mt-1 pt-1 border-t border-gray-200/60">
+                            <span>{lang === 'am' ? 'ቲፕ' : 'Tip Included'}:</span>
+                            <span>{Number(group.tip_amount).toFixed(2)} Br</span>
+                          </div>
+                        )}
                       </div>
 
                       <div className="mb-3 flex items-center justify-between">
@@ -1669,6 +1680,21 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                     className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-brand-primary outline-none text-sm bg-white"
                   />
                 </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">{lang === 'am' ? 'ቲፕ (Tip)' : 'Tip Amount'}</label>
+                  <div className="flex gap-2">
+                    {[20, 50, 100].map(amt => (
+                      <button key={amt} type="button" onClick={() => setSelectedTableTip(String(amt))} className={`px-3 py-2 rounded-lg text-xs font-bold transition ${selectedTableTip === String(amt) ? 'bg-brand-primary text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'}`}>+{amt}</button>
+                    ))}
+                    <input
+                      type="number"
+                      value={selectedTableTip}
+                      onChange={(e) => setSelectedTableTip(e.target.value)}
+                      placeholder="Custom Tip"
+                      className="flex-1 px-3 py-2 rounded-lg border border-gray-200 outline-none text-xs font-bold bg-white focus:border-brand-primary"
+                    />
+                  </div>
+                </div>
               </div>
               <div className="space-y-3 mt-4">
               {[
@@ -1742,11 +1768,11 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
             {Number(receiptOrder.service_charge) > 0 && (
               <div className="flex justify-between"><span>Service:</span><span>{Number(receiptOrder.service_charge).toFixed(2)}</span></div>
             )}
-            {Number(receiptOrder.tip) > 0 && (
-              <div className="flex justify-between"><span>Tip:</span><span>{Number(receiptOrder.tip).toFixed(2)}</span></div>
+            {Number(receiptOrder.tip_amount) > 0 && (
+              <div className="flex justify-between"><span>Tip Amount:</span><span>{Number(receiptOrder.tip_amount).toFixed(2)} Br</span></div>
             )}
             <div className="flex justify-between font-bold text-sm pt-1 border-t border-black">
-              <span>TOTAL:</span><span>{Number(receiptOrder.total_amount || 0).toFixed(2)} Br</span>
+              <span>TOTAL PAID:</span><span>{(Number(receiptOrder.total_amount || 0) + Number(receiptOrder.tip_amount || 0)).toFixed(2)} Br</span>
             </div>
             <div className="flex justify-between pt-1"><span>Payment:</span><span className="uppercase">{receiptOrder.payment_method}</span></div>
             {receiptOrder.payment_reference && (

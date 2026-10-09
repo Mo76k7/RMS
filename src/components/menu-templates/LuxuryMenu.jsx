@@ -1027,17 +1027,33 @@ const LuxuryMenu = ({
                   const itemsToRender = receiptOrders?.length > 0 ? receiptOrders : orders;
                   const aggSubtotal = itemsToRender.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0);
                   const aggTax = itemsToRender.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
+                  const aggService = itemsToRender.reduce((sum, o) => sum + Number(o.service_charge ?? 0), 0);
+                  const aggTip = itemsToRender.reduce((sum, o) => sum + Number(o.tip_amount ?? 0), 0);
                   const aggTotal = itemsToRender.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
+                  const finalTotalPaid = aggTotal + aggTip;
+
                   return (
                     <div className="mt-3 space-y-1">
                       <div className="flex justify-between text-xs font-bold text-white/50">
-                        <span>{t('subtotal')}</span><span className="font-mono">{aggSubtotal.toFixed(2)}</span>
+                        <span>{t('subtotal')}</span><span className="font-mono">{aggSubtotal.toFixed(2)} Br</span>
                       </div>
-                      <div className="flex justify-between text-xs font-bold text-white/50">
-                        <span>{t('vat')}</span><span className="font-mono">{aggTax.toFixed(2)}</span>
-                      </div>
+                      {aggTax > 0 && (
+                        <div className="flex justify-between text-xs font-bold text-white/50">
+                          <span>{t('vat')}</span><span className="font-mono">{aggTax.toFixed(2)} Br</span>
+                        </div>
+                      )}
+                      {aggService > 0 && (
+                        <div className="flex justify-between text-xs font-bold text-white/50">
+                          <span>Service Charge</span><span className="font-mono">{aggService.toFixed(2)} Br</span>
+                        </div>
+                      )}
+                      {aggTip > 0 && (
+                        <div className="flex justify-between text-xs font-bold text-white/50">
+                          <span>Tip Amount</span><span className="font-mono">{aggTip.toFixed(2)} Br</span>
+                        </div>
+                      )}
                       <div className="flex justify-between text-sm font-black pt-2 mt-2 border-t border-[#D4AF37]/30">
-                        <span className="text-[#D4AF37]">{t('orderTotalLabel')}</span><span className="font-mono text-[#D4AF37]">{aggTotal.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
+                        <span className="text-[#D4AF37]">Total Paid</span><span className="font-mono text-[#D4AF37]">{finalTotalPaid.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
                       </div>
                     </div>
                   );
@@ -1046,7 +1062,12 @@ const LuxuryMenu = ({
 
               <div className="bg-[#D4AF37]/10 border border-[#D4AF37]/20 rounded-2xl p-4 mt-4 text-center">
                 <span className="text-[#D4AF37] text-[10px] font-bold uppercase tracking-wider">{t('totalPaid')}</span>
-                <p className="font-mono font-black text-2xl text-white mt-1">{(getTotalDue?.() || 0).toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</p>
+                {(() => {
+                  const itemsToRender = receiptOrders?.length > 0 ? receiptOrders : orders;
+                  const aggTip = itemsToRender.reduce((sum, o) => sum + Number(o.tip_amount ?? 0), 0);
+                  const aggTotal = itemsToRender.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
+                  return <p className="font-mono font-black text-2xl text-white mt-1">{(aggTotal + aggTip).toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</p>;
+                })()}
                 {payment?.method && (
                   <p className="text-[10px] text-white/60 font-medium mt-1 uppercase tracking-wider">
                     {t('paymentMethod')}: {payment.method}
