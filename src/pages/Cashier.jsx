@@ -91,6 +91,43 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   const [autoPrint, setAutoPrint] = useState(() => localStorage.getItem('cashier_auto_print') === 'true');
   const [showShiftModal, setShowShiftModal] = useState(false);
 
+  const [pendingAuthAction, setPendingAuthAction] = useState(null);
+
+  // ── Session Inactivity Auto-Lock ──
+  const lastActiveRef = useRef(Date.now());
+  useEffect(() => {
+    const handleActivity = () => {
+      lastActiveRef.current = Date.now();
+    };
+
+    window.addEventListener('mousemove', handleActivity);
+    window.addEventListener('keydown', handleActivity);
+    window.addEventListener('click', handleActivity);
+    window.addEventListener('touchstart', handleActivity);
+
+    const interval = setInterval(() => {
+      if (!staff || !staff.sessionPin) return;
+      if (window.location.pathname.includes('simulator')) return;
+
+      const now = Date.now();
+      const elapsed = now - lastActiveRef.current;
+      
+      // 15 minutes threshold
+      if (elapsed > 15 * 60 * 1000) {
+        localStorage.removeItem('current_cashier_staff');
+        setStaff(null);
+      }
+    }, 60000);
+
+    return () => {
+      window.removeEventListener('mousemove', handleActivity);
+      window.removeEventListener('keydown', handleActivity);
+      window.removeEventListener('click', handleActivity);
+      window.removeEventListener('touchstart', handleActivity);
+      clearInterval(interval);
+    };
+  }, [staff]);
+
   // ── Formal Shift Session Management ──
   const [activeShift, setActiveShift] = useState(null);
   const [isShiftLoading, setIsShiftLoading] = useState(true);
@@ -325,7 +362,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     return true;
   };
 
-  const handleSettleTable = async (tableNo, method) => {
+  const handleSettleTable = async (tableNo, method, overrideStaff = null) => {
     if (isSettling) return;
     setIsSettling(true);
     try {
@@ -340,12 +377,11 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         updated_at: new Date().toISOString()
       };
 
-    const currentStaff = staff;
+    const currentStaff = overrideStaff || staff;
     const activeStaffPin = currentStaff?.sessionPin;
     if (!activeStaffPin) {
-      alert(lang === 'am' ? 'የይለፍ ቃል ክፍለ ጊዜ አልቋል። እባክዎ እንደገና ይግቡ።' : 'Session expired. Please re-authenticate.');
-      localStorage.removeItem('current_cashier_staff');
-      setStaff(null);
+      setIsSettling(false);
+      setPendingAuthAction(() => (authenticatedStaff) => handleSettleTable(tableNo, method, authenticatedStaff));
       return;
     }
 
@@ -415,16 +451,15 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   };
 
   // ── Verify tab: approve or reject ──
-  const handleApproveReceipt = async (orderId) => {
+  const handleApproveReceipt = async (orderId, overrideStaff = null) => {
     if (isSettling || !restaurant?.id) return;
     setIsSettling(true);
     try {
-      const currentStaff = staff;
+      const currentStaff = overrideStaff || staff;
       const activeStaffPin = currentStaff?.sessionPin;
       if (!activeStaffPin) {
-        alert(lang === 'am' ? 'የይለፍ ቃል ክፍለ ጊዜ አልቋል። እባክዎ እንደገና ይግቡ።' : 'Session expired. Please re-authenticate.');
-        localStorage.removeItem('current_cashier_staff');
-        setStaff(null);
+        setIsSettling(false);
+        setPendingAuthAction(() => (authenticatedStaff) => handleApproveReceipt(orderId, authenticatedStaff));
         return;
       }
 
@@ -493,18 +528,17 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     }
   };
 
-  const handleVerifyTable = async (tableNo, approved, sampleOrder = null) => {
+  const handleVerifyTable = async (tableNo, approved, sampleOrder = null, overrideStaff = null) => {
     if (isSettling) return;
 
     if (approved) {
       setIsSettling(true);
       try {
-        const currentStaff = staff;
+        const currentStaff = overrideStaff || staff;
         const activeStaffPin = currentStaff?.sessionPin;
         if (!activeStaffPin) {
-          alert(lang === 'am' ? 'የይለፍ ቃል ክፍለ ጊዜ አልቋል። እባክዎ እንደገና ይግቡ።' : 'Session expired. Please re-authenticate.');
-          localStorage.removeItem('current_cashier_staff');
-          setStaff(null);
+          setIsSettling(false);
+          setPendingAuthAction(() => (authenticatedStaff) => handleVerifyTable(tableNo, approved, sampleOrder, authenticatedStaff));
           return;
         }
 
@@ -1500,7 +1534,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
             </div>
           </div>
         </div>
-      )}
+      </div>
+    )}
 
       {/* ── Image Expand Modal ── */}
       {expandedImage && (
@@ -1618,6 +1653,28 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
             <div className="border-b border-black pb-1">Cashier Signature: </div>
             <div className="border-b border-black pb-1">Manager Signature: </div>
             <div className="text-center pt-2 font-bold text-[10px]">*** END OF Z-REPORT ***</div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Pending Auth PIN Modal ── */}
+      {pendingAuthAction && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 backdrop-blur-[4px] animate-[toastIn_0.25s_ease-out]">
+          <div className="w-full h-full sm:h-auto sm:max-h-[90vh] overflow-y-auto sm:max-w-md sm:rounded-[36px] bg-white shadow-2xl relative flex flex-col">
+            <button onClick={() => setPendingAuthAction(null)} className="absolute top-4 right-4 z-[110] w-10 h-10 flex items-center justify-center bg-gray-100 text-gray-600 rounded-full hover:bg-gray-200 shadow-sm transition">
+              <X className="w-5 h-5" />
+            </button>
+            <div className="flex-1 overflow-hidden sm:rounded-[36px] relative [&>div]:min-h-0 [&>div]:py-10">
+              <StaffPinAuth
+                requiredRole="cashier"
+                title={lang === 'am' ? 'ክፍያ ለማረጋገጥ ፒን ያስገቡ' : 'Enter PIN to Authorize'}
+                onAuthenticated={(authenticatedStaff) => {
+                  setStaff(authenticatedStaff);
+                  pendingAuthAction(authenticatedStaff);
+                  setPendingAuthAction(null);
+                }}
+              />
+            </div>
           </div>
         </div>
       )}
