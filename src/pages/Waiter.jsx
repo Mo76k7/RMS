@@ -1542,37 +1542,40 @@ function CallCard({ call, lang, onHandled, timeAgo }) {
 
 function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod, isProcessing, onConfirm, onCancel }) {
   const methods = React.useMemo(() => {
-    let list = [];
-    if (Array.isArray(restaurant?.settings?.payment_methods)) {
-      list = restaurant.settings.payment_methods.filter(m => m && m.enabled !== false && m.active !== false);
-    } else if (Array.isArray(restaurant?.payment_methods)) {
-      list = restaurant.payment_methods.filter(m => m && m.enabled !== false && m.active !== false);
-    } else if (restaurant?.payment_methods && typeof restaurant.payment_methods === 'object') {
-      return Object.entries(restaurant.payment_methods)
-        .filter(([_, config]) => config?.enabled !== false && config !== false)
-        .map(([key, config]) => ({
-          id: key,
-          label: config?.name || config?.label || key.toUpperCase()
-        }));
-    }
+    if (!restaurant) return [];
+    
+    const rawMethods = restaurant.payment_methods || {};
+    const standardKeys = Array.isArray(rawMethods)
+      ? rawMethods
+      : Object.keys(rawMethods).filter((k) => Boolean(rawMethods[k]));
+      
+    const standardFormatted = standardKeys.map(pm => {
+      const norm = pm.toLowerCase();
+      let label = pm.charAt(0).toUpperCase() + pm.slice(1);
+      if (norm === 'cbebirr' || norm === 'cbe') label = 'CBE Birr';
+      if (norm === 'telebirr') label = 'Telebirr';
+      if (norm === 'cash') label = lang === 'am' ? 'ጥሬ ገንዘብ' : 'Cash';
+      if (norm === 'card') label = lang === 'am' ? 'ካርድ / POS' : 'Card / POS';
+      return { id: pm, label };
+    });
+    
+    const customList = Array.isArray(restaurant.custom_payment_methods)
+      ? restaurant.custom_payment_methods.filter((c) => c.active !== false)
+      : [];
+      
+    const customFormatted = customList.map(c => ({
+      id: c.id || c.name.toLowerCase().replace(/\s+/g, '_'),
+      label: c.name
+    }));
 
-    if (list.length > 0) {
-      return list.map(m => ({
-        id: m.id || m.name?.toLowerCase() || 'unknown',
-        label: m.name || m.id || 'Unknown'
-      }));
-    }
-
-    return [
-      { id: 'cash', label: lang === 'am' ? 'ጥሬ ገንዘብ' : 'Cash' },
-      { id: 'card', label: lang === 'am' ? 'ካርድ / POS' : 'Card / POS Machine' },
-      { id: 'mobile_pay', label: lang === 'am' ? 'ሞባይል ክፍያ' : 'Mobile Pay (Direct)' },
-    ];
+    return [...standardFormatted, ...customFormatted];
   }, [restaurant, lang]);
 
   React.useEffect(() => {
-    if (!paymentMethod || !methods.some(m => String(m.id).toLowerCase() === String(paymentMethod).toLowerCase())) {
-      setPaymentMethod(methods.length > 0 ? methods[0].id : 'cash');
+    if (methods.length > 0) {
+      if (!paymentMethod || !methods.some(m => String(m.id).toLowerCase() === String(paymentMethod).toLowerCase())) {
+        setPaymentMethod(methods[0].id);
+      }
     }
   }, [paymentMethod, setPaymentMethod, methods]);
 
@@ -1594,25 +1597,33 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
         <label className="block text-xs font-bold text-[#1E1E1E] mb-1">
           {lang === 'am' ? 'የክፍያ ዘዴ' : 'Payment Method'}
         </label>
+        
         <div className="flex flex-col gap-2 my-3 mb-6">
-          {methods.map((method) => {
-            const isSelected = String(paymentMethod).toLowerCase() === String(method.id).toLowerCase();
-            return (
-              <button
-                key={method.id}
-                type="button"
-                onClick={() => setPaymentMethod(method.id)}
-                className={`w-full px-4 py-3 rounded-xl text-sm font-bold transition-all border text-left flex items-center justify-between ${
-                  isSelected
-                    ? 'bg-[#144734] text-white border-[#144734] shadow-sm'
-                    : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
-                }`}
-              >
-                <span>{method.label}</span>
-                {isSelected && <CheckCircle className="w-5 h-5 text-white opacity-80" />}
-              </button>
-            );
-          })}
+          {methods.length === 0 ? (
+            <div className="space-y-2 animate-pulse">
+              <div className="h-12 bg-gray-200 rounded-xl w-full"></div>
+              <div className="h-12 bg-gray-200 rounded-xl w-full"></div>
+            </div>
+          ) : (
+            methods.map((method) => {
+              const isSelected = String(paymentMethod).toLowerCase() === String(method.id).toLowerCase();
+              return (
+                <button
+                  key={method.id}
+                  type="button"
+                  onClick={() => setPaymentMethod(method.id)}
+                  className={`w-full px-4 py-3 rounded-xl text-sm font-bold transition-all border text-left flex items-center justify-between ${
+                    isSelected
+                      ? 'bg-[#144734] text-white border-[#144734] shadow-sm'
+                      : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
+                  }`}
+                >
+                  <span>{method.label}</span>
+                  {isSelected && <CheckCircle className="w-5 h-5 text-white opacity-80" />}
+                </button>
+              );
+            })
+          )}
         </div>
 
         {/* Action Buttons */}
@@ -1625,7 +1636,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
           </button>
           <button
             onClick={onConfirm}
-            disabled={isProcessing}
+            disabled={isProcessing || methods.length === 0 || !paymentMethod}
             className="flex-1 py-3.5 bg-[#E5601F] hover:bg-[#d9560e] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold rounded-2xl text-xs uppercase tracking-wider shadow-md active:scale-95 transition-all flex items-center justify-center gap-2"
           >
             {isProcessing && (
