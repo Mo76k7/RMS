@@ -1541,15 +1541,38 @@ function CallCard({ call, lang, onHandled, timeAgo }) {
 }
 
 function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod, isProcessing, onConfirm, onCancel }) {
-  const methods = [
-    { id: 'cash', label: lang === 'am' ? 'ጥሬ ገንዘብ' : 'Cash' },
-    { id: 'card', label: lang === 'am' ? 'ካርድ / POS' : 'Card / POS Machine' },
-    { id: 'mobile_pay', label: lang === 'am' ? 'ሞባይል ክፍያ' : 'Mobile Pay (Direct)' },
-  ];
+  const methods = React.useMemo(() => {
+    let list = [];
+    if (Array.isArray(restaurant?.settings?.payment_methods)) {
+      list = restaurant.settings.payment_methods.filter(m => m && m.enabled !== false && m.active !== false);
+    } else if (Array.isArray(restaurant?.payment_methods)) {
+      list = restaurant.payment_methods.filter(m => m && m.enabled !== false && m.active !== false);
+    } else if (restaurant?.payment_methods && typeof restaurant.payment_methods === 'object') {
+      return Object.entries(restaurant.payment_methods)
+        .filter(([_, config]) => config?.enabled !== false && config !== false)
+        .map(([key, config]) => ({
+          id: key,
+          label: config?.name || config?.label || key.toUpperCase()
+        }));
+    }
+
+    if (list.length > 0) {
+      return list.map(m => ({
+        id: m.id || m.name?.toLowerCase() || 'unknown',
+        label: m.name || m.id || 'Unknown'
+      }));
+    }
+
+    return [
+      { id: 'cash', label: lang === 'am' ? 'ጥሬ ገንዘብ' : 'Cash' },
+      { id: 'card', label: lang === 'am' ? 'ካርድ / POS' : 'Card / POS Machine' },
+      { id: 'mobile_pay', label: lang === 'am' ? 'ሞባይል ክፍያ' : 'Mobile Pay (Direct)' },
+    ];
+  }, [restaurant, lang]);
 
   React.useEffect(() => {
-    if (!paymentMethod || !methods.some(m => m.id === paymentMethod)) {
-      setPaymentMethod('cash');
+    if (!paymentMethod || !methods.some(m => String(m.id).toLowerCase() === String(paymentMethod).toLowerCase())) {
+      setPaymentMethod(methods.length > 0 ? methods[0].id : 'cash');
     }
   }, [paymentMethod, setPaymentMethod, methods]);
 
@@ -1573,7 +1596,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
         </label>
         <div className="flex flex-col gap-2 my-3 mb-6">
           {methods.map((method) => {
-            const isSelected = paymentMethod === method.id;
+            const isSelected = String(paymentMethod).toLowerCase() === String(method.id).toLowerCase();
             return (
               <button
                 key={method.id}
