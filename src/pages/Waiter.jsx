@@ -544,13 +544,31 @@ export default function Waiter() {
     }
   };
 
-  const handleCancelOrder = async (orderId, reason, pin) => {
-    const { data, error } = await supabase.rpc('void_or_refund_order', {
-      p_restaurant_id: restaurant.id,
-      p_order_id: orderId,
-      p_reason: reason || 'Waiter cancelled per customer request',
-      p_staff_pin: pin
-    });
+  const handleCancelOrder = async (orderId, reason) => {
+    let { error } = await supabase
+      .from('orders')
+      .update({
+        status: 'cancelled',
+        payment_status: 'cancelled',
+        cancelled_at: new Date().toISOString(),
+        cancelled_by: staff?.name || 'Waiter',
+        rejection_reason: reason || 'Waiter cancelled per customer request'
+      })
+      .eq('id', orderId);
+
+    if (error) {
+      const fallbackRes = await supabase
+        .from('orders')
+        .update({
+          status: 'cancelled',
+          cancelled_at: new Date().toISOString(),
+          cancelled_by: staff?.name || 'Waiter',
+          rejection_reason: reason || 'Waiter cancelled per customer request'
+        })
+        .eq('id', orderId);
+      error = fallbackRes.error;
+    }
+
     if (error) {
       console.error('Cancellation failed:', error);
       alert(lang === 'am' ? 'መሰረዝ አልተሳካም። እባክዎ እንደገና ይሞክሩ።' : 'Cancellation failed. Please try again.');
@@ -575,7 +593,11 @@ export default function Waiter() {
       alert(lang === 'am' ? 'እባክዎ የሰራተኛ ፒን ያስገቡ' : 'Please enter staff PIN');
       return;
     }
-    handleCancelOrder(orderId, reason, pin);
+    if (pin.trim() !== String(staff?.sessionPin).trim()) {
+      alert(lang === 'am' ? 'የተሳሳተ ፒን። እባክዎ የራስዎን ፒን ያስገቡ።' : 'Incorrect PIN. Please enter your waiter PIN.');
+      return;
+    }
+    handleCancelOrder(orderId, reason);
     setCancelModal({ isOpen: false, orderId: null, reason: '', pin: '' });
   };
 
@@ -927,15 +949,15 @@ export default function Waiter() {
 
               <div>
                 <label className="block text-xs font-bold text-gray-500 mb-1.5 uppercase tracking-wider">
-                  {lang === 'am' ? 'የኃላፊ ፒን' : 'Supervisor PIN'}
+                  {lang === 'am' ? 'የአስተናጋጅ ፒን' : 'Waiter PIN'}
                 </label>
                 <input
                   type="password"
                   inputMode="numeric"
                   value={cancelModal.pin}
                   onChange={e => setCancelModal(prev => ({ ...prev, pin: e.target.value }))}
-                  placeholder="••••"
-                  className="w-full bg-[#fdfcfb] border border-gray-200 focus:border-red-500 rounded-xl px-4 py-3 text-sm font-semibold outline-none transition text-center tracking-[0.5em]"
+                  placeholder={lang === 'am' ? 'የእርስዎን ባለ 4 አሃዝ ፒን ያስገቡ' : 'Enter your 4-digit PIN'}
+                  className="w-full bg-[#fdfcfb] border border-gray-200 focus:border-red-500 rounded-xl px-4 py-3 text-sm font-semibold outline-none transition tracking-widest"
                   onKeyDown={e => {
                     if (e.key === 'Enter') confirmCancelOrder();
                   }}
