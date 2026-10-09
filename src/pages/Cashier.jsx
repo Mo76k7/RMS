@@ -55,8 +55,10 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   
   const [unpaidOrders, setUnpaidOrders] = useState([]);
   const [verifyOrders, setVerifyOrders] = useState([]);
+  const [verifiedHistoryOrders, setVerifiedHistoryOrders] = useState([]);
   const [settledOrders, setSettledOrders] = useState([]);
   
+  const [verifySubTab, setVerifySubTab] = useState('pending'); // 'pending' | 'history'
   const [searchQuery, setSearchQuery] = useState('');
 
   // Persistent Sound Toggle State
@@ -255,6 +257,12 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         setUnpaidOrders(data.filter(o => o.payment_status === 'unpaid' || o.payment_status === 'requested'));
         setVerifyOrders(data.filter(o => o.payment_status === 'pending_verification' || o.payment_status === 'verifying'));
         
+        const verifiedHistory = data.filter(o => 
+          o.payment_status === 'paid' && 
+          (o.verification_status === 'verified' || o.receipt_url || o.payment_reference)
+        ).sort((a, b) => new Date(b.settled_at || 0) - new Date(a.settled_at || 0));
+        setVerifiedHistoryOrders(verifiedHistory);
+
         const cutoff = restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || "04:00";
         const { startIso } = getBusinessDayRange(cutoff);
         const settled = data.filter(o => 
@@ -783,6 +791,39 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     };
   });
 
+  const verifiedHistoryMap = {};
+  verifiedHistoryOrders.forEach(o => {
+    const key = `${o.table_number}_${o.settled_at || 'unknown'}`;
+    if (!verifiedHistoryMap[key]) verifiedHistoryMap[key] = [];
+    verifiedHistoryMap[key].push(o);
+  });
+  
+  const verifiedHistoryGroups = Object.entries(verifiedHistoryMap).map(([key, rows]) => {
+    const tableNo = rows[0].table_number;
+    const items = rows.flatMap(o => o.items || []);
+    const total_amount = Math.round((Number(rows.reduce((s, o) => s + Number(o.total_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
+    const payment_method = rows[0]?.payment_method || 'cash';
+    const payment_reference = rows.find(o => o.payment_reference)?.payment_reference || null;
+    const receipt_url = rows.find(o => o.receipt_url)?.receipt_url || null;
+    const collected_by_waiter = rows[0]?.collected_by_waiter || rows[0]?.waiter_name || null;
+    const cashier_name = rows[0]?.cashier_name || null;
+    const settled_at = rows[0]?.settled_at;
+
+    return {
+      id: key,
+      tableNo,
+      items,
+      total_amount,
+      payment_method,
+      payment_reference,
+      receipt_url,
+      collected_by_waiter,
+      cashier_name,
+      settled_at,
+      roundCount: rows.length
+    };
+  }).sort((a, b) => new Date(b.settled_at || 0) - new Date(a.settled_at || 0));
+
   // ── Settled tab: shift metrics ──
   const PRIMARY_METHODS = ['cash', 'telebirr', 'cbe', 'bank'];
 
@@ -1120,7 +1161,31 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         {/* ── VERIFY TAB: Two-step verification pipeline ── */}
         {activeTab === 'verify' && (
           <div className="p-4 space-y-4 w-full md:max-w-5xl lg:max-w-7xl mx-auto pb-24">
-            {verifyTableGroups.length === 0 ? getEmptyState(lang === 'am' ? 'ምንም ማረጋገጫ የለም' : 'No pending verifications', ShieldCheck) : (
+            
+            {/* Sub-tab pills */}
+            <div className="flex bg-gray-100 p-1 rounded-xl max-w-sm mx-auto mb-6">
+              <button
+                onClick={() => setVerifySubTab('pending')}
+                className={`flex-1 py-2.5 text-xs uppercase tracking-wider font-extrabold rounded-lg transition-all flex items-center justify-center gap-2 ${
+                  verifySubTab === 'pending' ? 'bg-white shadow-sm text-amber-600' : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                {lang === 'am' ? 'ማረጋገጫ ይጠብቃል' : 'Pending'}
+                {verifyTableGroups.length > 0 && <span className="bg-amber-100 text-amber-700 px-2 py-0.5 rounded-md text-[10px]">{verifyTableGroups.length}</span>}
+              </button>
+              <button
+                onClick={() => setVerifySubTab('history')}
+                className={`flex-1 py-2.5 text-xs uppercase tracking-wider font-extrabold rounded-lg transition-all flex items-center justify-center gap-2 ${
+                  verifySubTab === 'history' ? 'bg-white shadow-sm text-green-600' : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                {lang === 'am' ? 'የተረጋገጡ' : 'Verified History'}
+              </button>
+            </div>
+
+            {verifySubTab === 'pending' && (
+              <>
+                {verifyTableGroups.length === 0 ? getEmptyState(lang === 'am' ? 'ምንም ማረጋገጫ የለም' : 'No pending verifications', ShieldCheck) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {verifyTableGroups.map(group => {
                   let receiptPublicUrl = group.receipt_url;
@@ -1248,6 +1313,100 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                 })}
               </div>
             )}
+            </>
+          )}
+
+          {verifySubTab === 'history' && (
+            <>
+              {verifiedHistoryGroups.length === 0 ? getEmptyState(lang === 'am' ? 'ምንም የተረጋገጠ ታሪክ የለም' : 'No verified history today', CheckSquare) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {verifiedHistoryGroups.map(group => {
+                    let receiptPublicUrl = group.receipt_url;
+                    if (receiptPublicUrl && !receiptPublicUrl.startsWith('http')) {
+                      const { data } = supabase.storage.from('payment-receipts').getPublicUrl(receiptPublicUrl);
+                      receiptPublicUrl = data?.publicUrl || null;
+                    }
+
+                    return (
+                      <div key={group.id} className="bg-white p-5 rounded-[24px] shadow-sm border border-gray-200 flex flex-col opacity-90 hover:opacity-100 transition-opacity">
+                        <div className="flex justify-between items-start mb-3">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h3 className="font-extrabold text-lg text-gray-800">{lang === 'am' ? 'ጠረጴዛ' : 'Table'} {group.tableNo}</h3>
+                              {group.roundCount > 1 && (
+                                <span className="bg-gray-100 text-gray-600 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                                  {group.roundCount} {lang === 'am' ? 'ዙር' : 'Rounds'}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex flex-col gap-1 mt-1">
+                              {group.collected_by_waiter && (
+                                <p className="text-[10px] text-gray-500 font-bold">
+                                  👤 Waiter: <strong className="text-gray-700">{group.collected_by_waiter}</strong>
+                                </p>
+                              )}
+                              {group.cashier_name && (
+                                <p className="text-[10px] text-gray-500 font-bold">
+                                  ✅ Cashier: <strong className="text-green-700">{group.cashier_name}</strong>
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex flex-col items-end">
+                            <span className="text-[10px] font-bold text-green-700 bg-green-100 px-2 py-1 rounded-lg border border-green-200 flex items-center gap-1 shadow-xs">
+                              <CheckCircle className="w-3 h-3" /> VERIFIED
+                            </span>
+                            {group.settled_at && (
+                              <span className="text-[10px] text-gray-400 font-bold mt-1 font-mono">
+                                {new Date(group.settled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-baseline justify-between mb-3 bg-gray-50 p-3 rounded-2xl border border-gray-100">
+                          <span className="text-xs font-bold text-gray-500">{lang === 'am' ? 'አጠቃላይ ክፍያ' : 'Total Amount'}:</span>
+                          <span className="font-black text-gray-800 text-xl">{group.total_amount.toFixed(2)} Br</span>
+                        </div>
+
+                        <div className="mb-3 flex items-center justify-between">
+                          <span className="text-xs font-bold text-gray-500">{lang === 'am' ? 'የክፍያ ዓይነት' : 'Tender'}:</span>
+                          <PaymentMethodBadge method={group.payment_method} />
+                        </div>
+
+                        {!group.payment_method?.includes('cash') && (
+                          <div className="my-2 space-y-2">
+                            {group.payment_reference && (
+                              <div className="flex items-center justify-between bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-[11px] font-mono text-gray-700">
+                                <span>Ref: <strong>{group.payment_reference}</strong></span>
+                              </div>
+                            )}
+
+                            {receiptPublicUrl && (
+                              <div className="rounded-[16px] overflow-hidden border border-gray-200 bg-gray-50">
+                                <div className="relative group cursor-pointer" onClick={() => setExpandedImage(receiptPublicUrl)}>
+                                  <img
+                                    src={receiptPublicUrl}
+                                    alt="Payment receipt"
+                                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                    className="w-full object-cover max-h-32 group-hover:opacity-90 transition"
+                                  />
+                                  <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition bg-black/30">
+                                    <ZoomIn className="w-6 h-6 text-white drop-shadow" />
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+
           </div>
         )}
 
