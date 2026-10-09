@@ -1844,6 +1844,7 @@ const App = () => {
           tableNumber={tableNumber}
           totalDue={getTotalDue()}
           paymentMethod={payment.method}
+          paymentMethods={paymentMethods}
           proofRefCode={proofRefCode}
           setProofRefCode={setProofRefCode}
           proofReceiptFile={proofReceiptFile}
@@ -1868,6 +1869,7 @@ function ReceiptProofDrawer({
   tableNumber,
   totalDue,
   paymentMethod,
+  paymentMethods,
   proofRefCode,
   setProofRefCode,
   proofReceiptFile,
@@ -1962,6 +1964,47 @@ function ReceiptProofDrawer({
             {methodLabel}
           </span>
         </div>
+
+        {/* Account Details */}
+        {(() => {
+          const selectedMethodObj = paymentMethods?.find(m => m.id === paymentMethod);
+          if (selectedMethodObj && (selectedMethodObj.accountName || selectedMethodObj.accountNumber)) {
+            return (
+              <div className="p-4 bg-emerald-50 border border-emerald-100 rounded-2xl">
+                <h4 className="text-[11px] font-black uppercase text-emerald-800 mb-2">
+                  {lang === 'am' ? 'የክፍያ ሂሳብ ዝርዝር' : 'Transfer Details'}
+                </h4>
+                <div className="space-y-2">
+                  {selectedMethodObj.accountName && (
+                    <div className="flex justify-between items-center text-sm">
+                      <span className="text-emerald-700 font-medium">{lang === 'am' ? 'ስም' : 'Name'}</span>
+                      <span className="font-bold text-emerald-900">{selectedMethodObj.accountName}</span>
+                    </div>
+                  )}
+                  {selectedMethodObj.accountNumber && (
+                    <div className="flex justify-between items-center text-sm">
+                      <span className="text-emerald-700 font-medium">{lang === 'am' ? 'ቁጥር' : 'Number'}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-black text-emerald-900 font-mono tracking-tight">{selectedMethodObj.accountNumber}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(selectedMethodObj.accountNumber);
+                            alert(lang === 'am' ? 'ተቀድቷል!' : 'Copied!');
+                          }}
+                          className="bg-emerald-200/50 hover:bg-emerald-200 text-emerald-700 p-1.5 rounded-md transition"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          }
+          return null;
+        })()}
 
         {/* Reference Code Input */}
         <div className="space-y-1.5">
