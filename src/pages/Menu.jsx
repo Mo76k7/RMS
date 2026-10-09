@@ -382,6 +382,7 @@ const App = () => {
   const [showPaymentVerification, setShowPaymentVerification] = useState(false);
   const [paymentVerificationType, setPaymentVerificationType] = useState('');
   const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [receiptOrders, setReceiptOrders] = useState([]);
   const [showLiveStatusModal, setShowLiveStatusModal] = useState(false);
 
   // Modular Receipt Proof State
@@ -1483,13 +1484,26 @@ const App = () => {
     setPaymentVerificationType('');
   }, []);
 
-  const openReceiptModal = useCallback(() => {
+  const openReceiptModal = useCallback(async () => {
     if (payment.status !== 'paid') {
       showToast('Payment not confirmed yet', 'warning');
       return;
     }
+
+    const { data } = await supabase
+      .from('orders')
+      .select('*')
+      .eq('restaurant_id', restaurant.id)
+      .eq('table_number', tableNumber)
+      .eq('payment_status', 'paid')
+      .order('updated_at', { ascending: false })
+      .limit(10);
+
+    if (data) {
+      setReceiptOrders(data);
+    }
     setShowReceiptModal(true);
-  }, [payment.status, showToast]);
+  }, [payment.status, showToast, restaurant?.id, tableNumber]);
 
   const closeReceiptModal = useCallback(() => {
     setShowReceiptModal(false);
@@ -1737,6 +1751,7 @@ const App = () => {
     paymentVerificationType,
     showReceiptModal,
     setShowReceiptModal,
+    receiptOrders,
     openReceiptModal,
     closeReceiptModal,
     setBillTip,

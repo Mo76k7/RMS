@@ -109,6 +109,7 @@ const ClassicMenu = (props) => {
     closePaymentVerification,
     paymentVerificationType = '',
     showReceiptModal = false,
+    receiptOrders = [],
     openReceiptModal,
     closeReceiptModal,
     setBillTip,
@@ -850,7 +851,8 @@ const ClassicMenu = (props) => {
               <div className="mb-4">
                 {(() => {
                   const aggregatedMap = {};
-                  orders.forEach(order => {
+                  const itemsToRender = receiptOrders?.length > 0 ? receiptOrders : orders;
+                  itemsToRender.forEach(order => {
                     (Array.isArray(order.items) ? order.items : []).forEach(item => {
                       const key = `${item.id}-${JSON.stringify(item.options || {})}`;
                       if (!aggregatedMap[key]) {
@@ -877,9 +879,10 @@ const ClassicMenu = (props) => {
                 })()}
 
                 {(() => {
-                  const aggSubtotal = orders.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0);
-                  const aggTax = orders.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
-                  const aggTotal = orders.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
+                  const itemsToRender = receiptOrders?.length > 0 ? receiptOrders : orders;
+                  const aggSubtotal = itemsToRender.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0);
+                  const aggTax = itemsToRender.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
+                  const aggTotal = itemsToRender.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
                   return (
                     <div className="mt-2 space-y-1">
                       <div className="flex justify-between text-xs font-bold text-gray-500">
