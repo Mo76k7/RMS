@@ -1541,6 +1541,8 @@ function CallCard({ call, lang, onHandled, timeAgo }) {
 }
 
 function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod, isProcessing, onConfirm, onCancel }) {
+  const [copiedText, setCopiedText] = React.useState(null);
+
   const methods = React.useMemo(() => {
     if (!restaurant) return [];
     
@@ -1552,11 +1554,31 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
     const standardFormatted = standardKeys.map(pm => {
       const norm = pm.toLowerCase();
       let label = pm.charAt(0).toUpperCase() + pm.slice(1);
-      if (norm === 'cbebirr' || norm === 'cbe') label = 'CBE Birr';
-      if (norm === 'telebirr') label = 'Telebirr';
+      
+      const creds = restaurant.payment_credentials || {};
+      let accountName = creds[norm]?.account_name || creds[norm]?.name || restaurant.name;
+      let accountNo = '';
+
+      if (norm === 'cbebirr' || norm === 'cbe') {
+        label = 'CBE Birr';
+        accountNo = creds.cbe_no || creds.cbe?.account_number || creds.cbebirr?.account_number || '';
+        accountName = creds.cbe_name || accountName;
+      }
+      if (norm === 'telebirr') {
+        label = 'Telebirr';
+        accountNo = creds.telebirr_no || creds.telebirr?.account_number || creds.telebirr?.account || '';
+        accountName = creds.telebirr_name || accountName;
+      }
       if (norm === 'cash') label = lang === 'am' ? 'ጥሬ ገንዘብ' : 'Cash';
       if (norm === 'card') label = lang === 'am' ? 'ካርድ / POS' : 'Card / POS';
-      return { id: pm, label };
+      
+      return { 
+        id: pm, 
+        label,
+        accountName,
+        accountNo,
+        isCash: norm === 'cash' || norm === 'card'
+      };
     });
     
     const customList = Array.isArray(restaurant.custom_payment_methods)
@@ -1565,7 +1587,10 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
       
     const customFormatted = customList.map(c => ({
       id: c.id || c.name.toLowerCase().replace(/\s+/g, '_'),
-      label: c.name
+      label: c.name,
+      accountName: c.account_name || c.account_holder || restaurant.name,
+      accountNo: c.account_no || c.account_number || c.phone_number || '',
+      isCash: false
     }));
 
     return [...standardFormatted, ...customFormatted];
@@ -1578,6 +1603,13 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
       }
     }
   }, [paymentMethod, setPaymentMethod, methods]);
+
+  const handleCopy = async (text) => {
+    if (!text) return;
+    await copyTextToClipboard(text);
+    setCopiedText(text);
+    setTimeout(() => setCopiedText(null), 2000);
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[4px]" onClick={onCancel}>
@@ -1608,19 +1640,39 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
             methods.map((method) => {
               const isSelected = String(paymentMethod).toLowerCase() === String(method.id).toLowerCase();
               return (
-                <button
-                  key={method.id}
-                  type="button"
-                  onClick={() => setPaymentMethod(method.id)}
-                  className={`w-full px-4 py-3 rounded-xl text-sm font-bold transition-all border text-left flex items-center justify-between ${
-                    isSelected
-                      ? 'bg-[#144734] text-white border-[#144734] shadow-sm'
-                      : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
-                  }`}
-                >
-                  <span>{method.label}</span>
-                  {isSelected && <CheckCircle className="w-5 h-5 text-white opacity-80" />}
-                </button>
+                <div key={method.id} className="flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod(method.id)}
+                    className={`w-full px-4 py-3 rounded-xl text-sm font-bold transition-all border text-left flex items-center justify-between ${
+                      isSelected
+                        ? 'bg-[#144734] text-white border-[#144734] shadow-sm'
+                        : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    <span>{method.label}</span>
+                    {isSelected && <CheckCircle className="w-5 h-5 text-white opacity-80" />}
+                  </button>
+                  
+                  {isSelected && !method.isCash && (method.accountNo || method.accountName) && (
+                    <div className="p-3 bg-[#fdfdfd] border border-gray-200 rounded-xl flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-top-2 duration-200">
+                      <div className="flex flex-col">
+                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{method.accountName}</span>
+                        <span className="text-sm font-black text-gray-800 font-mono tracking-tight">{method.accountNo}</span>
+                      </div>
+                      {method.accountNo && (
+                        <button 
+                          type="button" 
+                          onClick={() => handleCopy(method.accountNo)}
+                          className="w-9 h-9 flex items-center justify-center bg-gray-50 border border-gray-200 rounded-lg text-gray-500 hover:text-[#144734] hover:bg-emerald-50 transition-colors active:scale-95 shrink-0 ml-3"
+                          title="Copy Account Number"
+                        >
+                          {copiedText === method.accountNo ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               );
             })
           )}
