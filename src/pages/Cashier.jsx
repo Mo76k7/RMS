@@ -578,7 +578,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         .from('orders')
         .update(updatePayload)
         .eq('restaurant_id', restaurant.id)
-        .eq('table_number', tableNo)
+        .eq('table_number', String(tableNo))
         .in('payment_status', ['pending_verification', 'verifying', 'unpaid', 'requested']);
 
       if (!error) {

@@ -483,7 +483,7 @@ export default function Waiter() {
             ...(!isCash && paymentReference.trim() ? { payment_reference: paymentReference.trim() } : {})
           })
           .eq('restaurant_id', restaurant.id)
-          .eq('table_number', activePaymentTable)
+          .eq('table_number', String(activePaymentTable))
           .eq('payment_status', 'paid');
       }
 

@@ -590,7 +590,7 @@ const App = () => {
       .from('orders')
       .select('*')
       .eq('restaurant_id', restaurant.id)
-      .eq('table_number', tableNumber)
+      .eq('table_number', String(tableNumber))
       .not('status', 'in', '("cancelled","completed")')
       .in('payment_status', ['unpaid', 'requested', 'pending_verification'])
       .order('created_at', { ascending: false });
