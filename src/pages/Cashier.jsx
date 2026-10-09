@@ -378,7 +378,12 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     });
 
     if (error) {
-      console.error('Payment technical error:', error);
+      console.error('Payment Error Details:', {
+        message: error?.message,
+        details: error?.details,
+        hint: error?.hint,
+        code: error?.code
+      });
       alert(lang === 'am' ? 'ክፍያው አልተሳካም። እባክዎ እንደገና ይሞክሩ።' : 'Payment failed. Please try again.');
       setIsSettling(false);
       return;
@@ -456,8 +461,12 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       });
 
       if (error) {
-        console.error('Settlement rejected by server:', error);
-        console.error('Failed to approve receipt technical error:', error);
+        console.error('Payment Error Details:', {
+          message: error?.message,
+          details: error?.details,
+          hint: error?.hint,
+          code: error?.code
+        });
         alert(lang === 'am' ? 'ክፍያው አልተሳካም። እባክዎ እንደገና ይሞክሩ።' : 'Failed to approve receipt. Please try again.');
         return;
       }
@@ -536,8 +545,12 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         });
 
         if (error) {
-          console.error('Settlement rejected by server:', error);
-          console.error('Verification approval technical error:', error);
+          console.error('Payment Error Details:', {
+            message: error?.message,
+            details: error?.details,
+            hint: error?.hint,
+            code: error?.code
+          });
           alert(lang === 'am' ? 'ማረጋገጫ አልተሳካም። እባክዎ እንደገና ይሞክሩ።' : 'Verification approval failed. Please try again.');
           return;
         }

@@ -390,8 +390,12 @@ export default function Waiter() {
       });
 
       if (error) {
-        console.error('Error in quick settle:', error);
-        console.error('Error settling table:', error);
+        console.error('Payment Error Details:', {
+          message: error?.message,
+          details: error?.details,
+          hint: error?.hint,
+          code: error?.code
+        });
         alert(lang === 'am' ? 'ስህተት ተከስቷል። እባክዎ እንደገና ይሞክሩ።' : 'Error settling table. Please try again.');
         return;
       }
@@ -468,8 +472,12 @@ export default function Waiter() {
       });
 
       if (error) {
-        console.error('Error submitting payment verification:', error);
-        console.error('Payment settlement failed:', error);
+        console.error('Payment Error Details:', {
+          message: error?.message,
+          details: error?.details,
+          hint: error?.hint,
+          code: error?.code
+        });
         alert(lang === 'am' ? 'ክፍያ መላክ አልተቻለም። እባክዎ እንደገና ይሞክሩ።' : 'Payment settlement failed. Please try again.');
         return;
       }
