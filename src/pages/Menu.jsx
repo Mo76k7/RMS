@@ -1171,7 +1171,7 @@ const App = () => {
       if (!window.confirm(lang === 'am' ? 'ትዕዛዙን መሰረዝ ይፈልጋሉ?' : 'Are you sure you want to cancel this order?'))
         return;
 
-      const { error } = await supabase
+      let { error } = await supabase
         .from('orders')
         .update({ 
           status: 'cancelled',
@@ -1180,6 +1180,19 @@ const App = () => {
         })
         .eq('id', orderId)
         .in('status', ['pending', 'received']);
+
+      if (error) {
+        // Fallback for check constraint issues on payment_status
+        const fallbackRes = await supabase
+          .from('orders')
+          .update({ 
+            status: 'cancelled',
+            cancelled_at: new Date().toISOString() 
+          })
+          .eq('id', orderId)
+          .in('status', ['pending', 'received']);
+        error = fallbackRes.error;
+      }
 
       if (error) {
         alert('Could not cancel order: ' + error.message);
