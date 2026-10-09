@@ -223,16 +223,11 @@ export default function Kitchen() {
   const updateOrderStatus = async (order, newStatus) => {
     setUpdatingOrders((prev) => [...prev, order.id]);
     try {
-      const { data, error } = await supabase
-        .from('orders')
-        .update({
-          status: newStatus,
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', order.id)
-        .eq('restaurant_id', restaurant.id)
-        .select()
-        .single();
+      const { data, error } = await supabase.rpc('update_order_status', {
+        p_restaurant_id: restaurant.id,
+        p_order_id: order.id,
+        p_new_status: newStatus
+      });
 
       if (error) {
         console.error('[KITCHEN] Failed to update order:', error);
@@ -259,16 +254,11 @@ export default function Kitchen() {
 
   const recallOrderToKitchen = async (orderId) => {
     if (!restaurant?.id) return;
-    const { data, error } = await supabase
-      .from('orders')
-      .update({
-        status: 'preparing',
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', orderId)
-      .eq('restaurant_id', restaurant.id)
-      .select()
-      .single();
+    const { data, error } = await supabase.rpc('update_order_status', {
+      p_restaurant_id: restaurant.id,
+      p_order_id: orderId,
+      p_new_status: 'preparing'
+    });
 
     if (error) {
       console.error('Failed to recall ticket:', error);
