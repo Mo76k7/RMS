@@ -1003,10 +1003,11 @@ const LuxuryMenu = ({
                       if (!aggregatedMap[key]) {
                         aggregatedMap[key] = { ...item, quantity: 0, lineTotal: 0 };
                       }
-                      const qty = Number(item.quantity ?? item.qty ?? 1);
-                      const price = Number(item.price ?? item.unitPrice ?? 0);
+                      const qty = Number(item.quantity || item.qty || 1);
+                      const unitPrice = Number(item.price ?? item.unit_price ?? item.unitPrice ?? item.item_price ?? 0);
+                      const lineTotal = Number(item.total_price ?? item.lineTotal ?? item.total ?? (unitPrice * qty));
                       aggregatedMap[key].quantity += qty;
-                      aggregatedMap[key].lineTotal += Number(item.lineTotal ?? (price * qty));
+                      aggregatedMap[key].lineTotal += lineTotal;
                     });
                   });
                   return Object.values(aggregatedMap).map((oi, idx) => {
@@ -1068,11 +1069,15 @@ const LuxuryMenu = ({
                   const aggTotal = itemsToRender.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
                   return <p className="font-mono font-black text-2xl text-white mt-1">{(aggTotal + aggTip).toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</p>;
                 })()}
-                {payment?.method && (
-                  <p className="text-[10px] text-white/60 font-medium mt-1 uppercase tracking-wider">
-                    {t('paymentMethod')}: {payment.method}
-                  </p>
-                )}
+                {(() => {
+                  const itemsToRender = receiptOrders?.length > 0 ? receiptOrders : orders;
+                  const method = itemsToRender[0]?.payment_method || itemsToRender[0]?.paymentMethod || payment?.method || 'Cash';
+                  return (
+                    <p className="text-[10px] text-white/60 font-medium mt-1 uppercase tracking-wider">
+                      {t('paymentMethod')}: {method.toUpperCase()}
+                    </p>
+                  );
+                })()}
                 {payment?.reference && (
                   <p className="text-[9px] text-white/40 font-mono mt-1">Ref: {payment.reference}</p>
                 )}

@@ -858,10 +858,11 @@ const ClassicMenu = (props) => {
                       if (!aggregatedMap[key]) {
                         aggregatedMap[key] = { ...item, quantity: 0, lineTotal: 0 };
                       }
-                      const qty = Number(item.quantity ?? item.qty ?? 1);
-                      const price = Number(item.price ?? item.unitPrice ?? 0);
+                      const qty = Number(item.quantity || item.qty || 1);
+                      const unitPrice = Number(item.price ?? item.unit_price ?? item.unitPrice ?? item.item_price ?? 0);
+                      const lineTotal = Number(item.total_price ?? item.lineTotal ?? item.total ?? (unitPrice * qty));
                       aggregatedMap[key].quantity += qty;
-                      aggregatedMap[key].lineTotal += Number(item.lineTotal ?? (price * qty));
+                      aggregatedMap[key].lineTotal += lineTotal;
                     });
                   });
                   return Object.values(aggregatedMap).map((oi, idx) => {
@@ -922,7 +923,11 @@ const ClassicMenu = (props) => {
                   const aggTotal = itemsToRender.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
                   return <p className="font-mono font-black text-2xl" style={{ color: brand.primary }}>{(aggTotal + aggTip).toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</p>;
                 })()}
-                <p className="text-[10px] text-gray-400 font-medium mt-1">{t('paymentMethod')}: {payment.method?.toUpperCase()}</p>
+                {(() => {
+                  const itemsToRender = receiptOrders?.length > 0 ? receiptOrders : orders;
+                  const method = itemsToRender[0]?.payment_method || itemsToRender[0]?.paymentMethod || payment?.method || 'Cash';
+                  return <p className="text-[10px] text-gray-400 font-medium mt-1">{t('paymentMethod')}: {method.toUpperCase()}</p>;
+                })()}
               </div>
               <div className="text-center mt-4">
                 <button onClick={closeReceiptModal} className="text-white px-6 py-2.5 rounded-full text-xs font-extrabold transition-all cursor-pointer" style={{ backgroundColor: brand.primary }}>
