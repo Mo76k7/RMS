@@ -353,13 +353,11 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     const currentStaff = overrideStaff || staff;
     const activeStaffPin = currentStaff?.sessionPin;
 
-    if (!activeStaffPin && currentStaff?.has_pin) {
+    if (!activeStaffPin) {
       setIsSettling(false);
       setPendingAuthAction(() => (authenticatedStaff) => handleSettleTable(tableNo, method, authenticatedStaff));
       return;
     }
-
-    const fallbackPin = activeStaffPin || '0000';
 
     const targetOrders = unpaidOrders.filter(o => String(o.table_number) === String(tableNo));
     const tableTotal = targetOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
@@ -373,7 +371,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       p_transaction_reference: transactionReferenceInput || null,
       p_proof_url: proofUrlInput || null,
       p_settled_by_name: currentStaff?.name || 'Cashier',
-      p_staff_pin: fallbackPin,
+      p_staff_pin: activeStaffPin,
       p_shift_id: activeShift?.id || null
     });
 
@@ -440,12 +438,11 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       const currentStaff = overrideStaff || staff;
       const activeStaffPin = currentStaff?.sessionPin;
 
-      if (!activeStaffPin && currentStaff?.has_pin) {
+      if (!activeStaffPin) {
         setIsSettling(false);
         setPendingAuthAction(() => (authenticatedStaff) => handleApproveReceipt(orderId, authenticatedStaff));
         return;
       }
-      const fallbackPin = activeStaffPin || '0000';
 
       const targetOrder = verifyOrders.find(o => o.id === orderId);
       const finalPaymentMethod = (targetOrder?.payment_method || 'cash').trim().toLowerCase();
@@ -456,7 +453,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         p_table_number: orderTable,
         p_payment_method: finalPaymentMethod,
         p_settled_by_name: currentStaff?.name || 'Cashier',
-        p_staff_pin: fallbackPin,
+        p_staff_pin: activeStaffPin,
         p_shift_id: activeShift?.id || null
       });
 
@@ -526,12 +523,11 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         const currentStaff = overrideStaff || staff;
         const activeStaffPin = currentStaff?.sessionPin;
 
-        if (!activeStaffPin && currentStaff?.has_pin) {
+        if (!activeStaffPin) {
           setIsSettling(false);
           setPendingAuthAction(() => (authenticatedStaff) => handleVerifyTable(tableNo, approved, sampleOrder, authenticatedStaff));
           return;
         }
-        const fallbackPin = activeStaffPin || '0000';
 
         const finalPaymentMethod = (sampleOrder?.payment_method || 'cash').trim().toLowerCase();
 
@@ -540,7 +536,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           p_table_number: String(tableNo),
           p_payment_method: finalPaymentMethod,
           p_settled_by_name: currentStaff?.name || 'Cashier',
-          p_staff_pin: fallbackPin,
+          p_staff_pin: activeStaffPin,
           p_shift_id: activeShift?.id || null
         });
 
