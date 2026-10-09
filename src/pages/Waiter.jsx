@@ -52,9 +52,8 @@ export default function Waiter() {
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [activePaymentTable, setActivePaymentTable] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('cash');
-  const [paymentReference, setPaymentReference] = useState('');
-  const [receiptFile, setReceiptFile] = useState(null);
   const [paymentProcessing, setPaymentProcessing] = useState(false);
+  const [successToast, setSuccessToast] = useState('');
 
   // Confirmation Modals State
   const [confirmAction, setConfirmAction] = useState(null); // { type: 'serve' | 'pay' | 'call', payload: any }
@@ -362,9 +361,7 @@ export default function Waiter() {
 
     setSelectedOrderId(orderId);
     setActivePaymentTable(order?.table_number ?? null);
-    setPaymentMethod(customerRequestedMethod || 'Cash');
-    setPaymentReference(order?.payment_reference || '');
-    setReceiptFile(null);
+    setPaymentMethod(customerRequestedMethod || 'cash');
     setShowPaymentModal(true);
   };
 
@@ -442,11 +439,6 @@ export default function Waiter() {
   };
 
   const requestPaymentSubmit = async () => {
-    const isCash = (paymentMethod || '').toLowerCase() === 'cash';
-    if (!isCash && !paymentReference.trim() && !receiptFile) {
-      alert(lang === 'am' ? 'እባክዎ የመጨረሻ 4 አሃዞች ወይም የደረሰኝ ፎቶ ያስገቡ' : 'Please enter last 4 digits / transaction ref or attach receipt photo');
-      return;
-    }
     await executePaymentSubmit();
   };
 
@@ -458,19 +450,6 @@ export default function Waiter() {
 
     setPaymentProcessing(true);
     try {
-      let receiptUrl = null;
-      if (receiptFile) {
-        const fileExt = receiptFile.name.split('.').pop() || 'jpg';
-        const fileName = `waiter-receipt-${activePaymentTable}-${Date.now()}.${fileExt}`;
-        const { data: uploadData, error: uploadErr } = await supabase.storage
-          .from('payment-receipts')
-          .upload(fileName, receiptFile, { upsert: true });
-        if (!uploadErr && uploadData) {
-          const { data: publicData } = supabase.storage.from('payment-receipts').getPublicUrl(fileName);
-          receiptUrl = publicData?.publicUrl || uploadData.path;
-        }
-      }
-
       const currentStaff = overrideStaff || staff;
       const activeStaffPin = currentStaff?.sessionPin;
 
@@ -481,7 +460,6 @@ export default function Waiter() {
       }
 
       const finalPaymentMethod = (paymentMethod || 'cash').trim().toLowerCase();
-      const isCash = finalPaymentMethod === 'cash';
 
       const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
         p_restaurant_id: restaurant.id,
@@ -503,19 +481,6 @@ export default function Waiter() {
         return;
       }
 
-      // Optionally attach receipt_url / payment_reference if present
-      if (receiptUrl || (!isCash && paymentReference.trim())) {
-        await supabase
-          .from('orders')
-          .update({
-            ...(receiptUrl ? { receipt_url: receiptUrl } : {}),
-            ...(!isCash && paymentReference.trim() ? { payment_reference: paymentReference.trim() } : {})
-          })
-          .eq('restaurant_id', restaurant.id)
-          .eq('table_number', String(activePaymentTable))
-          .eq('payment_status', 'paid');
-      }
-
       const updatePayload = {
         status: 'completed',
         payment_status: 'paid',
@@ -525,14 +490,6 @@ export default function Waiter() {
         updated_at: new Date().toISOString()
       };
 
-      if (!isCash && paymentReference.trim()) {
-        updatePayload.payment_reference = paymentReference.trim();
-      }
-
-      if (receiptUrl) {
-        updatePayload.receipt_url = receiptUrl;
-      }
-
       // Resolve calls for this table
       await supabase
         .from('table_calls')
@@ -541,21 +498,23 @@ export default function Waiter() {
         .eq('table_number', String(activePaymentTable))
         .eq('status', 'pending');
 
-        // Optimistically update all matching orders in local state
-        setOrders(prev => prev.map(o =>
-          String(o.table_number) === String(activePaymentTable) &&
-          ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)
-            ? { ...o, ...updatePayload }
-            : o
-        ));
+      // Optimistically update all matching orders in local state
+      setOrders(prev => prev.map(o =>
+        String(o.table_number) === String(activePaymentTable) &&
+        ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)
+          ? { ...o, ...updatePayload }
+          : o
+      ));
 
-        setCalls(prev => prev.filter(c => String(c.table_number) !== String(activePaymentTable) || c.status !== 'pending'));
+      setCalls(prev => prev.filter(c => String(c.table_number) !== String(activePaymentTable) || c.status !== 'pending'));
 
-        try {
-          playAlertSound('ping');
-        } catch (e) {}
+      try {
+        playAlertSound('ping');
+      } catch (e) {}
 
-        alert(lang === 'am' ? 'ጠረጴዛው በሚገባ ተዘግቷል!' : 'Table settled and marked as paid.');
+      setSuccessToast(lang === 'am' ? 'ጠረጴዛው በሚገባ ተዘግቷል!' : 'Table settled and marked as paid.');
+      setTimeout(() => setSuccessToast(''), 4000);
+
     } catch (err) {
       console.error('Payment submission exception:', err);
     } finally {
@@ -563,8 +522,6 @@ export default function Waiter() {
       setShowPaymentModal(false);
       setSelectedOrderId(null);
       setActivePaymentTable(null);
-      setPaymentReference('');
-      setReceiptFile(null);
     }
   };
 
@@ -862,13 +819,9 @@ export default function Waiter() {
           })()}
           paymentMethod={paymentMethod}
           setPaymentMethod={setPaymentMethod}
-          paymentReference={paymentReference}
-          setPaymentReference={setPaymentReference}
-          receiptFile={receiptFile}
-          setReceiptFile={setReceiptFile}
           isProcessing={paymentProcessing}
           onConfirm={requestPaymentSubmit}
-          onCancel={() => { setShowPaymentModal(false); setSelectedOrderId(null); setActivePaymentTable(null); setPaymentReference(''); setReceiptFile(null); }}
+          onCancel={() => { setShowPaymentModal(false); setSelectedOrderId(null); setActivePaymentTable(null); }}
         />
       )}
 
@@ -986,6 +939,12 @@ export default function Waiter() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {successToast && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[200] bg-[#10B981] text-white px-6 py-3 rounded-full font-bold shadow-lg animate-[toastIn_0.3s_ease-out]">
+          {successToast}
         </div>
       )}
 
@@ -1413,43 +1372,7 @@ function BillCard({ order, lang, restaurant, onAddMore, onHandleBill, waiterVeri
           <span className="font-extrabold text-brand-primary text-lg">{Number(order.total_amount || 0).toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
         </div>
         <div className="mb-2">
-          {order.payment_status === 'pending_verification' ? (
-            <div className="space-y-2">
-              <div className="py-2 px-3 bg-blue-50 border border-blue-200 text-blue-700 font-bold rounded-xl text-xs flex items-center justify-between shadow-xs">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-blue-500 animate-ping"></span>
-                  <span>{lang === 'am' ? 'በማረጋገጥ ላይ...' : 'Verifying Proof...'}</span>
-                </div>
-                {order.payment_reference && (
-                  <span className="font-mono text-[11px] bg-white px-2 py-0.5 rounded border border-blue-200">
-                    Ref: {order.payment_reference}
-                  </span>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button 
-                  type="button"
-                  onClick={() => onAddMore(order.table_number)} 
-                  className="py-2.5 bg-gray-50 text-text-dark font-bold rounded-xl border border-border-tint hover:bg-gray-100 transition flex items-center justify-center gap-2 text-xs shadow-sm"
-                >
-                  <PlusCircle className="w-4 h-4"/> {lang === 'am' ? 'ተጨማሪ' : 'Add Items'}
-                </button>
-                <button 
-                  type="button"
-                  onClick={() => {
-                    if (waiterVerification === 'quick_settle') {
-                      onQuickSettle(order.table_number);
-                    } else {
-                      onHandleBill(order.id);
-                    }
-                  }} 
-                  className="py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition flex items-center justify-center gap-1.5 text-xs shadow-sm"
-                >
-                  <CheckCircle className="w-4 h-4"/> {lang === 'am' ? 'አረጋግጥ / ዝጋ' : 'Verify / Settle Table'}
-                </button>
-              </div>
-            </div>
-          ) : (order.payment_status === 'unpaid' || order.payment_status === 'requested' || order.payment_status === 'rejected') ? (
+          {(['unpaid', 'requested', 'rejected', 'pending_verification'].includes(order.payment_status)) ? (
             <div className="grid grid-cols-2 gap-3">
               <button 
                 type="button"
@@ -1460,26 +1383,11 @@ function BillCard({ order, lang, restaurant, onAddMore, onHandleBill, waiterVeri
               </button>
               <button 
                 type="button"
-                onClick={() => {
-                  if (waiterVerification === 'quick_settle') {
-                    onQuickSettle(order.table_number);
-                  } else {
-                    onHandleBill(order.id);
-                  }
-                }} 
+                onClick={() => onHandleBill(order.id)} 
                 className="py-3 bg-brand-primary text-white font-bold rounded-xl hover:bg-orange-700 transition flex items-center justify-center gap-2 text-sm shadow-sm"
               >
-                {waiterVerification === 'quick_settle' ? (
-                  <>
-                    <CheckCircle className="w-4 h-4"/>
-                    <span>{lang === 'am' ? 'አረጋግጥ / ዝጋ' : 'Verify / Settle Table'}</span>
-                  </>
-                ) : (
-                  <>
-                    <Banknote className="w-4 h-4"/>
-                    <span>{lang === 'am' ? 'ክፍያ አረጋግጥ' : 'Verify / Settle Table'}</span>
-                  </>
-                )}
+                <Banknote className="w-4 h-4"/>
+                <span>{lang === 'am' ? 'ሂሳብ ዝጋ' : 'Settle Bill'}</span>
               </button>
             </div>
           ) : (
@@ -1632,182 +1540,25 @@ function CallCard({ call, lang, onHandled, timeAgo }) {
   );
 }
 
-function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod, paymentReference, setPaymentReference, receiptFile, setReceiptFile, isProcessing, onConfirm, onCancel }) {
-  const [copied, setCopied] = React.useState(false);
-  const [isScanningOcr, setIsScanningOcr] = React.useState(false);
-  const [ocrError, setOcrError] = React.useState('');
+function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod, isProcessing, onConfirm, onCancel }) {
+  const methods = [
+    { id: 'cash', label: lang === 'am' ? 'ጥሬ ገንዘብ' : 'Cash' },
+    { id: 'card', label: lang === 'am' ? 'ካርድ / POS' : 'Card / POS Machine' },
+    { id: 'mobile_pay', label: lang === 'am' ? 'ሞባይል ክፍያ' : 'Mobile Pay (Direct)' },
+  ];
 
-  const handleFile = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    setIsScanningOcr(true);
-    setOcrError('');
-
-    try {
-      const extractedRef = await extractReceiptReference(file);
-      setPaymentReference(extractedRef);
-      setReceiptFile(file);
-    } catch (err) {
-      console.warn('OCR error:', err);
-      e.target.value = '';
-      setReceiptFile(null);
-      setOcrError(
-        lang === 'am'
-          ? 'ትክክለኛ የማጣቀሻ ቁጥር በምስሉ ላይ አልተገኘም። እባክዎ ጥራት ያለው ምስል ይስቀሉ ወይም ቁጥሩን በእጅ ያስገቡ።'
-          : 'Invalid receipt: No valid transaction reference ID found in this image. Please upload a clear receipt or enter the reference manually.'
-      );
-    } finally {
-      setIsScanningOcr(false);
+  React.useEffect(() => {
+    if (!paymentMethod || !methods.some(m => m.id === paymentMethod)) {
+      setPaymentMethod('cash');
     }
-  };
-
-  const NOT_CONFIGURED = lang === 'am' ? 'በቅንብሮች አልተዋቀረም' : 'Not configured in settings';
-
-  // Safely extract credentials supporting both flat and nested keys
-  const creds = restaurant?.payment_credentials || {};
-  const pm = restaurant?.payment_methods || {};
-
-  const telebirrNo = creds.telebirr_no || creds.telebirr?.account_number || creds.telebirr?.account || '';
-  const telebirrName = creds.telebirr_name || creds.telebirr?.account_name || restaurant?.name || '';
-
-  const cbeNo = creds.cbe_no || creds.cbe?.account_number || creds.cbebirr?.account_number || '';
-  const cbeName = creds.cbe_name || creds.cbe?.account_name || creds.cbebirr?.account_name || restaurant?.name || '';
-
-  const credentials = {
-    telebirr: telebirrNo ? { account_number: telebirrNo, account_name: telebirrName } : null,
-    cbe: cbeNo ? { account_number: cbeNo, account_name: cbeName } : null
-  };
-
-  // Extract enabled payment options from restaurant or settings dynamically
-  const configuredMethods = React.useMemo(() => {
-    const list = [];
-    const addedKeys = new Set();
-
-    const addMethod = (id, name, extra = {}) => {
-      const key = (name || id || '').trim().toLowerCase();
-      if (!key || addedKeys.has(key)) return;
-      addedKeys.add(key);
-      list.push({ id: id || key, name: name || id, ...extra });
-    };
-
-    // If physical cash is enabled
-    if (
-      restaurant?.settings?.accept_cash !== false &&
-      restaurant?.payment_methods?.cash !== false &&
-      restaurant?.enable_cash !== false
-    ) {
-      addMethod('cash', 'Cash', { isCash: true });
-    }
-
-    // Add dynamic bank/mobile accounts (Awash, Abyssinia, Telebirr, CBE, etc.)
-    if (Array.isArray(restaurant?.settings?.payment_methods)) {
-      restaurant.settings.payment_methods
-        .filter(m => m && m.enabled !== false && m.active !== false)
-        .forEach(m => addMethod(m.id || m.name?.toLowerCase(), m.name, m));
-    } else if (Array.isArray(restaurant?.payment_methods)) {
-      restaurant.payment_methods
-        .filter(m => m && m.enabled !== false && m.active !== false)
-        .forEach(m => addMethod(m.id || m.name?.toLowerCase(), m.name, m));
-    } else {
-      // Check object form if present, else fallback
-      if (restaurant?.payment_methods && typeof restaurant.payment_methods === 'object') {
-        if (restaurant.payment_methods.telebirr !== false) addMethod('telebirr', 'Telebirr');
-        if (restaurant.payment_methods.cbebirr !== false && restaurant.payment_methods.cbe !== false) addMethod('cbe', 'CBE');
-      }
-    }
-
-    // Also include any custom added payment methods from restaurant.custom_payment_methods
-    if (Array.isArray(restaurant?.custom_payment_methods)) {
-      restaurant.custom_payment_methods
-        .filter(m => m && m.active !== false && m.enabled !== false)
-        .forEach(m => addMethod(m.id || m.name?.toLowerCase(), m.name, {
-          account_number: m.account_no || m.account_number,
-          account_name: m.account_name
-        }));
-    }
-
-    // Safe fallback if empty
-    if (list.length === 0) {
-      list.push(
-        { id: 'cash', name: 'Cash', isCash: true },
-        { id: 'telebirr', name: 'Telebirr' },
-        { id: 'cbe', name: 'CBE' }
-      );
-    }
-
-    return list;
-  }, [restaurant]);
-
-  const selectedPaymentMethod = paymentMethod;
-  const setSelectedPaymentMethod = setPaymentMethod;
-  const isCashSelected = (selectedPaymentMethod || '').toLowerCase() === 'cash';
-  const customerRequestedMethod = order?.payment_method;
-
-  // Pre-select Customer's Requested Method or default to first configured
-  useEffect(() => {
-    if (order?.payment_method) {
-      const match = configuredMethods.find(m =>
-        m.name.toLowerCase() === order.payment_method.toLowerCase() ||
-        m.id.toLowerCase() === order.payment_method.toLowerCase()
-      );
-      if (match) {
-        setPaymentMethod(match.name);
-        return;
-      }
-      setPaymentMethod(order.payment_method);
-      return;
-    }
-
-    if (configuredMethods.length > 0) {
-      const match = configuredMethods.find(m =>
-        m.name.toLowerCase() === (paymentMethod || '').toLowerCase() ||
-        m.id.toLowerCase() === (paymentMethod || '').toLowerCase()
-      );
-      if (!match) {
-        setPaymentMethod(configuredMethods[0].name);
-      }
-    }
-  }, [order?.payment_method, configuredMethods]);
-
-  // Find active credential for non-cash methods
-  let activeCredential = null;
-  if (!isCashSelected) {
-    const selLower = (selectedPaymentMethod || '').toLowerCase();
-    if (selLower === 'telebirr') {
-      activeCredential = credentials.telebirr;
-    } else if (selLower === 'cbe' || selLower === 'cbebirr') {
-      activeCredential = credentials.cbe;
-    } else {
-      const found = configuredMethods.find(m =>
-        (m.name && m.name.toLowerCase() === selLower) ||
-        (m.id && m.id.toLowerCase() === selLower)
-      );
-      if (found?.account_number) {
-        activeCredential = {
-          account_number: found.account_number,
-          account_name: found.account_name || restaurant?.name || ''
-        };
-      }
-    }
-  }
-
-  const copyToClipboard = async () => {
-    if (!activeCredential) return;
-    const success = await copyTextToClipboard(activeCredential.account_number);
-    if (success) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  };
+  }, [paymentMethod, setPaymentMethod, methods]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[4px]" onClick={onCancel}>
       <div className="bg-white rounded-[32px] p-6 max-w-sm w-full shadow-2xl transition-all" onClick={e => e.stopPropagation()}>
-
         {/* Header */}
         <h3 className="text-2xl font-black text-[#1E1E1E] tracking-tight mb-1">
-          {lang === 'am' ? 'ዲጂታል ክፍያ አረጋግጥ እና ሂሳብ ዝጋ' : 'Verify & Settle Table'}
+          {lang === 'am' ? 'ሂሳብ ዝጋ' : 'Settle Bill'}
         </h3>
         <p className="text-xs text-gray-500 font-medium mb-5">
           {lang === 'am' ? 'ጠረጴዛ ' : 'Table '}
@@ -1816,144 +1567,30 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
           <span className="font-extrabold text-[#1E1E1E]">{Number(order?.total_amount || 0).toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
         </p>
 
-        {/* Customer Requested Method Alert */}
-        {customerRequestedMethod && (
-          <div className="mb-4 p-3 bg-blue-50 border border-blue-100 rounded-xl flex items-center justify-between">
-            <div>
-              <p className="text-[11px] text-blue-600 font-bold uppercase tracking-wider">
-                {lang === 'am' ? 'ደንበኛው የመረጠው ዘዴ' : 'Customer Requested'}
-              </p>
-              <p className="text-sm font-black text-blue-900">{customerRequestedMethod}</p>
-            </div>
-            {selectedPaymentMethod && customerRequestedMethod && (selectedPaymentMethod || '').trim().toLowerCase() !== customerRequestedMethod.trim().toLowerCase() && (
-              <span className="text-[10px] bg-amber-100 text-amber-800 px-2 py-1 rounded-md font-bold">
-                {lang === 'am' ? 'ዘዴው ተቀይሯል!' : 'Method Changed!'}
-              </span>
-            )}
-          </div>
-        )}
-
         {/* Payment Method Segment */}
-        {configuredMethods.length > 0 && (
-          <>
-            <label className="block text-xs font-bold text-[#1E1E1E] mb-1">
-              {lang === 'am' ? 'የክፍያ ዘዴ' : 'Payment Method'}
-            </label>
-            <div className="flex flex-wrap gap-2 my-3">
-              {configuredMethods.map((method) => {
-                const isSelected = (selectedPaymentMethod || '').toLowerCase() === method.name.toLowerCase() ||
-                  (selectedPaymentMethod || '').toLowerCase() === (method.id || '').toLowerCase();
-                return (
-                  <button
-                    key={method.id || method.name}
-                    type="button"
-                    onClick={() => setSelectedPaymentMethod(method.name)}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold transition-all border ${
-                      isSelected
-                        ? 'bg-[#144734] text-white border-[#144734] shadow-sm'
-                        : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
-                    }`}
-                  >
-                    {method.name}
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
-
-        {/* Dynamic Account Info Card */}
-        {!isCashSelected && (
-          activeCredential
-            ? (
-              <div className="bg-[#FFF9F5] border border-[#F3DFC9] rounded-[22px] p-4 flex items-center justify-between mb-4">
-                <div className="min-w-0 flex-1 pr-3">
-                  <p className="text-[10px] font-extrabold text-gray-400 uppercase tracking-wider mb-0.5">
-                    ACCOUNT INFO
-                  </p>
-                  <p className="font-black text-lg text-[#1E1E1E] tracking-tight select-all leading-tight">
-                    {activeCredential.account_number}
-                  </p>
-                  <p className="text-xs text-gray-500 font-bold mt-0.5 truncate">
-                    {activeCredential.account_name}
-                  </p>
-                </div>
-                <button
-                  onClick={copyToClipboard}
-                  className="shrink-0 px-3.5 py-1.5 bg-white border border-gray-200 text-gray-700 hover:text-[#E5601F] hover:border-[#E5601F] rounded-xl text-xs font-bold shadow-xs active:scale-90 transition-all"
-                >
-                  {copied ? (lang === 'am' ? 'ተቀድቷል!' : 'Copied!') : (lang === 'am' ? 'ቅዳ' : 'Copy')}
-                </button>
-              </div>
-            )
-            : (
-              <div className="bg-gray-50 border border-dashed border-gray-200 rounded-[22px] p-4 mb-4 text-center">
-                <p className="text-xs font-bold text-gray-400">{NOT_CONFIGURED}</p>
-              </div>
-            )
-        )}
-
-        {/* Reference & Upload — only for non-cash */}
-        {!isCashSelected && (
-          <div className="bg-white border border-gray-100 rounded-[24px] p-4 mb-5 shadow-xs space-y-3">
-            {/* Reference Input */}
-            <div>
-              <label className="block text-xs font-bold text-[#1E1E1E] mb-1.5">
-                {lang === 'am' ? 'የክፍያ ቁጥር (የመጨረሻ 4 አሃዞች ወይም ሙሉ ማጣቀሻ)' : 'Transaction Ref (Last 4 Digits or Full Code)'}
-              </label>
-              <input
-                type="text"
-                value={paymentReference}
-                onChange={e => setPaymentReference(e.target.value)}
-                placeholder={lang === 'am' ? 'ምሳሌ፡ 4821 ወይም CBE123...' : 'e.g. 4821 or full ref'}
-                className="w-full bg-white border border-gray-200 px-4 py-3 rounded-xl text-xs font-semibold text-[#1E1E1E] outline-none focus:border-[#E5601F] placeholder:text-gray-400"
-              />
-            </div>
-
-            {/* Divider */}
-            <div className="flex items-center gap-3 my-2">
-              <div className="h-px bg-gray-200 flex-1"></div>
-              <span className="text-[10px] text-gray-400 font-bold uppercase">OR</span>
-              <div className="h-px bg-gray-200 flex-1"></div>
-            </div>
-
-            {/* Receipt Upload */}
-            <div className="relative border-2 border-dashed border-gray-200 hover:border-[#E5601F] rounded-xl p-4 text-center cursor-pointer transition-colors bg-[#FAFAFA]">
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleFile}
-                disabled={isScanningOcr}
-                className="absolute inset-0 opacity-0 cursor-pointer w-full h-full disabled:cursor-not-allowed"
-              />
-              {isScanningOcr ? (
-                <div className="flex items-center justify-center gap-2 text-xs font-bold text-[#E5601F]">
-                  <svg className="animate-spin h-4 w-4 text-[#E5601F]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                  </svg>
-                  <span>{lang === 'am' ? 'ደረሰኝን በመቃኘት ላይ...' : 'Scanning receipt for Transaction ID...'}</span>
-                </div>
-              ) : (
-                <p className="text-xs font-bold text-gray-500">
-                  {receiptFile ? (
-                    <span className="text-emerald-600 font-extrabold">
-                      ✓ {receiptFile.name} {paymentReference ? `(${paymentReference})` : ''}
-                    </span>
-                  ) : (
-                    lang === 'am' ? 'የደረሰኝ ፎቶ አንሳ ወይም ስቀል' : 'Take receipt photo or upload image'
-                  )}
-                </p>
-              )}
-            </div>
-
-            {ocrError && (
-              <p className="text-[11px] font-bold text-red-500 text-center leading-tight pt-1">
-                {ocrError}
-              </p>
-            )}
-          </div>
-        )}
+        <label className="block text-xs font-bold text-[#1E1E1E] mb-1">
+          {lang === 'am' ? 'የክፍያ ዘዴ' : 'Payment Method'}
+        </label>
+        <div className="flex flex-col gap-2 my-3 mb-6">
+          {methods.map((method) => {
+            const isSelected = paymentMethod === method.id;
+            return (
+              <button
+                key={method.id}
+                type="button"
+                onClick={() => setPaymentMethod(method.id)}
+                className={`w-full px-4 py-3 rounded-xl text-sm font-bold transition-all border text-left flex items-center justify-between ${
+                  isSelected
+                    ? 'bg-[#144734] text-white border-[#144734] shadow-sm'
+                    : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
+                }`}
+              >
+                <span>{method.label}</span>
+                {isSelected && <CheckCircle className="w-5 h-5 text-white opacity-80" />}
+              </button>
+            );
+          })}
+        </div>
 
         {/* Action Buttons */}
         <div className="flex gap-3 pt-1">
@@ -1976,7 +1613,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
             )}
             {isProcessing
               ? (lang === 'am' ? 'በማስቀመጥ ላይ...' : 'Settling...')
-              : (lang === 'am' ? 'አረጋግጥ እና ሂሳብ ዝጋ' : 'Verify & Settle Table')
+              : (lang === 'am' ? 'አረጋግጥ እና ሂሳብ ዝጋ' : 'Confirm & Close Bill')
             }
           </button>
         </div>
