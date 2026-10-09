@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase';
 import { ChevronLeft, Delete } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 
-export default function StaffPinAuth({ role: propRole, requiredRole, onAuthenticated, onSuccess: propOnSuccess, title }) {
+export default function StaffPinAuth({ role: propRole, requiredRole, onAuthenticated, onSuccess: propOnSuccess, title, preSelectedStaff }) {
   const role = propRole || requiredRole;
   const onSuccess = propOnSuccess || onAuthenticated;
   const { restaurant } = useTenant();
@@ -14,8 +14,8 @@ export default function StaffPinAuth({ role: propRole, requiredRole, onAuthentic
   const tenantSlug = slug || restaurant?.slug || window.location.pathname.split('/').filter(Boolean)[0] || null;
   
   const [staffList, setStaffList] = useState([]);
-  const [selectedStaff, setSelectedStaff] = useState(null);
-  const [showPinPad, setShowPinPad] = useState(false);
+  const [selectedStaff, setSelectedStaff] = useState(preSelectedStaff || null);
+  const [showPinPad, setShowPinPad] = useState(!!preSelectedStaff);
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');

@@ -382,7 +382,7 @@ export default function Waiter() {
 
       const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
         p_restaurant_id: restaurant.id,
-        p_table_number: parseInt(tableNo, 10),
+        p_table_number: String(tableNo),
         p_payment_method: detectedMethod,
         p_settled_by_name: currentStaff?.name || 'Waiter',
         p_staff_pin: activeStaffPin,
@@ -391,7 +391,8 @@ export default function Waiter() {
 
       if (error) {
         console.error('Error in quick settle:', error);
-        alert(lang === 'am' ? `ስህተት ተከስቷል: ${error.message}` : `Error settling table: ${error.message}`);
+        console.error('Error settling table:', error);
+        alert(lang === 'am' ? 'ስህተት ተከስቷል። እባክዎ እንደገና ይሞክሩ።' : 'Error settling table. Please try again.');
         return;
       }
 
@@ -459,7 +460,7 @@ export default function Waiter() {
 
       const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
         p_restaurant_id: restaurant.id,
-        p_table_number: parseInt(activePaymentTable, 10),
+        p_table_number: String(activePaymentTable),
         p_payment_method: finalPaymentMethod,
         p_settled_by_name: currentStaff?.name || 'Waiter',
         p_staff_pin: activeStaffPin,
@@ -468,7 +469,8 @@ export default function Waiter() {
 
       if (error) {
         console.error('Error submitting payment verification:', error);
-        alert(lang === 'am' ? `ክፍያ መላክ አልተቻለም: ${error.message}` : `Payment settlement failed: ${error.message}`);
+        console.error('Payment settlement failed:', error);
+        alert(lang === 'am' ? 'ክፍያ መላክ አልተቻለም። እባክዎ እንደገና ይሞክሩ።' : 'Payment settlement failed. Please try again.');
         return;
       }
 
@@ -545,7 +547,8 @@ export default function Waiter() {
       p_staff_pin: pin
     });
     if (error) {
-      alert('Cancellation failed: ' + error.message);
+      console.error('Cancellation failed:', error);
+      alert(lang === 'am' ? 'መሰረዝ አልተሳካም። እባክዎ እንደገና ይሞክሩ።' : 'Cancellation failed. Please try again.');
       return;
     }
     alert(lang === 'am' ? 'ትዕዛዝ በተሳካ ሁኔታ ተሰርዟል' : 'Order successfully cancelled.');

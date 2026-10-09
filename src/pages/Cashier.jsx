@@ -351,26 +351,35 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       };
 
     const currentStaff = overrideStaff || staff;
-    const activeStaffPin = currentStaff?.sessionPin || '0000';
+    const activeStaffPin = currentStaff?.sessionPin;
+
+    if (!activeStaffPin && currentStaff?.has_pin) {
+      setIsSettling(false);
+      setPendingAuthAction(() => (authenticatedStaff) => handleSettleTable(tableNo, method, authenticatedStaff));
+      return;
+    }
+
+    const fallbackPin = activeStaffPin || '0000';
 
     const targetOrders = unpaidOrders.filter(o => String(o.table_number) === String(tableNo));
     const tableTotal = targetOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
 
     const { data, error } = await supabase.rpc('record_table_payment', {
       p_restaurant_id: restaurant.id,
-      p_table_number: parseInt(tableNo, 10),
+      p_table_number: String(tableNo),
       p_amount: Number(paymentAmountInput || tableTotal),
       p_tip_amount: Number(selectedTableTip || 0),
       p_payment_method: finalPaymentMethod,
       p_transaction_reference: transactionReferenceInput || null,
       p_proof_url: proofUrlInput || null,
       p_settled_by_name: currentStaff?.name || 'Cashier',
-      p_staff_pin: activeStaffPin,
+      p_staff_pin: fallbackPin,
       p_shift_id: activeShift?.id || null
     });
 
     if (error) {
-      alert('Payment failed: ' + error.message);
+      console.error('Payment technical error:', error);
+      alert(lang === 'am' ? 'ክፍያው አልተሳካም። እባክዎ እንደገና ይሞክሩ።' : 'Payment failed. Please try again.');
       setIsSettling(false);
       return;
     }
@@ -424,24 +433,32 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     setIsSettling(true);
     try {
       const currentStaff = overrideStaff || staff;
-      const activeStaffPin = currentStaff?.sessionPin || '0000';
+      const activeStaffPin = currentStaff?.sessionPin;
+
+      if (!activeStaffPin && currentStaff?.has_pin) {
+        setIsSettling(false);
+        setPendingAuthAction(() => (authenticatedStaff) => handleApproveReceipt(orderId, authenticatedStaff));
+        return;
+      }
+      const fallbackPin = activeStaffPin || '0000';
 
       const targetOrder = verifyOrders.find(o => o.id === orderId);
       const finalPaymentMethod = (targetOrder?.payment_method || 'cash').trim().toLowerCase();
-      const orderTable = targetOrder?.table_number ? parseInt(targetOrder.table_number, 10) : 1;
+      const orderTable = targetOrder?.table_number ? String(targetOrder.table_number) : '1';
 
       const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
         p_restaurant_id: restaurant.id,
         p_table_number: orderTable,
         p_payment_method: finalPaymentMethod,
         p_settled_by_name: currentStaff?.name || 'Cashier',
-        p_staff_pin: activeStaffPin,
+        p_staff_pin: fallbackPin,
         p_shift_id: activeShift?.id || null
       });
 
       if (error) {
         console.error('Settlement rejected by server:', error);
-        alert('Failed to approve receipt: ' + error.message);
+        console.error('Failed to approve receipt technical error:', error);
+        alert(lang === 'am' ? 'ክፍያው አልተሳካም። እባክዎ እንደገና ይሞክሩ።' : 'Failed to approve receipt. Please try again.');
         return;
       }
 
@@ -498,22 +515,30 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       setIsSettling(true);
       try {
         const currentStaff = overrideStaff || staff;
-        const activeStaffPin = currentStaff?.sessionPin || '0000';
+        const activeStaffPin = currentStaff?.sessionPin;
+
+        if (!activeStaffPin && currentStaff?.has_pin) {
+          setIsSettling(false);
+          setPendingAuthAction(() => (authenticatedStaff) => handleVerifyTable(tableNo, approved, sampleOrder, authenticatedStaff));
+          return;
+        }
+        const fallbackPin = activeStaffPin || '0000';
 
         const finalPaymentMethod = (sampleOrder?.payment_method || 'cash').trim().toLowerCase();
 
         const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
           p_restaurant_id: restaurant.id,
-          p_table_number: parseInt(tableNo, 10),
+          p_table_number: String(tableNo),
           p_payment_method: finalPaymentMethod,
           p_settled_by_name: currentStaff?.name || 'Cashier',
-          p_staff_pin: activeStaffPin,
+          p_staff_pin: fallbackPin,
           p_shift_id: activeShift?.id || null
         });
 
         if (error) {
           console.error('Settlement rejected by server:', error);
-          alert('Verification approval failed: ' + error.message);
+          console.error('Verification approval technical error:', error);
+          alert(lang === 'am' ? 'ማረጋገጫ አልተሳካም። እባክዎ እንደገና ይሞክሩ።' : 'Verification approval failed. Please try again.');
           return;
         }
 
@@ -560,7 +585,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         setVerifyOrders(prev => prev.filter(o => String(o.table_number) !== String(tableNo)));
         alert(lang === 'am' ? `ክፍያ ውድቅ ተደርጓል (ጠረጴዛ ${tableNo})` : `Payment rejected for Table ${tableNo}`);
       } else {
-        alert(`Verification action failed: ${error.message}`);
+        console.error('Verification action technical error:', error);
+        alert(lang === 'am' ? 'ማረጋገጫ አልተሳካም። እባክዎ እንደገና ይሞክሩ።' : 'Verification action failed. Please try again.');
       }
     } catch (err) {
       console.error('Verification error:', err);
@@ -1625,6 +1651,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
             <div className="flex-1 overflow-hidden sm:rounded-[36px] relative [&>div]:min-h-0 [&>div]:py-10">
               <StaffPinAuth
                 requiredRole="cashier"
+                preSelectedStaff={staff}
                 title={lang === 'am' ? 'ክፍያ ለማረጋገጥ ፒን ያስገቡ' : 'Enter PIN to Authorize'}
                 onAuthenticated={(authenticatedStaff) => {
                   setStaff(authenticatedStaff);
