@@ -1093,6 +1093,7 @@ const App = () => {
         return {
           id: line.itemId,
           name: item?.nameEn || item?.name || 'Item',
+          price: Number(line.unitPrice || item?.price || 0),
           quantity: Number(line.quantity),
           options: line.options || {},
           specialInstructions: line.options?.notes || kitchenNotes.trim() || '',

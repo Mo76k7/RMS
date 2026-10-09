@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { supabase } from '../../lib/supabase';
 import { copyTextToClipboard } from '../../utils/clipboard';
 
 const LuxuryMenu = ({
@@ -55,6 +56,105 @@ const LuxuryMenu = ({
   const [itemNotes, setItemNotes] = useState('');
   const [selectedAddons, setSelectedAddons] = useState([]);
   const [showCallWaiterModal, setShowCallWaiterModal] = useState(false);
+  const [receiptFile, setReceiptFile] = useState(null);
+  const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
+  const [isSubmittedSuccess, setIsSubmittedSuccess] = useState(false);
+
+  const isDigital = Boolean(payment?.method && payment.method.toLowerCase() !== 'cash');
+  const isPendingVerification = Boolean(
+    isSubmittedSuccess || 
+    payment?.status === 'pending_verification' || 
+    orders?.some(o => o.payment_status === 'pending_verification' || o.paymentStatus === 'pending_verification')
+  );
+
+  const handleDigitalReceiptSubmit = async () => {
+    if (!receiptFile || !payment?.method) return;
+    setIsUploadingReceipt(true);
+    try {
+      const fileExt = receiptFile.name?.split('.').pop() || 'png';
+      const cleanFileName = `${restaurant?.id || 'rest'}-${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${fileExt}`;
+
+      let targetBucket = 'receipts';
+      let uploadResult = await supabase.storage
+        .from('receipts')
+        .upload(cleanFileName, receiptFile, { cacheControl: '3600', upsert: false });
+
+      if (uploadResult.error) {
+        console.warn('Upload to bucket "receipts" failed, attempting "payment-receipts":', uploadResult.error);
+        const fallback = await supabase.storage
+          .from('payment-receipts')
+          .upload(cleanFileName, receiptFile, { cacheControl: '3600', upsert: false });
+        if (fallback.error) {
+          throw uploadResult.error;
+        }
+        targetBucket = 'payment-receipts';
+        uploadResult = fallback;
+      }
+
+      const { data: publicUrlData } = supabase.storage
+        .from(targetBucket)
+        .getPublicUrl(cleanFileName);
+
+      const publicUrl = publicUrlData?.publicUrl || '';
+      const selectedMethod = payment.method;
+
+      const orderIds = (orders || []).map((o) => o.id).filter(Boolean);
+      if (orderIds.length > 0) {
+        const { error: updateErr } = await supabase
+          .from('orders')
+          .update({
+            payment_status: 'pending_verification',
+            payment_method: selectedMethod,
+            receipt_url: publicUrl,
+            updated_at: new Date().toISOString()
+          })
+          .in('id', orderIds);
+
+        if (updateErr) {
+          console.error('Failed to update orders payment status:', updateErr);
+          throw updateErr;
+        }
+      }
+
+      if (restaurant?.id && tableNumber) {
+        try {
+          await supabase.from('table_calls').insert({
+            restaurant_id: restaurant.id,
+            table_number: String(tableNumber),
+            call_type: 'bill',
+            type: 'payment_ready',
+            status: 'pending',
+            notes: `Customer submitted payment receipt via ${selectedMethod}`,
+            created_at: new Date().toISOString(),
+          });
+        } catch (callErr) {
+          console.warn('Could not insert table call:', callErr);
+        }
+      }
+
+      setIsSubmittedSuccess(true);
+      if (typeof setPayment === 'function') {
+        setPayment(prev => ({
+          ...prev,
+          status: 'pending_verification',
+          receipt_url: publicUrl,
+          method: selectedMethod
+        }));
+      }
+
+      showToast?.(
+        lang === 'am' 
+          ? 'ደረሰኝ ተልኳል! ገንዘብ ተቀባዩ እያረጋገጠ ነው...' 
+          : 'Receipt submitted! Cashier is verifying your payment...',
+        'success'
+      );
+    } catch (err) {
+      console.error('Failed to upload receipt:', err);
+      showToast?.(err.message || (lang === 'am' ? 'ደረሰኝ መላክ አልተቻለም' : 'Failed to submit receipt'), 'error');
+    } finally {
+      setIsUploadingReceipt(false);
+    }
+  };
 
   // Filtered menu items
   const filteredItems = getFilteredMenuItems
@@ -136,12 +236,15 @@ const LuxuryMenu = ({
         aggregatedItemsMap[key] = { ...item, quantity: 0, lineTotal: 0 };
       }
       const getLinePrice = (item) => {
+        const fallbackMenuItem = typeof getMenuItemById === 'function' ? getMenuItemById(item.id || item.itemId) : null;
         const unit = Number(
           item.price ?? 
           item.unit_price ?? 
           item.item_price ?? 
+          item.unitPrice ?? 
           item.item?.price ?? 
           item.menu_item?.price ?? 
+          fallbackMenuItem?.price ?? 
           0
         );
         const qty = Number(item.quantity ?? item.qty ?? 1);
@@ -409,6 +512,23 @@ const LuxuryMenu = ({
                 </div>
               )}
 
+              {/* Receipt Pending Verification Notification Badge */}
+              {isPendingVerification && (
+                <div className="bg-white/[0.05] border border-emerald-500/30 rounded-2xl p-5 text-center shadow-lg relative mt-6 mb-2 animate-in fade-in slide-in-from-top-4">
+                  <div className="absolute -top-6 left-1/2 -translate-x-1/2 w-12 h-12 bg-[#140508] text-emerald-400 rounded-full flex items-center justify-center shadow-sm border border-emerald-500/30">
+                    <i className="fa-solid fa-check text-xl"></i>
+                  </div>
+                  <h3 className="font-bold text-white text-base mt-4 font-serif">
+                    Receipt Submitted! Cashier is verifying your payment...
+                  </h3>
+                  <p className="text-[11px] text-white/60 mt-1 leading-relaxed">
+                    {lang === 'am'
+                      ? 'ደረሰኝዎ ገብቷል! ገንዘብ ተቀባዩ ክፍያዎን እያረጋገጠ ነው።'
+                      : 'Your receipt has been submitted. The cashier is verifying your payment.'}
+                  </p>
+                </div>
+              )}
+
               {/* Orders Summary */}
               <div className="bg-white/[0.05] rounded-2xl border border-white/10 p-4">
                 <h3 className="text-[11px] font-bold text-white/50 uppercase tracking-wider mb-3">
@@ -477,7 +597,7 @@ const LuxuryMenu = ({
               </div>
 
               {/* Payment Method Selector Grid */}
-              {orders.length > 0 && !waiterPaymentNotified && (
+              {orders.length > 0 && !waiterPaymentNotified && !isPendingVerification && (
                 <div>
                   <h3 className="text-[11px] font-bold text-white/50 uppercase tracking-wider mb-3">
                     {lang === 'am' ? 'የክፍያ ዘዴ ይምረጡ' : 'Select Payment Method'}
@@ -579,28 +699,56 @@ const LuxuryMenu = ({
                       })()}
                     </div>
                   )}
+
+                  {/* Digital Receipt Upload Dropzone */}
+                  {payment?.method && payment.method.toLowerCase() !== 'cash' && (
+                    <div className="my-3 p-3.5 border-2 border-dashed border-orange-300 rounded-xl bg-orange-50/10 flex flex-col items-center justify-center gap-2">
+                      <span className="text-xs font-semibold text-white/80">Attach Payment Screenshot / Receipt (Required)</span>
+                      <input 
+                        type="file" 
+                        accept="image/*" 
+                        onChange={(e) => setReceiptFile(e.target.files?.[0] || null)}
+                        className="text-xs text-stone-300 file:mr-2 file:py-1 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-orange-500 file:text-white hover:file:bg-orange-600 cursor-pointer"
+                      />
+                      {receiptFile && (
+                        <p className="text-xs text-emerald-400 font-medium">✓ Attached: {receiptFile.name}</p>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </main>
 
-            {/* Fixed Footer Payment Call — only when waiter is NOT yet notified */}
-            {!waiterPaymentNotified && (
+            {/* Fixed Footer Payment Call — only when waiter is NOT yet notified and payment NOT pending */}
+            {!waiterPaymentNotified && !isPendingVerification && (
               <div className="absolute bottom-[72px] inset-x-0 p-4 bg-gradient-to-t from-[#140508] via-[#140508] to-transparent shrink-0">
-                <button
-                  type="button"
-                  onClick={handlePayAndCallWaiter}
-                  disabled={orders.length === 0 || !payment?.method || waiterPaymentNotified || isSubmittingPayment}
-                  className="w-full bg-[#D4AF37] text-[#0A0203] font-bold text-sm py-3.5 rounded-xl shadow-[0_4px_15px_rgba(212,175,55,0.2)] hover:bg-[#F5CC47] transition-all active:scale-[0.98] flex justify-center items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-serif tracking-wide"
-                >
-                  <i className="fa-solid fa-bell"></i>{' '}
-                  {isSubmittingPayment
-                    ? 'Alerting Server...'
-                    : restaurant?.settings?.customer_payment_verification === 'receipt_proof' && payment?.method && payment?.method !== 'cash'
-                    ? (lang === 'am' ? 'የክፍያ ማረጋገጫ አስገባ' : 'Provide Payment Proof')
-                    : lang === 'am'
-                    ? 'ከፍያለሁ • አስተናጋጅ ጥራ'
-                    : "I've Paid • Call Waiter"}
-                </button>
+                {isDigital ? (
+                  <button
+                    type="button"
+                    onClick={handleDigitalReceiptSubmit}
+                    disabled={!receiptFile || isUploadingReceipt}
+                    className="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold text-sm py-3.5 rounded-xl shadow-lg transition-all active:scale-[0.98] flex justify-center items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-serif tracking-wide"
+                  >
+                    <i className={isUploadingReceipt ? "fa-solid fa-spinner fa-spin" : "fa-solid fa-upload"}></i>{' '}
+                    {isUploadingReceipt
+                      ? 'Submitting Receipt...'
+                      : (receiptFile ? "Submit Receipt for Verification" : "Upload Receipt to Complete")}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handlePayAndCallWaiter}
+                    disabled={orders.length === 0 || !payment?.method || waiterPaymentNotified || isSubmittingPayment}
+                    className="w-full bg-[#D4AF37] text-[#0A0203] font-bold text-sm py-3.5 rounded-xl shadow-[0_4px_15px_rgba(212,175,55,0.2)] hover:bg-[#F5CC47] transition-all active:scale-[0.98] flex justify-center items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-serif tracking-wide"
+                  >
+                    <i className="fa-solid fa-bell"></i>{' '}
+                    {isSubmittingPayment
+                      ? 'Alerting Server...'
+                      : lang === 'am'
+                      ? 'ከፍያለሁ • አስተናጋጅ ጥራ'
+                      : "I've Paid • Call Waiter"}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1075,12 +1223,15 @@ const LuxuryMenu = ({
                         aggregatedMap[key] = { ...item, quantity: 0, lineTotal: 0 };
                       }
                       const getLinePrice = (item) => {
+                        const fallbackMenuItem = typeof getMenuItemById === 'function' ? getMenuItemById(item.id || item.itemId) : null;
                         const unit = Number(
                           item.price ?? 
                           item.unit_price ?? 
                           item.item_price ?? 
+                          item.unitPrice ?? 
                           item.item?.price ?? 
                           item.menu_item?.price ?? 
+                          fallbackMenuItem?.price ?? 
                           0
                         );
                         const qty = Number(item.quantity ?? item.qty ?? 1);
@@ -1106,7 +1257,7 @@ const LuxuryMenu = ({
                           <span className="font-mono font-bold text-[#D4AF37] mr-2">{oi.quantity}x</span>
                           <span className="font-medium text-white/90">{name}</span>
                         </div>
-                        <span className="font-mono font-bold text-white ml-2">{oi.lineTotal.toFixed(2)}</span>
+                        <span className="font-mono font-bold text-white ml-2">{oi.lineTotal.toFixed(2)} Br</span>
                       </div>
                     );
                   });

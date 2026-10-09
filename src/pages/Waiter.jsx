@@ -1113,6 +1113,7 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
       const formattedItems = cartArray.map(item => ({
         id: item.id,
         name: item.name_en || item.name_am || item.name || 'Item',
+        price: Number(item.price || 0),
         quantity: Number(item.quantity),
         options: item.options || {},
         specialInstructions: itemNotes[item.id] || waiterNotes.trim() || '',

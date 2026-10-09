@@ -873,12 +873,15 @@ const ClassicMenu = (props) => {
                         aggregatedMap[key] = { ...item, quantity: 0, lineTotal: 0 };
                       }
                       const getLinePrice = (item) => {
+                        const fallbackMenuItem = typeof getMenuItemById === 'function' ? getMenuItemById(item.id || item.itemId) : null;
                         const unit = Number(
                           item.price ?? 
                           item.unit_price ?? 
                           item.item_price ?? 
+                          item.unitPrice ?? 
                           item.item?.price ?? 
                           item.menu_item?.price ?? 
+                          fallbackMenuItem?.price ?? 
                           0
                         );
                         const qty = Number(item.quantity ?? item.qty ?? 1);
@@ -904,7 +907,7 @@ const ClassicMenu = (props) => {
                           <span className="font-mono font-bold text-gray-500">{oi.quantity}x</span>
                           <span className="font-extrabold text-[#1E1E1E] ml-1">{name}</span>
                         </div>
-                        <span className="font-mono font-bold text-[#1E1E1E]">{oi.lineTotal.toFixed(2)}</span>
+                        <span className="font-mono font-bold text-[#1E1E1E]">{oi.lineTotal.toFixed(2)} Br</span>
                       </div>
                     );
                   });
@@ -1596,6 +1599,106 @@ const BillTab = ({
   handleCancelOrder,
   showToast
 }) => {
+  const [receiptFile, setReceiptFile] = useState(null);
+  const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
+  const [isSubmittedSuccess, setIsSubmittedSuccess] = useState(false);
+
+  const isDigital = Boolean(payment?.method && payment.method.toLowerCase() !== 'cash');
+  const isPendingVerification = Boolean(
+    isSubmittedSuccess || 
+    payment?.status === 'pending_verification' || 
+    orders?.some(o => o.payment_status === 'pending_verification' || o.paymentStatus === 'pending_verification')
+  );
+
+  const handleDigitalReceiptSubmit = async () => {
+    if (!receiptFile || !payment?.method) return;
+    setIsUploadingReceipt(true);
+    try {
+      const fileExt = receiptFile.name?.split('.').pop() || 'png';
+      const cleanFileName = `${restaurant?.id || 'rest'}-${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${fileExt}`;
+
+      let targetBucket = 'receipts';
+      let uploadResult = await supabase.storage
+        .from('receipts')
+        .upload(cleanFileName, receiptFile, { cacheControl: '3600', upsert: false });
+
+      if (uploadResult.error) {
+        console.warn('Upload to bucket "receipts" failed, attempting "payment-receipts":', uploadResult.error);
+        const fallback = await supabase.storage
+          .from('payment-receipts')
+          .upload(cleanFileName, receiptFile, { cacheControl: '3600', upsert: false });
+        if (fallback.error) {
+          throw uploadResult.error;
+        }
+        targetBucket = 'payment-receipts';
+        uploadResult = fallback;
+      }
+
+      const { data: publicUrlData } = supabase.storage
+        .from(targetBucket)
+        .getPublicUrl(cleanFileName);
+
+      const publicUrl = publicUrlData?.publicUrl || '';
+      const selectedMethod = payment.method;
+
+      const orderIds = (orders || []).map((o) => o.id).filter(Boolean);
+      if (orderIds.length > 0) {
+        const { error: updateErr } = await supabase
+          .from('orders')
+          .update({
+            payment_status: 'pending_verification',
+            payment_method: selectedMethod,
+            receipt_url: publicUrl,
+            updated_at: new Date().toISOString()
+          })
+          .in('id', orderIds);
+
+        if (updateErr) {
+          console.error('Failed to update orders payment status:', updateErr);
+          throw updateErr;
+        }
+      }
+
+      if (restaurant?.id && tableNumber) {
+        try {
+          await supabase.from('table_calls').insert({
+            restaurant_id: restaurant.id,
+            table_number: String(tableNumber),
+            call_type: 'bill',
+            type: 'payment_ready',
+            status: 'pending',
+            notes: `Customer submitted payment receipt via ${selectedMethod}`,
+            created_at: new Date().toISOString(),
+          });
+        } catch (callErr) {
+          console.warn('Could not insert table call:', callErr);
+        }
+      }
+
+      setIsSubmittedSuccess(true);
+      if (typeof setPayment === 'function') {
+        setPayment(prev => ({
+          ...prev,
+          status: 'pending_verification',
+          receipt_url: publicUrl,
+          method: selectedMethod
+        }));
+      }
+
+      showToast?.(
+        lang === 'am' 
+          ? 'ደረሰኝ ተልኳል! ገንዘብ ተቀባዩ እያረጋገጠ ነው...' 
+          : 'Receipt submitted! Cashier is verifying your payment...',
+        'success'
+      );
+    } catch (err) {
+      console.error('Failed to upload receipt:', err);
+      showToast?.(err.message || (lang === 'am' ? 'ደረሰኝ መላክ አልተቻለም' : 'Failed to submit receipt'), 'error');
+    } finally {
+      setIsUploadingReceipt(false);
+    }
+  };
+
   const templateId = restaurant?.template_id || restaurant?.dna_config?.template || 'forest_green';
   const defaultTemplate = CURATED_TEMPLATES.find(t => t.id === templateId) || CURATED_TEMPLATES.find(t => t.id === 'forest_green') || CURATED_TEMPLATES[0];
   const brandColors = {
@@ -1675,12 +1778,15 @@ const BillTab = ({
         aggregatedItemsMap[key] = { ...item, quantity: 0, lineTotal: 0 };
       }
       const getLinePrice = (item) => {
+        const fallbackMenuItem = typeof getMenuItemById === 'function' ? getMenuItemById(item.id || item.itemId) : null;
         const unit = Number(
           item.price ?? 
           item.unit_price ?? 
           item.item_price ?? 
+          item.unitPrice ?? 
           item.item?.price ?? 
           item.menu_item?.price ?? 
+          fallbackMenuItem?.price ?? 
           0
         );
         const qty = Number(item.quantity ?? item.qty ?? 1);
@@ -1746,6 +1852,23 @@ const BillTab = ({
               {lang === 'am'
                 ? 'እባክዎ የማረጋገጫ ስክሪንዎን ለአስተናጋጁ ያሳዩ ወይም ጥሬ ገንዘብ ይስጡ።'
                 : 'Please show your confirmation screen or hand cash to your server.'}
+            </p>
+          </div>
+        )}
+
+        {/* Success Banner if Digital Receipt Submitted */}
+        {isPendingVerification && (
+          <div className="bg-white rounded-3xl p-6 shadow-sm border border-emerald-100 flex flex-col items-center text-center my-4 animate-in fade-in duration-200">
+            <div className="w-12 h-12 bg-emerald-50 rounded-full flex items-center justify-center text-emerald-600 mb-3 shadow-xs">
+              <CheckCircle2 className="w-6 h-6"/>
+            </div>
+            <h3 className="text-base font-black text-gray-900">
+              Receipt Submitted! Cashier is verifying your payment...
+            </h3>
+            <p className="text-xs text-gray-500 mt-1 max-w-[280px] leading-relaxed">
+              {lang === 'am'
+                ? 'ደረሰኝዎ ገብቷል! ገንዘብ ተቀባዩ ክፍያዎን እያረጋገጠ ነው።'
+                : 'Your receipt has been submitted. The cashier is verifying your payment.'}
             </p>
           </div>
         )}
@@ -1850,8 +1973,8 @@ const BillTab = ({
           </div>
         </div>
 
-        {/* 2. OPTIONAL TIPPING & PAYMENT METHODS — only when waiter is NOT yet notified */}
-        {!waiterPaymentNotified && (
+        {/* 2. OPTIONAL TIPPING & PAYMENT METHODS — only when waiter is NOT yet notified and payment NOT pending */}
+        {!waiterPaymentNotified && !isPendingVerification && (
           <>
             {/* 2. OPTIONAL TIPPING SECTION */}
             <div 
@@ -2068,6 +2191,20 @@ const BillTab = ({
                       </div>
                     );
                   })()}
+
+                  {/* Digital Receipt Upload Dropzone */}
+                  <div className="my-3 p-3.5 border-2 border-dashed border-orange-300 rounded-xl bg-orange-50/50 flex flex-col items-center justify-center gap-2">
+                    <span className="text-xs font-semibold text-stone-700">Attach Payment Screenshot / Receipt (Required)</span>
+                    <input 
+                      type="file" 
+                      accept="image/*" 
+                      onChange={(e) => setReceiptFile(e.target.files?.[0] || null)}
+                      className="text-xs text-stone-500 file:mr-2 file:py-1 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-orange-500 file:text-white hover:file:bg-orange-600 cursor-pointer"
+                    />
+                    {receiptFile && (
+                      <p className="text-xs text-emerald-600 font-medium">✓ Attached: {receiptFile.name}</p>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -2075,26 +2212,45 @@ const BillTab = ({
         )}
       </div>
 
-      {/* 4. Sticky Footer Action — only when waiter is NOT yet notified */}
-      {!waiterPaymentNotified && (
+      {/* 4. Sticky Footer Action — only when waiter is NOT yet notified and payment NOT pending */}
+      {!waiterPaymentNotified && !isPendingVerification && (
         <div 
           className="fixed bottom-0 left-0 right-0 md:bottom-4 md:left-1/2 md:-translate-x-1/2 w-full md:max-w-md bg-white border-t p-4 drop-shadow-[0_-4px_10px_rgba(0,0,0,0.06)] z-20 rounded-t-3xl md:rounded-2xl"
           style={{ borderColor: brandColors.border || '#E5E7EB' }}
         >
-          <button
-            type="button"
-            onClick={handlePayAndCallWaiter}
-            disabled={!payment.method || isSubmittingPayment}
-            className="w-full py-4 text-white font-semibold text-base rounded-2xl shadow-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-            style={{ backgroundColor: primaryColor }}
-          >
-            <Bell className="w-5 h-5 animate-bounce" />
-            <span>
-              {restaurant?.settings?.customer_payment_verification === 'receipt_proof' && payment?.method && payment?.method !== 'cash'
-                ? (lang === 'am' ? 'የክፍያ ማረጋገጫ አስገባ' : 'Provide Payment Proof · Call Waiter')
-                : (lang === 'am' ? 'ክፍያ ለመክፈል አስተናጋጅ ጥራ' : "I've Paid · Call Waiter")}
-            </span>
-          </button>
+          {isDigital ? (
+            <button
+              type="button"
+              onClick={handleDigitalReceiptSubmit}
+              disabled={!receiptFile || isUploadingReceipt}
+              className="w-full py-4 text-white font-semibold text-base rounded-2xl shadow-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-orange-500 hover:bg-orange-600"
+            >
+              {isUploadingReceipt ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <span>Submitting Receipt...</span>
+                </>
+              ) : (
+                <>
+                  <Upload className="w-5 h-5" />
+                  <span>{receiptFile ? "Submit Receipt for Verification" : "Upload Receipt to Complete"}</span>
+                </>
+              )}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handlePayAndCallWaiter}
+              disabled={!payment.method || isSubmittingPayment}
+              className="w-full py-4 text-white font-semibold text-base rounded-2xl shadow-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              style={{ backgroundColor: primaryColor }}
+            >
+              <Bell className="w-5 h-5 animate-bounce" />
+              <span>
+                {lang === 'am' ? 'ክፍያ ለመክፈል አስተናጋጅ ጥራ' : "I've Paid · Call Waiter"}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setLang(lang === 'en' ? 'am' : 'en')}
