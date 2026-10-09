@@ -414,6 +414,15 @@ export default function Waiter() {
         .eq('table_number', String(tableNo))
         .eq('status', 'pending');
 
+      const updatePayload = {
+        status: 'completed',
+        payment_status: 'paid',
+        payment_method: detectedMethod,
+        collected_by_waiter: currentStaff?.name || 'Waiter',
+        settled_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      };
+
       setOrders(prev => prev.map(o =>
         String(o.table_number) === String(tableNo) &&
         ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)

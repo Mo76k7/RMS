@@ -601,7 +601,13 @@ const App = () => {
     }
 
     if (data) {
-      const statusMap = { pending: 0, preparing: 1, ready: 2, served: 3 };
+      const getStepNumber = (status) => {
+        if (['pending', 'received'].includes(status)) return 0;
+        if (['preparing', 'in_prep'].includes(status)) return 1;
+        if (status === 'ready') return 2;
+        if (['served', 'completed'].includes(status)) return 3;
+        return 0;
+      };
 
       const mappedOrders = data.map((o) => ({
         id: o.id,
@@ -612,7 +618,7 @@ const App = () => {
         serviceCharge: parseFloat(o.service_charge) || 0,
         tip: parseFloat(o.tip) || 0,
         total: parseFloat(o.total_amount) || 0,
-        status: statusMap[o.status] ?? 0,
+        status: typeof o.status === 'number' ? o.status : getStepNumber(o.status),
         rawStatus: o.status,
         paymentStatus: o.payment_status,
         notes: o.notes,
@@ -682,7 +688,7 @@ const App = () => {
 
     fetchActiveOrders();
 
-    const channelName = `orders_${restaurant.id}_table_${tableNumber || 1}_${crypto?.randomUUID?.() || Date.now()}`;
+    const channelName = `public:orders:table_${tableNumber}`;
     const channel = supabase
       .channel(channelName)
       .on(
@@ -691,12 +697,20 @@ const App = () => {
           event: '*',
           schema: 'public',
           table: 'orders',
-          filter: `restaurant_id=eq.${restaurant.id}&table_number=eq.${tableNumber}`,
+          filter: `table_number=eq.${tableNumber}`,
         },
         (payload) => {
           const row = payload.new || payload.old;
           if (String(row?.table_number) !== String(tableNumber)) return;
-          const statusMap = { pending: 0, preparing: 1, ready: 2, served: 3 };
+          if (row?.restaurant_id && String(row.restaurant_id) !== String(restaurant.id)) return;
+          
+          const getStepNumber = (status) => {
+            if (['pending', 'received'].includes(status)) return 0;
+            if (['preparing', 'in_prep'].includes(status)) return 1;
+            if (status === 'ready') return 2;
+            if (['served', 'completed'].includes(status)) return 3;
+            return 0;
+          };
 
           const formatOrder = (o) => ({
             ...o,
@@ -709,7 +723,7 @@ const App = () => {
             tip: parseFloat(o.tip) || 0,
             total: parseFloat(o.total_amount) || parseFloat(o.total) || 0,
             total_amount: parseFloat(o.total_amount) || parseFloat(o.total) || 0,
-            status: typeof o.status === 'number' ? o.status : (statusMap[o.status] ?? 0),
+            status: typeof o.status === 'number' ? o.status : getStepNumber(o.status),
             rawStatus: o.status,
             paymentStatus: o.payment_status,
             notes: o.notes,
@@ -782,7 +796,7 @@ const App = () => {
 
             setKitchenStatusMap((prev) => ({
               ...prev,
-              [updated.id]: statusMap[updated.status] ?? 0,
+              [updated.id]: typeof updated.status === 'number' ? updated.status : getStepNumber(updated.status),
             }));
 
             if (updated?.status === 'ready') {
