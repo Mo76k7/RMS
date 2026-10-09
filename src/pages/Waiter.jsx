@@ -58,8 +58,8 @@ export default function Waiter() {
 
   // Confirmation Modals State
   const [confirmAction, setConfirmAction] = useState(null); // { type: 'serve' | 'pay' | 'call', payload: any }
-  const [cancelModal, setCancelModal] = useState({ isOpen: false, orderId: null, reason: '', pin: '' });
   const [pendingAuthAction, setPendingAuthAction] = useState(null);
+  const [cancelModal, setCancelModal] = useState({ isOpen: false, orderId: null, reason: '', pin: '' });
 
   // Persistent Sound Toggle State
   const [soundEnabled, setSoundEnabled] = useState(() => {
@@ -368,30 +368,30 @@ export default function Waiter() {
     setShowPaymentModal(true);
   };
 
-  const handleQuickSettleTable = async (tableNo) => {
+  const handleQuickSettleTable = async (tableNo, overrideStaff = null) => {
     if (!tableNo || !restaurant?.id) return;
 
     try {
-      const currentStaff = staff;
-      const activeStaffPin = currentStaff?.sessionPin;
-
-      if (!activeStaffPin) {
-        setPendingAuthAction(() => (authenticatedStaff) => handleQuickSettleTable(tableNo));
-        return;
-      }
-
       const tableOrders = orders.filter(
         o => String(o.table_number) === String(tableNo) &&
         ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)
       );
       const detectedMethod = (tableOrders.find(o => o.payment_method)?.payment_method || 'cash').trim().toLowerCase();
 
+      const currentStaff = overrideStaff || staff;
+      const activeStaffPin = currentStaff?.sessionPin;
+
+      if (!activeStaffPin) {
+        setPendingAuthAction(() => (authenticatedStaff) => handleQuickSettleTable(tableNo, authenticatedStaff));
+        return;
+      }
+
       const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
         p_restaurant_id: restaurant.id,
         p_table_number: String(tableNo),
         p_payment_method: detectedMethod,
         p_settled_by_name: currentStaff?.name || 'Waiter',
-        p_staff_pin: activeStaffPin,
+        p_staff_pin: activeStaffPin || null,
         p_shift_id: null
       });
 
@@ -447,16 +447,6 @@ export default function Waiter() {
       return;
     }
 
-    const currentStaff = overrideStaff || staff;
-    const activeStaffPin = currentStaff?.sessionPin;
-
-    if (!activeStaffPin) {
-      setPaymentProcessing(false);
-      setShowPaymentModal(false);
-      setPendingAuthAction(() => (authenticatedStaff) => executePaymentSubmit(authenticatedStaff));
-      return;
-    }
-
     setPaymentProcessing(true);
     try {
       let receiptUrl = null;
@@ -472,7 +462,14 @@ export default function Waiter() {
         }
       }
 
+      const currentStaff = overrideStaff || staff;
+      const activeStaffPin = currentStaff?.sessionPin;
 
+      if (!activeStaffPin) {
+        setPaymentProcessing(false);
+        setPendingAuthAction(() => (authenticatedStaff) => executePaymentSubmit(authenticatedStaff));
+        return;
+      }
 
       const finalPaymentMethod = (paymentMethod || 'cash').trim().toLowerCase();
       const isCash = finalPaymentMethod === 'cash';
@@ -482,7 +479,7 @@ export default function Waiter() {
         p_table_number: String(activePaymentTable),
         p_payment_method: finalPaymentMethod,
         p_settled_by_name: currentStaff?.name || 'Waiter',
-        p_staff_pin: activeStaffPin,
+        p_staff_pin: activeStaffPin || null,
         p_shift_id: null
       });
 
@@ -891,6 +888,29 @@ export default function Waiter() {
               >
                 {lang === 'am' ? 'አዎ አረጋግጥ' : 'Yes, Confirm'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* ── Pending Auth PIN Modal ── */}
+      {pendingAuthAction && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 backdrop-blur-[4px] animate-[toastIn_0.25s_ease-out]">
+          <div className="w-full h-full sm:h-auto sm:max-h-[90vh] overflow-y-auto sm:max-w-md sm:rounded-[36px] bg-white shadow-2xl relative flex flex-col">
+            <button onClick={() => setPendingAuthAction(null)} className="absolute top-4 right-4 z-[110] w-10 h-10 flex items-center justify-center bg-gray-100 text-gray-600 rounded-full hover:bg-gray-200 shadow-sm transition">
+              <X className="w-5 h-5" />
+            </button>
+            <div className="flex-1 overflow-hidden sm:rounded-[36px] relative [&>div]:min-h-0 [&>div]:py-10">
+              <StaffPinAuth
+                requiredRole="waiter"
+                preSelectedStaff={staff}
+                title={lang === 'am' ? 'ክፍያ ለማረጋገጥ ፒን ያስገቡ' : 'Enter PIN to Authorize'}
+                onAuthenticated={(authenticatedStaff) => {
+                  setStaff(authenticatedStaff);
+                  sessionStorage.setItem('current_waiter_staff', JSON.stringify(authenticatedStaff));
+                  pendingAuthAction(authenticatedStaff);
+                  setPendingAuthAction(null);
+                }}
+              />
             </div>
           </div>
         </div>
@@ -1335,29 +1355,6 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
                 <p className="font-extrabold text-lg text-text-dark">{showOrderConfirmation.total.toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</p>
               </div>
               <button onClick={() => setShowOrderConfirmation(null)} className="mt-6 w-full py-3 bg-brand-primary text-white font-bold rounded-xl hover:bg-orange-700 transition">{lang === 'am' ? 'አዲስ ትዕዛዝ ጀምር' : 'Start New Order'}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── Pending Auth PIN Modal ── */}
-      {pendingAuthAction && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 backdrop-blur-[4px] animate-[toastIn_0.25s_ease-out]">
-          <div className="w-full h-full sm:h-auto sm:max-h-[90vh] overflow-y-auto sm:max-w-md sm:rounded-[36px] bg-white shadow-2xl relative flex flex-col">
-            <button onClick={() => setPendingAuthAction(null)} className="absolute top-4 right-4 z-[110] w-10 h-10 flex items-center justify-center bg-gray-100 text-gray-600 rounded-full hover:bg-gray-200 shadow-sm transition">
-              <X className="w-5 h-5" />
-            </button>
-            <div className="flex-1 overflow-hidden sm:rounded-[36px] relative [&>div]:min-h-0 [&>div]:py-10">
-              <StaffPinAuth
-                requiredRole="waiter"
-                preSelectedStaff={staff}
-                title={lang === 'am' ? 'ክፍያ ለማረጋገጥ ፒን ያስገቡ' : 'Enter PIN to Authorize'}
-                onAuthenticated={(authenticatedStaff) => {
-                  setStaff(authenticatedStaff);
-                  pendingAuthAction(authenticatedStaff);
-                  setPendingAuthAction(null);
-                }}
-              />
             </div>
           </div>
         </div>

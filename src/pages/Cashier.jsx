@@ -371,7 +371,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       p_transaction_reference: transactionReferenceInput || null,
       p_proof_url: proofUrlInput || null,
       p_settled_by_name: currentStaff?.name || 'Cashier',
-      p_staff_pin: activeStaffPin,
+      p_staff_pin: activeStaffPin || null,
       p_shift_id: activeShift?.id || null
     });
 
@@ -453,7 +453,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         p_table_number: orderTable,
         p_payment_method: finalPaymentMethod,
         p_settled_by_name: currentStaff?.name || 'Cashier',
-        p_staff_pin: activeStaffPin,
+        p_staff_pin: activeStaffPin || null,
         p_shift_id: activeShift?.id || null
       });
 
@@ -536,7 +536,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           p_table_number: String(tableNo),
           p_payment_method: finalPaymentMethod,
           p_settled_by_name: currentStaff?.name || 'Cashier',
-          p_staff_pin: activeStaffPin,
+          p_staff_pin: activeStaffPin || null,
           p_shift_id: activeShift?.id || null
         });
 
