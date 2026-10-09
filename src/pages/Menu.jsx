@@ -1173,9 +1173,13 @@ const App = () => {
 
       const { error } = await supabase
         .from('orders')
-        .update({ status: 'cancelled' })
+        .update({ 
+          status: 'cancelled',
+          payment_status: 'cancelled',
+          cancelled_at: new Date().toISOString() 
+        })
         .eq('id', orderId)
-        .eq('status', 'pending');
+        .in('status', ['pending', 'received']);
 
       if (error) {
         alert('Could not cancel order: ' + error.message);

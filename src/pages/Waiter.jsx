@@ -177,16 +177,20 @@ export default function Waiter() {
             }
           } else if (payload.eventType === 'UPDATE') {
             if (payload.new && payload.new.id) {
-              setOrders((prev) => {
-                const exists = prev.some((ord) => ord.id === payload.new.id);
-                if (!exists) {
-                  return [payload.new, ...prev];
+              if (payload.new.status === 'cancelled' || payload.new.status === 'void') {
+                setOrders((prev) => prev.filter((ord) => ord.id !== payload.new.id));
+              } else {
+                setOrders((prev) => {
+                  const exists = prev.some((ord) => ord.id === payload.new.id);
+                  if (!exists) {
+                    return [payload.new, ...prev];
+                  }
+                  return prev.map((ord) => (ord.id === payload.new.id ? payload.new : ord));
+                });
+                // Alert when an order becomes 'ready'
+                if (payload.new?.status === 'ready') {
+                  playReadyChime();
                 }
-                return prev.map((ord) => (ord.id === payload.new.id ? payload.new : ord));
-              });
-              // Alert when an order becomes 'ready'
-              if (payload.new?.status === 'ready') {
-                playReadyChime();
               }
             }
           } else if (payload.eventType === 'DELETE') {

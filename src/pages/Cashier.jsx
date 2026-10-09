@@ -250,6 +250,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         .from('orders')
         .select('*')
         .eq('restaurant_id', restaurant.id)
+        .not('status', 'in', '("cancelled","void")')
         .order('created_at', { ascending: false })
         .limit(300);
       
@@ -305,6 +306,11 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
               playAlertSound('bill');
             }
           }
+        }
+
+        if (payload.eventType === 'UPDATE' && (payload.new?.status === 'cancelled' || payload.new?.status === 'void')) {
+          setUnpaidOrders((prev) => prev.filter((o) => o.id !== payload.new.id));
+          setVerifyOrders((prev) => prev.filter((o) => o.id !== payload.new.id));
         }
 
         fetchOrders();
