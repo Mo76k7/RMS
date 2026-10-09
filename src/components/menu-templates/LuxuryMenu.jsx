@@ -135,16 +135,47 @@ const LuxuryMenu = ({
       if (!aggregatedItemsMap[key]) {
         aggregatedItemsMap[key] = { ...item, quantity: 0, lineTotal: 0 };
       }
+      const getLinePrice = (item) => {
+        const unit = Number(
+          item.price ?? 
+          item.unit_price ?? 
+          item.item_price ?? 
+          item.item?.price ?? 
+          item.menu_item?.price ?? 
+          0
+        );
+        const qty = Number(item.quantity ?? item.qty ?? 1);
+        const total = Number(
+          item.total_price ?? 
+          item.lineTotal ?? 
+          item.total ?? 
+          (unit * qty)
+        );
+        return total > 0 ? total : (unit > 0 ? unit * qty : 0);
+      };
       const qty = Number(item.quantity ?? item.qty ?? 1);
-      const price = Number(item.price ?? item.unitPrice ?? 0);
+      const lineTotal = getLinePrice(item);
       aggregatedItemsMap[key].quantity += qty;
-      aggregatedItemsMap[key].lineTotal += Number(item.lineTotal ?? price * qty);
+      aggregatedItemsMap[key].lineTotal += lineTotal;
     });
   });
   const aggregatedItems = Object.values(aggregatedItemsMap);
 
   const subtotal = orders.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0);
   const totalDue = getTotalDue ? getTotalDue() : orders.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
+
+  const serviceCharge = orders.reduce((sum, o) => sum + Number(o.service_charge ?? 0), 0);
+  const tax = orders.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
+  const tip = Number(payment?.tip || 0);
+
+  const taxRate = parseFloat(restaurant?.tax_rate) || 15;
+  const rawTaxRate = taxRate > 1 ? taxRate : taxRate * 100;
+
+  const serviceRate = parseFloat(restaurant?.service_charge) || 0;
+  const rawServiceRate = serviceRate > 1 ? serviceRate : serviceRate * 100;
+
+  const taxMode = (restaurant?.tax_mode || restaurant?.vat_mode || 'inclusive').toLowerCase();
+  const isTaxInclusive = Boolean(restaurant?.tax_inclusive ?? (taxMode === 'inclusive' || taxMode === 'price_includes_vat'));
 
   // Standard or fallback payment list
   const displayPaymentMethods =
@@ -409,6 +440,32 @@ const LuxuryMenu = ({
                     <span>{lang === 'am' ? 'ንዑስ ድምር' : 'Subtotal'}</span>
                     <span className="font-mono">{subtotal.toFixed(2)} Br</span>
                   </div>
+                  
+                  {isTaxInclusive ? (
+                    <div className="flex justify-between text-xs text-white/40 italic">
+                      <span>{lang === 'am' ? `ተ.እ.ታ ተካቷል (${rawTaxRate}%)` : `Includes VAT (${rawTaxRate}%)`}</span>
+                      <span className="font-mono">{tax.toFixed(2)} Br</span>
+                    </div>
+                  ) : tax > 0 ? (
+                    <div className="flex justify-between text-xs text-white/50">
+                      <span>{lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}%)` : `VAT (${rawTaxRate}%)`}</span>
+                      <span className="font-mono">+{tax.toFixed(2)} Br</span>
+                    </div>
+                  ) : null}
+
+                  {serviceCharge > 0 && (
+                    <div className="flex justify-between text-xs text-white/50">
+                      <span>{lang === 'am' ? `የአገልግሎት ክፍያ (${rawServiceRate}%)` : `Service Charge (${rawServiceRate}%)`}</span>
+                      <span className="font-mono">+{serviceCharge.toFixed(2)} Br</span>
+                    </div>
+                  )}
+
+                  {tip > 0 && (
+                    <div className="flex justify-between text-xs text-white/50">
+                      <span>{lang === 'am' ? 'ጉርሻ' : 'Tip'}</span>
+                      <span className="font-mono">+{tip.toFixed(2)} Br</span>
+                    </div>
+                  )}
                   <div className="flex justify-between items-end pt-2 border-t border-white/10 mt-2">
                     <span className="text-sm font-bold text-white font-serif">{lang === 'am' ? 'ጠቅላላ ዕዳ' : 'Total Due'}</span>
                     <span className="text-xl font-serif text-[#D4AF37] font-bold">
@@ -1003,9 +1060,26 @@ const LuxuryMenu = ({
                       if (!aggregatedMap[key]) {
                         aggregatedMap[key] = { ...item, quantity: 0, lineTotal: 0 };
                       }
-                      const qty = Number(item.quantity || item.qty || 1);
-                      const unitPrice = Number(item.price ?? item.unit_price ?? item.unitPrice ?? item.item_price ?? 0);
-                      const lineTotal = Number(item.total_price ?? item.lineTotal ?? item.total ?? (unitPrice * qty));
+                      const getLinePrice = (item) => {
+                        const unit = Number(
+                          item.price ?? 
+                          item.unit_price ?? 
+                          item.item_price ?? 
+                          item.item?.price ?? 
+                          item.menu_item?.price ?? 
+                          0
+                        );
+                        const qty = Number(item.quantity ?? item.qty ?? 1);
+                        const total = Number(
+                          item.total_price ?? 
+                          item.lineTotal ?? 
+                          item.total ?? 
+                          (unit * qty)
+                        );
+                        return total > 0 ? total : (unit > 0 ? unit * qty : 0);
+                      };
+                      const qty = Number(item.quantity ?? item.qty ?? 1);
+                      const lineTotal = getLinePrice(item);
                       aggregatedMap[key].quantity += qty;
                       aggregatedMap[key].lineTotal += lineTotal;
                     });
@@ -1032,6 +1106,8 @@ const LuxuryMenu = ({
                   const aggTip = itemsToRender.reduce((sum, o) => sum + Number(o.tip_amount ?? 0), 0);
                   const aggTotal = itemsToRender.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
                   const finalTotalPaid = aggTotal + aggTip;
+                  const serviceRate = parseFloat(restaurant?.service_charge) || 0;
+                  const rawServiceRate = serviceRate > 1 ? serviceRate : serviceRate * 100;
 
                   return (
                     <div className="mt-3 space-y-1">
@@ -1045,7 +1121,7 @@ const LuxuryMenu = ({
                       )}
                       {aggService > 0 && (
                         <div className="flex justify-between text-xs font-bold text-white/50">
-                          <span>Service Charge</span><span className="font-mono">{aggService.toFixed(2)} Br</span>
+                          <span>{lang === 'am' ? `የአገልግሎት ክፍያ (${rawServiceRate}%)` : `Service Charge (${rawServiceRate}%)`}</span><span className="font-mono">{aggService.toFixed(2)} Br</span>
                         </div>
                       )}
                       {aggTip > 0 && (

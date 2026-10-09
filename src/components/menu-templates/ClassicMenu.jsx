@@ -858,9 +858,26 @@ const ClassicMenu = (props) => {
                       if (!aggregatedMap[key]) {
                         aggregatedMap[key] = { ...item, quantity: 0, lineTotal: 0 };
                       }
-                      const qty = Number(item.quantity || item.qty || 1);
-                      const unitPrice = Number(item.price ?? item.unit_price ?? item.unitPrice ?? item.item_price ?? 0);
-                      const lineTotal = Number(item.total_price ?? item.lineTotal ?? item.total ?? (unitPrice * qty));
+                      const getLinePrice = (item) => {
+                        const unit = Number(
+                          item.price ?? 
+                          item.unit_price ?? 
+                          item.item_price ?? 
+                          item.item?.price ?? 
+                          item.menu_item?.price ?? 
+                          0
+                        );
+                        const qty = Number(item.quantity ?? item.qty ?? 1);
+                        const total = Number(
+                          item.total_price ?? 
+                          item.lineTotal ?? 
+                          item.total ?? 
+                          (unit * qty)
+                        );
+                        return total > 0 ? total : (unit > 0 ? unit * qty : 0);
+                      };
+                      const qty = Number(item.quantity ?? item.qty ?? 1);
+                      const lineTotal = getLinePrice(item);
                       aggregatedMap[key].quantity += qty;
                       aggregatedMap[key].lineTotal += lineTotal;
                     });
@@ -887,6 +904,8 @@ const ClassicMenu = (props) => {
                   const aggTip = itemsToRender.reduce((sum, o) => sum + Number(o.tip_amount ?? 0), 0);
                   const aggTotal = itemsToRender.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
                   const finalTotalPaid = aggTotal + aggTip;
+                  const serviceRate = parseFloat(restaurant?.service_charge) || 0;
+                  const rawServiceRate = serviceRate > 1 ? serviceRate : serviceRate * 100;
 
                   return (
                     <div className="mt-2 space-y-1">
@@ -900,7 +919,7 @@ const ClassicMenu = (props) => {
                       )}
                       {aggService > 0 && (
                         <div className="flex justify-between text-xs font-bold text-gray-500">
-                          <span>Service Charge</span><span className="font-mono">{aggService.toFixed(2)} Br</span>
+                          <span>{lang === 'am' ? `የአገልግሎት ክፍያ (${rawServiceRate}%)` : `Service Charge (${rawServiceRate}%)`}</span><span className="font-mono">{aggService.toFixed(2)} Br</span>
                         </div>
                       )}
                       {aggTip > 0 && (
@@ -1641,10 +1660,28 @@ const BillTab = ({
       if (!aggregatedItemsMap[key]) {
         aggregatedItemsMap[key] = { ...item, quantity: 0, lineTotal: 0 };
       }
+      const getLinePrice = (item) => {
+        const unit = Number(
+          item.price ?? 
+          item.unit_price ?? 
+          item.item_price ?? 
+          item.item?.price ?? 
+          item.menu_item?.price ?? 
+          0
+        );
+        const qty = Number(item.quantity ?? item.qty ?? 1);
+        const total = Number(
+          item.total_price ?? 
+          item.lineTotal ?? 
+          item.total ?? 
+          (unit * qty)
+        );
+        return total > 0 ? total : (unit > 0 ? unit * qty : 0);
+      };
       const qty = Number(item.quantity ?? item.qty ?? 1);
-      const price = Number(item.price ?? item.unitPrice ?? 0);
+      const lineTotal = getLinePrice(item);
       aggregatedItemsMap[key].quantity += qty;
-      aggregatedItemsMap[key].lineTotal += Number(item.lineTotal ?? (price * qty));
+      aggregatedItemsMap[key].lineTotal += lineTotal;
     });
   });
   const aggregatedItems = Object.values(aggregatedItemsMap);
@@ -1764,22 +1801,22 @@ const BillTab = ({
               <span className="font-mono font-medium text-slate-800">{subtotal.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
             </div>
 
-            {serviceCharge > 0 && (
-              <div className="flex justify-between text-xs font-medium text-slate-500">
-                <span>{lang === 'am' ? `የአገልግሎት ክፍያ (${rawServiceRate}%)` : `Service (${rawServiceRate}%)`}</span>
-                <span className="font-mono font-medium text-slate-800">+{serviceCharge.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
-              </div>
-            )}
-
             {isTaxInclusive ? (
               <div className="flex justify-between text-xs font-medium text-slate-500 italic py-0.5">
                 <span>{lang === 'am' ? `ተ.እ.ታ ተካቷል (${rawTaxRate}%)` : `Includes VAT (${rawTaxRate}%)`}</span>
                 <span className="font-mono font-medium text-slate-800">{tax.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
               </div>
-            ) : (
+            ) : tax > 0 ? (
               <div className="flex justify-between text-xs font-medium text-slate-500 py-0.5">
                 <span>{lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}%)` : `VAT (${rawTaxRate}%)`}</span>
                 <span className="font-mono font-medium text-slate-800">+{tax.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
+              </div>
+            ) : null}
+
+            {serviceCharge > 0 && (
+              <div className="flex justify-between text-xs font-medium text-slate-500">
+                <span>{lang === 'am' ? `የአገልግሎት ክፍያ (${rawServiceRate}%)` : `Service Charge (${rawServiceRate}%)`}</span>
+                <span className="font-mono font-medium text-slate-800">+{serviceCharge.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
               </div>
             )}
 

@@ -99,7 +99,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   const [autoPrint, setAutoPrint] = useState(() => localStorage.getItem('cashier_auto_print') === 'true');
   const [showShiftModal, setShowShiftModal] = useState(false);
 
-  const [pendingAuthAction, setPendingAuthAction] = useState(null);
+
 
   // Session Inactivity Auto-Lock removed
 
@@ -365,13 +365,6 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       };
 
     const currentStaff = overrideStaff || staff;
-    const activeStaffPin = currentStaff?.sessionPin;
-
-    if (!activeStaffPin) {
-      setIsSettling(false);
-      setPendingAuthAction(() => (authenticatedStaff) => handleSettleTable(tableNo, method, authenticatedStaff));
-      return;
-    }
 
     const targetOrders = unpaidOrders.filter(o => String(o.table_number) === String(tableNo));
     const tableTotal = targetOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
@@ -385,7 +378,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       p_transaction_reference: transactionReferenceInput || null,
       p_proof_url: proofUrlInput || null,
       p_settled_by_name: currentStaff?.name || 'Cashier',
-      p_staff_pin: activeStaffPin || null,
+      p_staff_pin: null,
       p_shift_id: activeShift?.id || null
     });
 
@@ -450,13 +443,6 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     setIsSettling(true);
     try {
       const currentStaff = overrideStaff || staff;
-      const activeStaffPin = currentStaff?.sessionPin;
-
-      if (!activeStaffPin) {
-        setIsSettling(false);
-        setPendingAuthAction(() => (authenticatedStaff) => handleApproveReceipt(orderId, authenticatedStaff));
-        return;
-      }
 
       const targetOrder = verifyOrders.find(o => o.id === orderId);
       const finalPaymentMethod = (targetOrder?.payment_method || 'cash').trim().toLowerCase();
@@ -467,7 +453,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         p_table_number: orderTable,
         p_payment_method: finalPaymentMethod,
         p_settled_by_name: currentStaff?.name || 'Cashier',
-        p_staff_pin: activeStaffPin || null,
+        p_staff_pin: null,
         p_shift_id: activeShift?.id || null
       });
 
@@ -491,6 +477,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           .eq('status', 'pending');
       }
       setVerifyOrders(prev => prev.filter(o => o.id !== orderId));
+      alert(lang === 'am' ? 'ማረጋገጫው ተሳክቷል!' : 'Verification successful!');
     } catch (err) {
       console.error('Error verifying receipt:', err);
       alert('Failed to approve receipt: ' + err.message);
@@ -570,6 +557,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         if (sampleOrder && autoPrint) {
           handlePrint({ ...sampleOrder, shift_id: activeShift?.id || null });
         }
+        alert(lang === 'am' ? 'ማረጋገጫው ተሳክቷል!' : 'Verification successful!');
       } catch (err) {
         console.error('Verification error:', err);
       } finally {
@@ -1840,28 +1828,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         </div>
       )}
 
-      {/* ── Pending Auth PIN Modal ── */}
-      {pendingAuthAction && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 backdrop-blur-[4px] animate-[toastIn_0.25s_ease-out]">
-          <div className="w-full h-full sm:h-auto sm:max-h-[90vh] overflow-y-auto sm:max-w-md sm:rounded-[36px] bg-white shadow-2xl relative flex flex-col">
-            <button onClick={() => setPendingAuthAction(null)} className="absolute top-4 right-4 z-[110] w-10 h-10 flex items-center justify-center bg-gray-100 text-gray-600 rounded-full hover:bg-gray-200 shadow-sm transition">
-              <X className="w-5 h-5" />
-            </button>
-            <div className="flex-1 overflow-hidden sm:rounded-[36px] relative [&>div]:min-h-0 [&>div]:py-10">
-              <StaffPinAuth
-                requiredRole="cashier"
-                preSelectedStaff={staff}
-                title={lang === 'am' ? 'ክፍያ ለማረጋገጥ ፒን ያስገቡ' : 'Enter PIN to Authorize'}
-                onAuthenticated={(authenticatedStaff) => {
-                  setStaff(authenticatedStaff);
-                  pendingAuthAction(authenticatedStaff);
-                  setPendingAuthAction(null);
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
+
 
       {/* ── Shift Summary Drawer Modal ── */}
       {showShiftModal && (
