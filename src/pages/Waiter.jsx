@@ -438,11 +438,11 @@ export default function Waiter() {
     }
   };
 
-  const requestPaymentSubmit = async () => {
-    await executePaymentSubmit();
+  const requestPaymentSubmit = async (receiptFile = null, paymentRef = '') => {
+    await executePaymentSubmit(null, receiptFile, paymentRef);
   };
 
-  const executePaymentSubmit = async (overrideStaff = null) => {
+  const executePaymentSubmit = async (overrideStaff = null, receiptFile = null, paymentRef = '') => {
     if (!activePaymentTable || !restaurant?.id) {
       setShowPaymentModal(false);
       return;
@@ -455,56 +455,119 @@ export default function Waiter() {
 
       if (!activeStaffPin) {
         setPaymentProcessing(false);
-        setPendingAuthAction(() => (authenticatedStaff) => executePaymentSubmit(authenticatedStaff));
+        setPendingAuthAction(() => (authenticatedStaff) => executePaymentSubmit(authenticatedStaff, receiptFile, paymentRef));
         return;
       }
 
       const finalPaymentMethod = (paymentMethod || 'cash').trim().toLowerCase();
+      const isCash = finalPaymentMethod === 'cash' || finalPaymentMethod === 'card';
 
-      const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
-        p_restaurant_id: restaurant.id,
-        p_table_number: String(activePaymentTable),
-        p_payment_method: finalPaymentMethod,
-        p_settled_by_name: currentStaff?.name || 'Waiter',
-        p_staff_pin: activeStaffPin || null,
-        p_shift_id: null
-      });
+      let finalReceiptUrl = null;
 
-      if (error) {
-        console.error('Payment Error Details:', {
-          message: error?.message,
-          details: error?.details,
-          hint: error?.hint,
-          code: error?.code
-        });
-        alert(lang === 'am' ? 'ክፍያ መላክ አልተቻለም። እባክዎ እንደገና ይሞክሩ።' : 'Payment settlement failed. Please try again.');
-        return;
+      if (!isCash && receiptFile) {
+        const fileExt = receiptFile.name.split('.').pop();
+        const fileName = `${restaurant.id}-${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
+        const { error: uploadError } = await supabase.storage
+          .from('receipts')
+          .upload(fileName, receiptFile);
+
+        if (uploadError) {
+          console.error('Failed to upload receipt:', uploadError);
+          alert(lang === 'am' ? 'ደረሰኝ ማስገባት አልተቻለም' : 'Failed to upload receipt');
+          setPaymentProcessing(false);
+          return;
+        }
+
+        const { data: publicUrlData } = supabase.storage.from('receipts').getPublicUrl(fileName);
+        finalReceiptUrl = publicUrlData.publicUrl;
       }
 
-      const updatePayload = {
-        status: 'completed',
-        payment_status: 'paid',
-        payment_method: finalPaymentMethod,
-        collected_by_waiter: staff.name,
-        settled_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      };
+      if (isCash) {
+        const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
+          p_restaurant_id: restaurant.id,
+          p_table_number: String(activePaymentTable),
+          p_payment_method: finalPaymentMethod,
+          p_settled_by_name: currentStaff?.name || 'Waiter',
+          p_staff_pin: activeStaffPin || null,
+          p_shift_id: null
+        });
 
-      // Resolve calls for this table
-      await supabase
-        .from('table_calls')
-        .update({ status: 'completed' })
-        .eq('restaurant_id', restaurant.id)
-        .eq('table_number', String(activePaymentTable))
-        .eq('status', 'pending');
+        if (error) {
+          console.error('Payment Error Details:', {
+            message: error?.message,
+            details: error?.details,
+            hint: error?.hint,
+            code: error?.code
+          });
+          alert(lang === 'am' ? 'ክፍያ መላክ አልተቻለም። እባክዎ እንደገና ይሞክሩ።' : 'Payment settlement failed. Please try again.');
+          return;
+        }
 
-      // Optimistically update all matching orders in local state
-      setOrders(prev => prev.map(o =>
-        String(o.table_number) === String(activePaymentTable) &&
-        ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)
-          ? { ...o, ...updatePayload }
-          : o
-      ));
+        const updatePayload = {
+          status: 'completed',
+          payment_status: 'paid',
+          payment_method: finalPaymentMethod,
+          collected_by_waiter: staff.name,
+          settled_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        };
+
+        // Resolve calls for this table
+        await supabase
+          .from('table_calls')
+          .update({ status: 'completed' })
+          .eq('restaurant_id', restaurant.id)
+          .eq('table_number', String(activePaymentTable))
+          .eq('status', 'pending');
+
+        // Optimistically update all matching orders in local state
+        setOrders(prev => prev.map(o =>
+          String(o.table_number) === String(activePaymentTable) &&
+          ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)
+            ? { ...o, ...updatePayload }
+            : o
+        ));
+
+        setSuccessToast(lang === 'am' ? 'ጠረጴዛው በሚገባ ተዘግቷል!' : 'Table settled and marked as paid.');
+      } else {
+        const { error } = await supabase
+          .from('orders')
+          .update({
+            payment_status: 'pending_verification',
+            payment_method: finalPaymentMethod,
+            receipt_url: finalReceiptUrl,
+            payment_reference: paymentRef || null,
+            collected_by_waiter: currentStaff?.name || 'Waiter',
+            updated_at: new Date().toISOString()
+          })
+          .eq('restaurant_id', restaurant.id)
+          .eq('table_number', String(activePaymentTable))
+          .in('payment_status', ['unpaid', 'requested', 'rejected']);
+
+        if (error) {
+          console.error('Payment verification submit error:', error);
+          alert(lang === 'am' ? 'ማስገባት አልተቻለም' : 'Submit failed');
+          return;
+        }
+
+        const updatePayload = {
+          payment_status: 'pending_verification',
+          payment_method: finalPaymentMethod,
+          receipt_url: finalReceiptUrl,
+          payment_reference: paymentRef || null,
+          collected_by_waiter: staff.name,
+          updated_at: new Date().toISOString()
+        };
+
+        setOrders(prev => prev.map(o =>
+          String(o.table_number) === String(activePaymentTable) &&
+          ['unpaid', 'requested', 'rejected'].includes(o.payment_status)
+            ? { ...o, ...updatePayload }
+            : o
+        ));
+
+        setSuccessToast(lang === 'am' ? 'ወደ ገንዘብ ተቀባይ ተልኳል' : 'Receipt submitted to Cashier for verification.');
+      }
 
       setCalls(prev => prev.filter(c => String(c.table_number) !== String(activePaymentTable) || c.status !== 'pending'));
 
@@ -512,7 +575,6 @@ export default function Waiter() {
         playAlertSound('ping');
       } catch (e) {}
 
-      setSuccessToast(lang === 'am' ? 'ጠረጴዛው በሚገባ ተዘግቷል!' : 'Table settled and marked as paid.');
       setTimeout(() => setSuccessToast(''), 4000);
 
     } catch (err) {
@@ -1542,6 +1604,9 @@ function CallCard({ call, lang, onHandled, timeAgo }) {
 
 function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod, isProcessing, onConfirm, onCancel }) {
   const [copiedText, setCopiedText] = React.useState(null);
+  const [receiptFile, setReceiptFile] = React.useState(null);
+  const [paymentRef, setPaymentRef] = React.useState('');
+  const [previewUrl, setPreviewUrl] = React.useState(null);
 
   const methods = React.useMemo(() => {
     if (!restaurant) return [];
@@ -1604,6 +1669,20 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
     }
   }, [paymentMethod, setPaymentMethod, methods]);
 
+  React.useEffect(() => {
+    setReceiptFile(null);
+    setPaymentRef('');
+    setPreviewUrl(null);
+  }, [paymentMethod]);
+
+  const handleFileChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setReceiptFile(file);
+      setPreviewUrl(URL.createObjectURL(file));
+    }
+  };
+
   const handleCopy = async (text) => {
     if (!text) return;
     await copyTextToClipboard(text);
@@ -1654,22 +1733,68 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                     {isSelected && <CheckCircle className="w-5 h-5 text-white opacity-80" />}
                   </button>
                   
-                  {isSelected && !method.isCash && (method.accountNo || method.accountName) && (
-                    <div className="p-3 bg-[#fdfdfd] border border-gray-200 rounded-xl flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-top-2 duration-200">
-                      <div className="flex flex-col">
-                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{method.accountName}</span>
-                        <span className="text-sm font-black text-gray-800 font-mono tracking-tight">{method.accountNo}</span>
-                      </div>
-                      {method.accountNo && (
-                        <button 
-                          type="button" 
-                          onClick={() => handleCopy(method.accountNo)}
-                          className="w-9 h-9 flex items-center justify-center bg-gray-50 border border-gray-200 rounded-lg text-gray-500 hover:text-[#144734] hover:bg-emerald-50 transition-colors active:scale-95 shrink-0 ml-3"
-                          title="Copy Account Number"
-                        >
-                          {copiedText === method.accountNo ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                        </button>
+                  {isSelected && !method.isCash && (
+                    <div className="flex flex-col gap-3 mt-1 mb-2 animate-in fade-in slide-in-from-top-2 duration-200">
+                      {(method.accountNo || method.accountName) && (
+                        <div className="p-3 bg-[#fdfdfd] border border-gray-200 rounded-xl flex items-center justify-between shadow-sm">
+                          <div className="flex flex-col">
+                            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{method.accountName}</span>
+                            <span className="text-sm font-black text-gray-800 font-mono tracking-tight">{method.accountNo}</span>
+                          </div>
+                          {method.accountNo && (
+                            <button 
+                              type="button" 
+                              onClick={() => handleCopy(method.accountNo)}
+                              className="w-9 h-9 flex items-center justify-center bg-gray-50 border border-gray-200 rounded-lg text-gray-500 hover:text-[#144734] hover:bg-emerald-50 transition-colors active:scale-95 shrink-0 ml-3"
+                              title="Copy Account Number"
+                            >
+                              {copiedText === method.accountNo ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                            </button>
+                          )}
+                        </div>
                       )}
+
+                      <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-3">
+                        <div>
+                          <label className="text-[10px] font-bold uppercase text-gray-600 block mb-1">
+                            {lang === 'am' ? 'የግብይት ማጣቀሻ (አስፈላጊ አይደለም)' : 'Transaction Ref / ID (Optional)'}
+                          </label>
+                          <input
+                            type="text"
+                            value={paymentRef}
+                            onChange={(e) => setPaymentRef(e.target.value)}
+                            placeholder="e.g. FT260..."
+                            className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs font-bold text-gray-900 outline-none focus:ring-2 focus:ring-emerald-500 uppercase placeholder:normal-case placeholder:font-normal"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-bold uppercase text-gray-600 block mb-1">
+                            {lang === 'am' ? 'ደረሰኝ ምስል አስገባ*' : 'Upload Payment Receipt*'}
+                          </label>
+                          <label className="cursor-pointer flex items-center justify-center w-full h-14 border-2 border-dashed border-gray-300 bg-white rounded-lg hover:bg-gray-50 hover:border-emerald-500 transition-colors">
+                            <input
+                              type="file"
+                              accept="image/*"
+                              capture="environment"
+                              onChange={handleFileChange}
+                              className="hidden"
+                            />
+                            {previewUrl ? (
+                              <div className="flex items-center gap-2 px-3 w-full h-full">
+                                <img src={previewUrl} alt="Receipt preview" className="w-8 h-8 object-cover rounded shadow-sm border" />
+                                <span className="text-xs font-bold text-gray-700 truncate">{receiptFile?.name}</span>
+                                <CheckCircle className="w-4 h-4 text-emerald-500 ml-auto shrink-0" />
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-2 text-gray-500">
+                                <Camera className="w-5 h-5" />
+                                <span className="text-xs font-bold">{lang === 'am' ? 'ምስል ይምረጡ / ያንሱ' : 'Take Photo / Select File'}</span>
+                              </div>
+                            )}
+                          </label>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1687,8 +1812,8 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
             {lang === 'am' ? 'ሰርዝ' : 'Cancel'}
           </button>
           <button
-            onClick={onConfirm}
-            disabled={isProcessing || methods.length === 0 || !paymentMethod}
+            onClick={() => onConfirm(receiptFile, paymentRef)}
+            disabled={isProcessing || methods.length === 0 || !paymentMethod || (!methods.find(m => m.id === paymentMethod)?.isCash && !receiptFile)}
             className="flex-1 py-3.5 bg-[#E5601F] hover:bg-[#d9560e] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold rounded-2xl text-xs uppercase tracking-wider shadow-md active:scale-95 transition-all flex items-center justify-center gap-2"
           >
             {isProcessing && (
