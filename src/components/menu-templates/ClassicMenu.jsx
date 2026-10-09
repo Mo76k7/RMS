@@ -790,6 +790,20 @@ const ClassicMenu = (props) => {
         {showPaymentVerification && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 animate-in fade-in duration-200">
             <div className="bg-white rounded-[32px] p-8 text-center shadow-2xl mx-4 max-w-sm w-full relative animate-in zoom-in-95 duration-200">
+              {paymentVerificationType === 'pending' && (
+                <>
+                  <div className="w-20 h-20 rounded-full bg-orange-50 mx-auto mb-4 flex items-center justify-center border border-orange-100">
+                    <Loader2 className="w-10 h-10 text-orange-500 animate-spin" />
+                  </div>
+                  <h3 className="text-lg font-black text-orange-700">
+                    {lang === 'am' ? 'ክፍያ በመረጋገጥ ላይ ነው...' : (t('verifyingPayment') || 'Verifying Payment...')}
+                  </h3>
+                  <p className="text-xs text-gray-600 font-medium mt-2 leading-relaxed">
+                    {lang === 'am' ? 'እባክዎ ገንዘብ ተቀባይ ክፍያዎን እስኪያረጋግጥ ይጠብቁ።' : 'Receipt submitted! Please wait while the cashier verifies your payment.'}
+                  </p>
+                </>
+              )}
+
               {paymentVerificationType === 'success' && (
                 <>
                   <div className="w-20 h-20 rounded-full bg-emerald-50 mx-auto mb-4 flex items-center justify-center border border-emerald-100">

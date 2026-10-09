@@ -988,6 +988,20 @@ const LuxuryMenu = ({
         {showPaymentVerification && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 animate-in fade-in duration-200">
             <div className="bg-[#140508] border border-white/10 rounded-[32px] p-8 text-center shadow-2xl mx-4 max-w-sm w-full relative animate-in zoom-in-95 duration-200">
+              {paymentVerificationType === 'pending' && (
+                <>
+                  <div className="w-20 h-20 rounded-full bg-orange-500/10 mx-auto mb-4 flex items-center justify-center border border-orange-500/20">
+                    <i className="fa-solid fa-spinner fa-spin text-3xl text-orange-400"></i>
+                  </div>
+                  <h3 className="text-lg font-black text-orange-400">
+                    {lang === 'am' ? 'ክፍያ በመረጋገጥ ላይ ነው...' : (t('verifyingPayment') || 'Verifying Payment...')}
+                  </h3>
+                  <p className="text-xs text-white/50 font-medium mt-2 leading-relaxed">
+                    {lang === 'am' ? 'እባክዎ ገንዘብ ተቀባይ ክፍያዎን እስኪያረጋግጥ ይጠብቁ።' : 'Receipt submitted! Please wait while the cashier verifies your payment.'}
+                  </p>
+                </>
+              )}
+
               {paymentVerificationType === 'success' && (
                 <>
                   <div className="w-20 h-20 rounded-full bg-emerald-500/10 mx-auto mb-4 flex items-center justify-center border border-emerald-500/20">

@@ -1376,11 +1376,11 @@ const App = () => {
       return;
     }
 
-    if (!proofRefCode.trim() && !proofReceiptFile) {
+    if (!proofReceiptFile) {
       showToast?.(
         lang === 'am'
-          ? 'እባክዎ የማጣቀሻ ቁጥር ወይም ስክሪንሾት ያስገቡ'
-          : 'Please enter reference number or upload receipt screenshot',
+          ? 'እባክዎ የደረሰኝ ስክሪንሾት ይስቀሉ'
+          : 'Please upload receipt screenshot',
         'warning'
       );
       return;
@@ -1411,6 +1411,7 @@ const App = () => {
         payment_method: selectedMethod,
         payment_reference: proofRefCode.trim() || null,
         receipt_url: receiptUrl,
+        collected_by_waiter: null,
         updated_at: new Date().toISOString()
       };
 
@@ -1461,6 +1462,8 @@ const App = () => {
       setOrders((prev) => prev.map((o) => ({ ...o, paymentStatus: 'pending_verification', payment_status: 'pending_verification' })));
       setWaiterCalledSuccess(true);
       setTimeout(() => setWaiterCalledSuccess(false), 6000);
+      setPaymentVerificationType('pending');
+      setShowPaymentVerification(true);
       showToast?.(
         lang === 'am'
           ? 'የክፍያ ማረጋገጫ ተልኳል! አስተናጋጅ እና ገንዘብ ተቀባይ እንዲያረጋግጡ ተጠርተዋል::'
@@ -1963,8 +1966,7 @@ function ReceiptProofDrawer({
         {/* Reference Code Input */}
         <div className="space-y-1.5">
           <label className="block text-xs font-bold text-gray-800">
-            {lang === 'am' ? 'የግብይት ማጣቀሻ ቁጥር' : 'Transaction Reference Code'}
-            <span className="text-orange-600 ml-1">*</span>
+            {lang === 'am' ? 'የግብይት ማጣቀሻ ቁጥር (አማራጭ)' : 'Transaction Ref / ID (Optional)'}
           </label>
           <input
             type="text"
@@ -1981,7 +1983,8 @@ function ReceiptProofDrawer({
         {/* Receipt Screenshot Upload */}
         <div className="space-y-1.5">
           <label className="block text-xs font-bold text-gray-800">
-            {lang === 'am' ? 'የደረሰኝ ስክሪንሾት (አማራጭ)' : 'Receipt Screenshot (Optional)'}
+            {lang === 'am' ? 'የደረሰኝ ስክሪንሾት (አስገዳጅ)' : 'Upload Screenshot / Payment Receipt (Required)'}
+            <span className="text-orange-600 ml-1">*</span>
           </label>
           
           {proofReceiptPreview ? (
@@ -2043,13 +2046,13 @@ function ReceiptProofDrawer({
           <button
             type="button"
             onClick={onSubmit}
-            disabled={isSubmitting}
+            disabled={isSubmitting || !proofReceiptFile}
             className="flex-1 py-3.5 bg-[#144734] hover:bg-[#0f3728] disabled:opacity-60 text-white font-bold rounded-2xl text-xs uppercase tracking-wider shadow-md active:scale-95 transition flex items-center justify-center gap-2"
           >
             {isSubmitting ? (
               <Loader2 className="w-4 h-4 animate-spin text-white" />
             ) : (
-              <span>{lang === 'am' ? 'ክፍያ አረጋግጥ' : 'Submit Notice'}</span>
+              <span>{lang === 'am' ? 'ማረጋገጫ ላክ' : 'Submit Receipt for Verification'}</span>
             )}
           </button>
         </div>

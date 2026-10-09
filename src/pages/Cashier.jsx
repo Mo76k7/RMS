@@ -1198,9 +1198,13 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                               </span>
                             )}
                           </div>
-                          {group.collected_by_waiter && (
+                          {group.collected_by_waiter ? (
                             <p className="text-xs text-amber-700 font-bold mt-1 bg-amber-50 px-2 py-0.5 rounded-md inline-block">
                               👤 {lang === 'am' ? 'የሰበሰበው አስተናጋጅ' : 'Collected by'}: <strong>{group.collected_by_waiter}</strong>
+                            </p>
+                          ) : (
+                            <p className="text-xs text-emerald-700 font-bold mt-1 bg-emerald-50 px-2 py-0.5 rounded-md inline-block">
+                              📱 {lang === 'am' ? 'በደንበኛ የተከፈለ' : 'Customer Self-Pay'}
                             </p>
                           )}
                         </div>
