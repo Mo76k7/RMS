@@ -8,7 +8,7 @@ import {
   MenuSquare, Receipt, BellRing, CheckCircle, Plus, Minus, Search,
   Utensils, Lock, Image as ImageIcon, Check, SlidersHorizontal, ChevronRight, Clock, PlusCircle, MessageSquare,
   HelpCircle, Droplets, MoreHorizontal, ClipboardCheck, X, Camera, Copy, CheckSquare, Upload, ArrowLeft,
-  Banknote, Smartphone, Building2, CheckCheck, BellOff, HandCoins, FileImage, Volume2, VolumeX
+  Banknote, Smartphone, Building2, CheckCheck, BellOff, HandCoins, FileImage, Volume2, VolumeX, AlertCircle
 } from 'lucide-react';
 import StaffPinAuth from '../components/StaffPinAuth';
 import { timeAgo } from '../utils/time';
