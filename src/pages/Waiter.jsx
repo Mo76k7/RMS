@@ -383,22 +383,22 @@ export default function Waiter() {
         return;
       }
 
-      const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
-        p_restaurant_id: restaurant.id,
-        p_table_number: String(tableNo),
-        p_payment_method: detectedMethod,
-        p_settled_by_name: currentStaff?.name || 'Waiter',
-        p_staff_pin: activeStaffPin || null,
-        p_shift_id: null
-      });
+      const updatePayload = {
+        payment_status: 'pending_verification',
+        payment_method: detectedMethod,
+        collected_by_waiter: currentStaff?.name || 'Waiter',
+        updated_at: new Date().toISOString()
+      };
+
+      const { error } = await supabase
+        .from('orders')
+        .update(updatePayload)
+        .eq('restaurant_id', restaurant.id)
+        .eq('table_number', String(tableNo))
+        .in('payment_status', ['unpaid', 'requested', 'rejected']);
 
       if (error) {
-        console.error('Payment Error Details:', {
-          message: error?.message,
-          details: error?.details,
-          hint: error?.hint,
-          code: error?.code
-        });
+        console.error('Payment Error Details:', error);
         alert(lang === 'am' ? 'ስህተት ተከስቷል። እባክዎ እንደገና ይሞክሩ።' : 'Error settling table. Please try again.');
         return;
       }
@@ -410,15 +410,6 @@ export default function Waiter() {
         .eq('restaurant_id', restaurant.id)
         .eq('table_number', String(tableNo))
         .eq('status', 'pending');
-
-      const updatePayload = {
-        status: 'completed',
-        payment_status: 'paid',
-        payment_method: detectedMethod,
-        collected_by_waiter: currentStaff?.name || 'Waiter',
-        settled_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      };
 
       setOrders(prev => prev.map(o =>
         String(o.table_number) === String(tableNo) &&
@@ -482,91 +473,47 @@ export default function Waiter() {
         finalReceiptUrl = publicUrlData.publicUrl;
       }
 
+      const updatePayload = {
+        payment_status: 'pending_verification',
+        payment_method: finalPaymentMethod,
+        receipt_url: finalReceiptUrl,
+        payment_reference: paymentRef || null,
+        collected_by_waiter: currentStaff?.name || 'Waiter',
+        updated_at: new Date().toISOString()
+      };
+
+      const { error } = await supabase
+        .from('orders')
+        .update(updatePayload)
+        .eq('restaurant_id', restaurant.id)
+        .eq('table_number', String(activePaymentTable))
+        .in('payment_status', ['unpaid', 'requested', 'rejected']);
+
+      if (error) {
+        console.error('Payment verification submit error:', error);
+        alert(lang === 'am' ? 'ማስገባት አልተቻለም' : 'Submit failed');
+        return;
+      }
+
+      // Resolve calls for this table
+      await supabase
+        .from('table_calls')
+        .update({ status: 'completed' })
+        .eq('restaurant_id', restaurant.id)
+        .eq('table_number', String(activePaymentTable))
+        .eq('status', 'pending');
+
+      setOrders(prev => prev.map(o =>
+        String(o.table_number) === String(activePaymentTable) &&
+        ['unpaid', 'requested', 'rejected'].includes(o.payment_status)
+          ? { ...o, ...updatePayload }
+          : o
+      ));
+
       if (isCash) {
-        const { data: settleResult, error } = await supabase.rpc('settle_table_order', {
-          p_restaurant_id: restaurant.id,
-          p_table_number: String(activePaymentTable),
-          p_payment_method: finalPaymentMethod,
-          p_settled_by_name: currentStaff?.name || 'Waiter',
-          p_staff_pin: activeStaffPin || null,
-          p_shift_id: null
-        });
-
-        if (error) {
-          console.error('Payment Error Details:', {
-            message: error?.message,
-            details: error?.details,
-            hint: error?.hint,
-            code: error?.code
-          });
-          alert(lang === 'am' ? 'ክፍያ መላክ አልተቻለም። እባክዎ እንደገና ይሞክሩ።' : 'Payment settlement failed. Please try again.');
-          return;
-        }
-
-        const updatePayload = {
-          status: 'completed',
-          payment_status: 'paid',
-          payment_method: finalPaymentMethod,
-          collected_by_waiter: staff.name,
-          settled_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        };
-
-        // Resolve calls for this table
-        await supabase
-          .from('table_calls')
-          .update({ status: 'completed' })
-          .eq('restaurant_id', restaurant.id)
-          .eq('table_number', String(activePaymentTable))
-          .eq('status', 'pending');
-
-        // Optimistically update all matching orders in local state
-        setOrders(prev => prev.map(o =>
-          String(o.table_number) === String(activePaymentTable) &&
-          ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)
-            ? { ...o, ...updatePayload }
-            : o
-        ));
-
-        setSuccessToast(lang === 'am' ? 'ጠረጴዛው በሚገባ ተዘግቷል!' : 'Table settled and marked as paid.');
+        setSuccessToast(lang === 'am' ? 'ወደ ካሸር ተልኳል' : 'Cash payment submitted to Cashier for physical cash verification.');
       } else {
-        const { error } = await supabase
-          .from('orders')
-          .update({
-            payment_status: 'pending_verification',
-            payment_method: finalPaymentMethod,
-            receipt_url: finalReceiptUrl,
-            payment_reference: paymentRef || null,
-            collected_by_waiter: currentStaff?.name || 'Waiter',
-            updated_at: new Date().toISOString()
-          })
-          .eq('restaurant_id', restaurant.id)
-          .eq('table_number', String(activePaymentTable))
-          .in('payment_status', ['unpaid', 'requested', 'rejected']);
-
-        if (error) {
-          console.error('Payment verification submit error:', error);
-          alert(lang === 'am' ? 'ማስገባት አልተቻለም' : 'Submit failed');
-          return;
-        }
-
-        const updatePayload = {
-          payment_status: 'pending_verification',
-          payment_method: finalPaymentMethod,
-          receipt_url: finalReceiptUrl,
-          payment_reference: paymentRef || null,
-          collected_by_waiter: staff.name,
-          updated_at: new Date().toISOString()
-        };
-
-        setOrders(prev => prev.map(o =>
-          String(o.table_number) === String(activePaymentTable) &&
-          ['unpaid', 'requested', 'rejected'].includes(o.payment_status)
-            ? { ...o, ...updatePayload }
-            : o
-        ));
-
-        setSuccessToast(lang === 'am' ? 'ወደ ገንዘብ ተቀባይ ተልኳል' : 'Receipt submitted to Cashier for verification.');
+        setSuccessToast(lang === 'am' ? 'ወደ ካሸር ተልኳል' : 'Receipt submitted to Cashier for verification.');
       }
 
       setCalls(prev => prev.filter(c => String(c.table_number) !== String(activePaymentTable) || c.status !== 'pending'));

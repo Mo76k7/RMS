@@ -529,13 +529,6 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       setIsSettling(true);
       try {
         const currentStaff = overrideStaff || staff;
-        const activeStaffPin = currentStaff?.sessionPin;
-
-        if (!activeStaffPin) {
-          setIsSettling(false);
-          setPendingAuthAction(() => (authenticatedStaff) => handleVerifyTable(tableNo, approved, sampleOrder, authenticatedStaff));
-          return;
-        }
 
         const finalPaymentMethod = (sampleOrder?.payment_method || 'cash').trim().toLowerCase();
 
@@ -544,7 +537,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           p_table_number: String(tableNo),
           p_payment_method: finalPaymentMethod,
           p_settled_by_name: currentStaff?.name || 'Cashier',
-          p_staff_pin: activeStaffPin || null,
+          p_staff_pin: null,
           p_shift_id: activeShift?.id || null
         });
 
@@ -1214,9 +1207,15 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                             </p>
                           )}
                         </div>
-                        <span className="text-[11px] font-bold text-amber-700 bg-amber-100 px-2.5 py-1 rounded-lg animate-pulse border border-amber-200">
-                          {lang === 'am' ? 'ማረጋገጫ ይጠብቃል' : 'Pending Verification'}
-                        </span>
+                          {isCash ? (
+                            <span className="text-[11px] font-bold text-green-800 bg-green-100 px-2.5 py-1 rounded-lg animate-pulse border border-green-200">
+                              {lang === 'am' ? 'የጥሬ ገንዘብ ርክክብ' : 'CASH HANDOVER'}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-bold text-amber-700 bg-amber-100 px-2.5 py-1 rounded-lg animate-pulse border border-amber-200">
+                              {lang === 'am' ? 'ማረጋገጫ ይጠብቃል' : 'Pending Verification'}
+                            </span>
+                          )}
                       </div>
 
                       <div className="flex items-baseline justify-between mb-3 bg-gray-50 p-3 rounded-2xl border border-gray-100">
@@ -1235,7 +1234,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                           <span className="text-xl shrink-0">💵</span>
                           <div>
                             <h4 className="text-xs font-extrabold text-green-800 uppercase tracking-wider">
-                              {lang === 'am' ? 'ለገንዘብ ተቀባይ ጥሬ ገንዘብ ተሰጥቷል' : 'Handed Cash to Cashier'}
+                              {lang === 'am' ? `ከ ${group.collected_by_waiter || 'አስተናጋጅ'} ጥሬ ገንዘብ ርክክብ` : `Physical Cash Handover from ${group.collected_by_waiter || 'Waiter'}`}
                             </h4>
                             <p className="text-[11px] text-green-700 font-medium mt-0.5">
                               {lang === 'am' ? 'እባክዎ ገንዘቡ በሳጥኑ መገባቱን አረጋግጠው ያፅድቁ።' : 'Confirm physical cash is received in drawer before verifying.'}
@@ -1305,7 +1304,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                           className="py-3 px-3 bg-[#10B981] hover:bg-green-600 text-white font-extrabold rounded-[16px] shadow-md transition active:scale-95 text-xs flex-1 flex items-center justify-center gap-1"
                         >
                           <Check className="w-4 h-4" />
-                          {lang === 'am' ? 'አፅድቅ' : 'Verify & Pay'}
+                          {isCash ? (lang === 'am' ? 'ገንዘብ መቀበሉን አረጋግጥ' : 'Confirm Cash Received') : (lang === 'am' ? 'አፅድቅ' : 'Verify & Pay')}
                         </button>
                       </div>
                     </div>
