@@ -1603,6 +1603,7 @@ function CallCard({ call, lang, onHandled, timeAgo }) {
 }
 
 function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod, isProcessing, onConfirm, onCancel }) {
+  const [step, setStep] = React.useState(1);
   const [copiedText, setCopiedText] = React.useState(null);
   const [receiptFile, setReceiptFile] = React.useState(null);
   const [paymentRef, setPaymentRef] = React.useState('');
@@ -1662,18 +1663,12 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
   }, [restaurant, lang]);
 
   React.useEffect(() => {
-    if (methods.length > 0) {
-      if (!paymentMethod || !methods.some(m => String(m.id).toLowerCase() === String(paymentMethod).toLowerCase())) {
-        setPaymentMethod(methods[0].id);
-      }
+    if (step === 1) {
+      setReceiptFile(null);
+      setPaymentRef('');
+      setPreviewUrl(null);
     }
-  }, [paymentMethod, setPaymentMethod, methods]);
-
-  React.useEffect(() => {
-    setReceiptFile(null);
-    setPaymentRef('');
-    setPreviewUrl(null);
-  }, [paymentMethod]);
+  }, [step]);
 
   const handleFileChange = (e) => {
     const file = e.target.files[0];
@@ -1690,143 +1685,200 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
     setTimeout(() => setCopiedText(null), 2000);
   };
 
+  const handleMethodSelect = (id) => {
+    setPaymentMethod(id);
+    setStep(2);
+  };
+
+  const selectedMethodObj = methods.find(m => m.id === paymentMethod);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[4px]" onClick={onCancel}>
-      <div className="bg-white rounded-[32px] p-6 max-w-sm w-full shadow-2xl transition-all" onClick={e => e.stopPropagation()}>
-        {/* Header */}
-        <h3 className="text-2xl font-black text-[#1E1E1E] tracking-tight mb-1">
-          {lang === 'am' ? 'ሂሳብ ዝጋ' : 'Settle Bill'}
-        </h3>
-        <p className="text-xs text-gray-500 font-medium mb-5">
-          {lang === 'am' ? 'ጠረጴዛ ' : 'Table '}
-          <span className="font-extrabold text-[#E5601F]">T{order?.table_number}</span>
-          {' · '}{lang === 'am' ? 'ጠቅላላ ' : 'Total '}
-          <span className="font-extrabold text-[#1E1E1E]">{Number(order?.total_amount || 0).toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
-        </p>
-
-        {/* Payment Method Segment */}
-        <label className="block text-xs font-bold text-[#1E1E1E] mb-1">
-          {lang === 'am' ? 'የክፍያ ዘዴ' : 'Payment Method'}
-        </label>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/45 backdrop-blur-[4px]" onClick={onCancel}>
+      <div className="bg-white rounded-[32px] w-full max-w-sm shadow-2xl transition-all flex flex-col max-h-[90vh] overflow-hidden" onClick={e => e.stopPropagation()}>
         
-        <div className="flex flex-col gap-2 my-3 mb-6">
-          {methods.length === 0 ? (
-            <div className="space-y-2 animate-pulse">
-              <div className="h-12 bg-gray-200 rounded-xl w-full"></div>
-              <div className="h-12 bg-gray-200 rounded-xl w-full"></div>
-            </div>
+        {/* Header fixed at top */}
+        <div className="px-6 pt-6 pb-4 border-b border-gray-100 shrink-0">
+          {step === 1 ? (
+            <>
+              <h3 className="text-2xl font-black text-[#1E1E1E] tracking-tight mb-1">
+                {lang === 'am' ? 'ሂሳብ ዝጋ' : 'Settle Bill'}
+              </h3>
+              <p className="text-xs text-gray-500 font-medium">
+                {lang === 'am' ? 'ጠረጴዛ ' : 'Table '}
+                <span className="font-extrabold text-[#E5601F]">T{order?.table_number}</span>
+                {' · '}{lang === 'am' ? 'ጠቅላላ ' : 'Total '}
+                <span className="font-extrabold text-[#1E1E1E]">{Number(order?.total_amount || 0).toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
+              </p>
+            </>
           ) : (
-            methods.map((method) => {
-              const isSelected = String(paymentMethod).toLowerCase() === String(method.id).toLowerCase();
-              return (
-                <div key={method.id} className="flex flex-col gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod(method.id)}
-                    className={`w-full px-4 py-3 rounded-xl text-sm font-bold transition-all border text-left flex items-center justify-between ${
-                      isSelected
-                        ? 'bg-[#144734] text-white border-[#144734] shadow-sm'
-                        : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
-                    }`}
-                  >
-                    <span>{method.label}</span>
-                    {isSelected && <CheckCircle className="w-5 h-5 text-white opacity-80" />}
-                  </button>
-                  
-                  {isSelected && !method.isCash && (
-                    <div className="flex flex-col gap-3 mt-1 mb-2 animate-in fade-in slide-in-from-top-2 duration-200">
-                      {(method.accountNo || method.accountName) && (
-                        <div className="p-3 bg-[#fdfdfd] border border-gray-200 rounded-xl flex items-center justify-between shadow-sm">
-                          <div className="flex flex-col">
-                            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{method.accountName}</span>
-                            <span className="text-sm font-black text-gray-800 font-mono tracking-tight">{method.accountNo}</span>
-                          </div>
-                          {method.accountNo && (
-                            <button 
-                              type="button" 
-                              onClick={() => handleCopy(method.accountNo)}
-                              className="w-9 h-9 flex items-center justify-center bg-gray-50 border border-gray-200 rounded-lg text-gray-500 hover:text-[#144734] hover:bg-emerald-50 transition-colors active:scale-95 shrink-0 ml-3"
-                              title="Copy Account Number"
-                            >
-                              {copiedText === method.accountNo ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                            </button>
-                          )}
-                        </div>
-                      )}
-
-                      <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-3">
-                        <div>
-                          <label className="text-[10px] font-bold uppercase text-gray-600 block mb-1">
-                            {lang === 'am' ? 'የግብይት ማጣቀሻ (አስፈላጊ አይደለም)' : 'Transaction Ref / ID (Optional)'}
-                          </label>
-                          <input
-                            type="text"
-                            value={paymentRef}
-                            onChange={(e) => setPaymentRef(e.target.value)}
-                            placeholder="e.g. FT260..."
-                            className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs font-bold text-gray-900 outline-none focus:ring-2 focus:ring-emerald-500 uppercase placeholder:normal-case placeholder:font-normal"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="text-[10px] font-bold uppercase text-gray-600 block mb-1">
-                            {lang === 'am' ? 'ደረሰኝ ምስል አስገባ*' : 'Upload Payment Receipt*'}
-                          </label>
-                          <label className="cursor-pointer flex items-center justify-center w-full h-14 border-2 border-dashed border-gray-300 bg-white rounded-lg hover:bg-gray-50 hover:border-emerald-500 transition-colors">
-                            <input
-                              type="file"
-                              accept="image/*"
-                              capture="environment"
-                              onChange={handleFileChange}
-                              className="hidden"
-                            />
-                            {previewUrl ? (
-                              <div className="flex items-center gap-2 px-3 w-full h-full">
-                                <img src={previewUrl} alt="Receipt preview" className="w-8 h-8 object-cover rounded shadow-sm border" />
-                                <span className="text-xs font-bold text-gray-700 truncate">{receiptFile?.name}</span>
-                                <CheckCircle className="w-4 h-4 text-emerald-500 ml-auto shrink-0" />
-                              </div>
-                            ) : (
-                              <div className="flex items-center gap-2 text-gray-500">
-                                <Camera className="w-5 h-5" />
-                                <span className="text-xs font-bold">{lang === 'am' ? 'ምስል ይምረጡ / ያንሱ' : 'Take Photo / Select File'}</span>
-                              </div>
-                            )}
-                          </label>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })
+            <div className="flex items-center gap-3">
+              <button onClick={() => setStep(1)} className="p-2 -ml-2 bg-gray-50 hover:bg-gray-100 rounded-full transition-colors active:scale-95 shrink-0">
+                <ArrowLeft className="w-5 h-5 text-gray-700" />
+              </button>
+              <div>
+                <h3 className="text-lg font-black text-[#1E1E1E] tracking-tight truncate">{selectedMethodObj?.label}</h3>
+                <p className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">
+                  {lang === 'am' ? 'ጠቅላላ ' : 'Total '}: {Number(order?.total_amount || 0).toFixed(2)} {restaurant?.currency || 'Br'}
+                </p>
+              </div>
+            </div>
           )}
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex gap-3 pt-1">
-          <button
-            onClick={onCancel}
-            className="flex-1 py-3.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-2xl text-xs uppercase tracking-wider transition-all"
-          >
-            {lang === 'am' ? 'ሰርዝ' : 'Cancel'}
-          </button>
-          <button
-            onClick={() => onConfirm(receiptFile, paymentRef)}
-            disabled={isProcessing || methods.length === 0 || !paymentMethod || (!methods.find(m => m.id === paymentMethod)?.isCash && !receiptFile)}
-            className="flex-1 py-3.5 bg-[#E5601F] hover:bg-[#d9560e] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold rounded-2xl text-xs uppercase tracking-wider shadow-md active:scale-95 transition-all flex items-center justify-center gap-2"
-          >
-            {isProcessing && (
-              <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-              </svg>
-            )}
-            {isProcessing
-              ? (lang === 'am' ? 'በማስቀመጥ ላይ...' : 'Settling...')
-              : (lang === 'am' ? 'አረጋግጥ እና ሂሳብ ዝጋ' : 'Confirm & Close Bill')
-            }
-          </button>
+        {/* Scrollable Body */}
+        <div className="px-6 py-4 overflow-y-auto grow">
+          {step === 1 && (
+            <div className="flex flex-col gap-2">
+              <label className="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-1 ml-1">
+                {lang === 'am' ? 'የክፍያ ዘዴ ይምረጡ' : 'Select Method'}
+              </label>
+              {methods.length === 0 ? (
+                <div className="space-y-2 animate-pulse">
+                  <div className="h-14 bg-gray-100 rounded-xl w-full"></div>
+                  <div className="h-14 bg-gray-100 rounded-xl w-full"></div>
+                </div>
+              ) : (
+                methods.map((method) => (
+                  <button
+                    key={method.id}
+                    type="button"
+                    onClick={() => handleMethodSelect(method.id)}
+                    className="w-full px-5 py-4 rounded-xl text-sm font-bold transition-all border-2 border-gray-100 text-left flex items-center justify-between bg-white text-gray-800 hover:border-emerald-500 hover:bg-emerald-50/50 active:scale-[0.98] group"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-full bg-gray-50 group-hover:bg-emerald-100 flex items-center justify-center transition-colors">
+                        {method.isCash ? <Banknote className="w-4 h-4 text-emerald-600" /> : <Smartphone className="w-4 h-4 text-blue-600" />}
+                      </div>
+                      <span>{method.label}</span>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-emerald-500 transition-colors" />
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+
+          {step === 2 && selectedMethodObj && (
+            <div className="animate-in fade-in slide-in-from-right-4 duration-300">
+              {selectedMethodObj.isCash ? (
+                <div className="py-6 flex flex-col items-center justify-center text-center space-y-3 bg-emerald-50/50 rounded-2xl border border-emerald-100">
+                  <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mb-2">
+                    <HandCoins className="w-8 h-8 text-emerald-600" />
+                  </div>
+                  <h4 className="font-black text-emerald-900 text-lg">
+                    {lang === 'am' ? 'ጥሬ ገንዘብ' : 'Cash Settlement'}
+                  </h4>
+                  <p className="text-xs font-bold text-emerald-700/80 px-4">
+                    {lang === 'am' ? 'ገንዘቡን መቀበልዎን ያረጋግጡ' : 'Confirm you have received physical cash from the customer.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-4">
+                  {(selectedMethodObj.accountNo || selectedMethodObj.accountName) && (
+                    <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl flex items-center justify-between shadow-sm">
+                      <div className="flex flex-col">
+                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">{selectedMethodObj.accountName}</span>
+                        <span className="text-base font-black text-gray-800 font-mono tracking-tight">{selectedMethodObj.accountNo}</span>
+                      </div>
+                      {selectedMethodObj.accountNo && (
+                        <button 
+                          type="button" 
+                          onClick={() => handleCopy(selectedMethodObj.accountNo)}
+                          className="w-10 h-10 flex items-center justify-center bg-white border border-gray-200 rounded-xl text-gray-500 hover:text-brand-primary hover:border-brand-primary transition-all active:scale-95 shrink-0 ml-3 shadow-xs"
+                          title="Copy Account Number"
+                        >
+                          {copiedText === selectedMethodObj.accountNo ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="space-y-4">
+                    <div>
+                      <label className="text-[10px] font-bold uppercase text-gray-400 tracking-widest block mb-1.5 ml-1">
+                        {lang === 'am' ? 'የግብይት ማጣቀሻ (አማራጭ)' : 'Transaction Ref (Optional)'}
+                      </label>
+                      <input
+                        type="text"
+                        value={paymentRef}
+                        onChange={(e) => setPaymentRef(e.target.value)}
+                        placeholder="e.g. FT260..."
+                        className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 outline-none focus:bg-white focus:ring-2 focus:ring-emerald-500 uppercase placeholder:normal-case placeholder:font-medium placeholder:text-gray-400 transition-all"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-bold uppercase text-gray-400 tracking-widest block mb-1.5 ml-1">
+                        {lang === 'am' ? 'ደረሰኝ ምስል*' : 'Payment Receipt*'}
+                      </label>
+                      <label className="cursor-pointer flex items-center justify-center w-full h-20 border-2 border-dashed border-gray-300 bg-gray-50 rounded-xl hover:bg-emerald-50 hover:border-emerald-400 transition-all group overflow-hidden relative">
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          onChange={handleFileChange}
+                          className="hidden"
+                        />
+                        {previewUrl ? (
+                          <div className="absolute inset-0 w-full h-full">
+                            <img src={previewUrl} alt="Receipt preview" className="w-full h-full object-cover opacity-60" />
+                            <div className="absolute inset-0 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+                              <div className="flex items-center gap-2 px-4 py-2 bg-white/90 rounded-lg shadow-sm">
+                                <CheckCircle className="w-4 h-4 text-emerald-600" />
+                                <span className="text-xs font-black text-gray-800 truncate max-w-[120px]">{receiptFile?.name}</span>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-col items-center justify-center gap-1 text-gray-400 group-hover:text-emerald-600 transition-colors">
+                            <Camera className="w-6 h-6 mb-0.5" />
+                            <span className="text-[10px] font-bold uppercase tracking-wider">{lang === 'am' ? 'ምስል ይምረጡ' : 'Tap to Upload'}</span>
+                          </div>
+                        )}
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Footer actions fixed at bottom */}
+        <div className="p-6 pt-4 border-t border-gray-100 bg-white shrink-0 z-10 relative">
+          {step === 1 ? (
+            <button
+              onClick={onCancel}
+              className="w-full py-4 bg-gray-100 hover:bg-gray-200 text-gray-700 font-extrabold rounded-2xl text-xs uppercase tracking-widest transition-all"
+            >
+              {lang === 'am' ? 'ሰርዝ' : 'Cancel'}
+            </button>
+          ) : (
+            <div className="flex gap-3">
+              <button
+                onClick={onCancel}
+                className="flex-1 py-4 bg-gray-100 hover:bg-gray-200 text-gray-600 font-extrabold rounded-2xl text-xs uppercase tracking-widest transition-all"
+              >
+                {lang === 'am' ? 'ሰርዝ' : 'Cancel'}
+              </button>
+              <button
+                onClick={() => onConfirm(receiptFile, paymentRef)}
+                disabled={isProcessing || (!selectedMethodObj?.isCash && !receiptFile)}
+                className="flex-[2] py-4 bg-[#E5601F] hover:bg-[#d9560e] disabled:opacity-50 disabled:bg-gray-300 disabled:text-gray-500 text-white font-extrabold rounded-2xl text-xs uppercase tracking-widest shadow-lg active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+              >
+                {isProcessing && (
+                  <svg className="animate-spin h-4 w-4 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                  </svg>
+                )}
+                {isProcessing
+                  ? (lang === 'am' ? 'በማስቀመጥ ላይ...' : 'Processing...')
+                  : (!selectedMethodObj?.isCash ? (lang === 'am' ? 'ወደ ካሸር ላክ' : 'Submit to Cashier') : (lang === 'am' ? 'አረጋግጥ' : 'Confirm Cash'))
+                }
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>
