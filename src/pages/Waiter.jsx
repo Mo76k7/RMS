@@ -367,6 +367,9 @@ export default function Waiter() {
     const tableOrders = order?.table_number
       ? orders.filter(o => String(o.table_number) === String(order.table_number) && ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status))
       : [order];
+    if (tableOrders.some(o => o?.payment_status === 'pending_verification' || o?.verification_status === 'pending' || o?.status === 'verifying')) {
+      return;
+    }
     const customerRequestedMethod = order?.payment_method || tableOrders.find(o => o?.payment_method)?.payment_method;
 
     setSelectedOrderId(orderId);
@@ -632,6 +635,13 @@ export default function Waiter() {
   };
 
   const requestCancelOrder = (orderId) => {
+    const targetOrder = orders.find(o => o.id === orderId);
+    if (targetOrder) {
+      const tableOrders = orders.filter(o => String(o.table_number) === String(targetOrder.table_number));
+      if (tableOrders.some(o => o?.payment_status === 'pending_verification' || o?.verification_status === 'pending' || o?.status === 'verifying')) {
+        return;
+      }
+    }
     setCancelModal({ isOpen: true, orderId, reason: '', pin: '' });
   };
 
@@ -795,12 +805,10 @@ export default function Waiter() {
                         let worstStatus = 'unpaid';
                         if (tableOrders.some(o => o.payment_status === 'rejected')) {
                           worstStatus = 'rejected';
-                        } else if (tableOrders.every(o => o.payment_status === 'pending_verification')) {
+                        } else if (tableOrders.some(o => o.payment_status === 'pending_verification' || o.verification_status === 'pending' || o.status === 'verifying')) {
                           worstStatus = 'pending_verification';
                         } else if (tableOrders.some(o => o.payment_status === 'requested')) {
                           worstStatus = 'requested';
-                        } else if (tableOrders.some(o => o.payment_status === 'pending_verification')) {
-                          worstStatus = 'pending_verification';
                         }
                         // Use first order's id as anchor for payment (executePaymentSubmit targets by table_number)
                         const anchorId = tableOrders[0].id;
@@ -815,11 +823,13 @@ export default function Waiter() {
                           total_amount: combinedTotal,
                           payment_status: worstStatus,
                           _roundCount: tableOrders.length,
+                          _tableOrders: tableOrders,
                         };
                         return (
                           <BillCard
                             key={`table-${tableNo}`}
                             order={syntheticOrder}
+                            tableOrders={tableOrders}
                             lang={lang}
                             restaurant={restaurant}
                             onAddMore={handleAddMore}
@@ -835,6 +845,7 @@ export default function Waiter() {
                       <BillCard 
                         key={order.id} 
                         order={order} 
+                        tableOrders={[order]}
                         lang={lang} 
                         restaurant={restaurant} 
                         onAddMore={handleAddMore} 
@@ -1425,9 +1436,27 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
   );
 }
 
-function BillCard({ order, lang, restaurant, onAddMore, onHandleBill, waiterVerification = 'quick_settle', onQuickSettle, onCancelOrder }) {
+function BillCard({ order, tableOrders, lang, restaurant, onAddMore, onHandleBill, waiterVerification = 'quick_settle', onQuickSettle, onCancelOrder }) {
   const [showBreakdown, setShowBreakdown] = useState(false);
+
+  const ordersToCheck = Array.isArray(tableOrders) && tableOrders.length > 0
+    ? tableOrders
+    : (Array.isArray(order?._tableOrders) && order._tableOrders.length > 0 ? order._tableOrders : (order ? [order] : []));
+
+  const isVerifying = 
+    order?.payment_status === 'pending_verification' || 
+    order?.verification_status === 'pending' || 
+    order?.status === 'verifying' ||
+    ordersToCheck.some(o => 
+      o?.payment_status === 'pending_verification' || 
+      o?.verification_status === 'pending' || 
+      o?.status === 'verifying'
+    );
+
   const getStatusBadge = (status) => {
+    if (isVerifying) {
+      return <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase animate-pulse">{lang === 'am' ? 'በማረጋገጥ ላይ' : 'VERIFYING WITH CASHIER'}</span>;
+    }
     switch (status) {
       case 'requested': return <span className="bg-amber-100 text-amber-700 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider">{lang === 'am' ? 'ተጠይቋል' : 'REQUESTED'}</span>;
       case 'pending_verification': return <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase animate-pulse">{lang === 'am' ? 'በማረጋገጥ ላይ' : 'VERIFYING WITH CASHIER'}</span>;
@@ -1466,23 +1495,31 @@ function BillCard({ order, lang, restaurant, onAddMore, onHandleBill, waiterVeri
           <span className="font-extrabold text-brand-primary text-lg">{Number(order.total_amount || 0).toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
         </div>
         <div className="mb-2">
-          {(['unpaid', 'requested', 'rejected', 'pending_verification'].includes(order.payment_status)) ? (
+          {(['unpaid', 'requested', 'rejected', 'pending_verification'].includes(order.payment_status) || isVerifying) ? (
             <div className="grid grid-cols-2 gap-3">
               <button 
                 type="button"
+                disabled={isVerifying}
                 onClick={() => onAddMore(order.table_number)} 
-                className="py-3 bg-gray-50 text-text-dark font-bold rounded-xl border border-border-tint hover:bg-gray-100 transition flex items-center justify-center gap-2 text-sm shadow-sm"
+                className="py-3 bg-gray-50 text-text-dark font-bold rounded-xl border border-border-tint hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center justify-center gap-2 text-sm shadow-sm"
               >
                 <PlusCircle className="w-4 h-4"/> {lang === 'am' ? 'ተጨማሪ' : 'Add Items'}
               </button>
-              <button 
-                type="button"
-                onClick={() => onHandleBill(order.id)} 
-                className="py-3 bg-brand-primary text-white font-bold rounded-xl hover:bg-orange-700 transition flex items-center justify-center gap-2 text-sm shadow-sm"
-              >
-                <Banknote className="w-4 h-4"/>
-                <span>{lang === 'am' ? 'ሂሳብ ዝጋ' : 'Settle Bill'}</span>
-              </button>
+              {isVerifying ? (
+                <div className="py-3 px-2 bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold rounded-xl text-center flex items-center justify-center gap-1.5 shadow-xs select-none">
+                  <span>⏳</span>
+                  <span className="truncate">{lang === 'am' ? 'የካሸር ማረጋገጫ በመጠበቅ ላይ' : 'Awaiting Cashier Approval'}</span>
+                </div>
+              ) : (
+                <button 
+                  type="button"
+                  onClick={() => onHandleBill(order.id)} 
+                  className="py-3 bg-brand-primary text-white font-bold rounded-xl hover:bg-orange-700 transition flex items-center justify-center gap-2 text-sm shadow-sm"
+                >
+                  <Banknote className="w-4 h-4"/>
+                  <span>{lang === 'am' ? 'ሂሳብ ዝጋ' : 'Settle Bill'}</span>
+                </button>
+              )}
             </div>
           ) : (
             <button 
@@ -1494,14 +1531,16 @@ function BillCard({ order, lang, restaurant, onAddMore, onHandleBill, waiterVeri
             </button>
           )}
         </div>
-        {(['unpaid', 'requested', 'rejected', 'pending_verification'].includes(order.payment_status)) && (
+        {(['unpaid', 'requested', 'rejected', 'pending_verification'].includes(order.payment_status) || isVerifying) && (
           <div className="flex flex-col gap-2 w-full mt-2">
             <button onClick={() => setShowBreakdown(true)} className="w-full py-2 text-brand-primary text-xs font-bold hover:underline bg-transparent">
               {lang === 'am' ? 'ዝርዝር ሂሳብ እይ' : 'View Full Breakdown'}
             </button>
-            <button onClick={() => onCancelOrder(order.id)} className="w-full py-2 text-red-600 text-xs font-bold hover:underline bg-transparent">
-              {lang === 'am' ? 'ትዕዛዝ ሰርዝ' : 'Cancel Ticket'}
-            </button>
+            {!isVerifying && (
+              <button onClick={() => onCancelOrder(order.id)} className="w-full py-2 text-red-600 text-xs font-bold hover:underline bg-transparent">
+                {lang === 'am' ? 'ትዕዛዝ ሰርዝ' : 'Cancel Ticket'}
+              </button>
+            )}
           </div>
         )}
       </div>
