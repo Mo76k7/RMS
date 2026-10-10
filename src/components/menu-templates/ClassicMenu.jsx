@@ -867,8 +867,11 @@ const ClassicMenu = (props) => {
                   const aggregatedMap = {};
                   const itemsToRender = receiptOrders?.length > 0 ? receiptOrders : orders;
                   itemsToRender.forEach(order => {
-                    (Array.isArray(order.items) ? order.items : []).forEach(item => {
-                      const key = `${item.id}-${JSON.stringify(item.options || {})}`;
+                    const rawItems = Array.isArray(order.items)
+                      ? order.items
+                      : (typeof order.items === 'string' ? (() => { try { return JSON.parse(order.items); } catch(e) { return []; } })() : []);
+                    rawItems.forEach(item => {
+                      const key = `${item.id || item.itemId}-${JSON.stringify(item.options || {})}`;
                       if (!aggregatedMap[key]) {
                         aggregatedMap[key] = { ...item, quantity: 0, lineTotal: 0 };
                       }
@@ -917,12 +920,39 @@ const ClassicMenu = (props) => {
                   const itemsToRender = receiptOrders?.length > 0 ? receiptOrders : orders;
                   const aggSubtotal = itemsToRender.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0);
                   const aggTax = itemsToRender.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
-                  const aggService = itemsToRender.reduce((sum, o) => sum + Number(o.service_charge ?? 0), 0);
-                  const aggTip = itemsToRender.reduce((sum, o) => sum + Number(o.tip_amount ?? 0), 0);
+                  const aggService = itemsToRender.reduce((sum, o) => sum + Number(o.service_charge ?? o.serviceCharge ?? 0), 0);
+                  const aggTip = itemsToRender.reduce((sum, o) => sum + Number(o.tip_amount ?? o.tip ?? 0), 0) || Number(payment?.tip || 0);
                   const aggTotal = itemsToRender.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
                   const finalTotalPaid = aggTotal + aggTip;
-                  const serviceRate = parseFloat(restaurant?.service_charge) || 0;
-                  const rawServiceRate = serviceRate > 1 ? serviceRate : serviceRate * 100;
+
+                  // Dynamic Tax Rate: read configured rate or deduce from stored record
+                  const rawTaxSetting = restaurant?.tax_rate ?? restaurant?.vat_percentage;
+                  let dynamicTaxRate = rawTaxSetting !== undefined && rawTaxSetting !== null && rawTaxSetting !== ''
+                    ? parseFloat(rawTaxSetting)
+                    : null;
+                  if (dynamicTaxRate !== null) {
+                    dynamicTaxRate = dynamicTaxRate > 1 ? dynamicTaxRate : dynamicTaxRate * 100;
+                  } else if (aggSubtotal > 0 && aggTax > 0) {
+                    dynamicTaxRate = Math.round((aggTax / aggSubtotal) * 100);
+                  } else {
+                    dynamicTaxRate = 15;
+                  }
+
+                  // Dynamic Service Charge Rate: read configured rate or deduce from stored record
+                  const rawServiceSetting = restaurant?.service_charge_rate ?? restaurant?.service_charge;
+                  let dynamicServiceRate = rawServiceSetting !== undefined && rawServiceSetting !== null && rawServiceSetting !== ''
+                    ? parseFloat(rawServiceSetting)
+                    : null;
+                  if (dynamicServiceRate !== null) {
+                    dynamicServiceRate = dynamicServiceRate > 1 ? dynamicServiceRate : dynamicServiceRate * 100;
+                  } else if (aggSubtotal > 0 && aggService > 0) {
+                    dynamicServiceRate = Math.round((aggService / aggSubtotal) * 100);
+                  } else {
+                    dynamicServiceRate = 0;
+                  }
+
+                  const taxLabel = lang === 'am' ? `ተ.እ.ታ (${dynamicTaxRate}%)` : `VAT (${dynamicTaxRate}%)`;
+                  const serviceLabel = lang === 'am' ? `የአገልግሎት ክፍያ (${dynamicServiceRate}%)` : `Service Charge (${dynamicServiceRate}%)`;
 
                   return (
                     <div className="mt-2 space-y-1">
@@ -931,21 +961,22 @@ const ClassicMenu = (props) => {
                       </div>
                       {aggTax > 0 && (
                         <div className="flex justify-between text-xs font-bold text-gray-500">
-                          <span>{t('vat')}</span><span className="font-mono">{aggTax.toFixed(2)} Br</span>
+                          <span>{taxLabel}</span><span className="font-mono">{aggTax.toFixed(2)} Br</span>
                         </div>
                       )}
                       {aggService > 0 && (
                         <div className="flex justify-between text-xs font-bold text-gray-500">
-                          <span>{lang === 'am' ? `የአገልግሎት ክፍያ (${rawServiceRate}%)` : `Service Charge (${rawServiceRate}%)`}</span><span className="font-mono">{aggService.toFixed(2)} Br</span>
+                          <span>{serviceLabel}</span><span className="font-mono">{aggService.toFixed(2)} Br</span>
                         </div>
                       )}
                       {aggTip > 0 && (
                         <div className="flex justify-between text-xs font-bold text-gray-500">
-                          <span>Tip Amount</span><span className="font-mono">{aggTip.toFixed(2)} Br</span>
+                          <span>{lang === 'am' ? 'ጉርሻ' : 'Tip Amount'}</span><span className="font-mono">{aggTip.toFixed(2)} Br</span>
                         </div>
                       )}
                       <div className="flex justify-between text-sm font-black pt-1 mt-1 border-t" style={{ borderColor: brand.border || '#E5E7EB' }}>
-                        <span className="text-[#1E1E1E]">Total Paid</span><span className="font-mono" style={{ color: brand.primary }}>{finalTotalPaid.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
+                        <span className="text-[#1E1E1E]">{lang === 'am' ? 'የተከፈለ ጠቅላላ ድምር' : 'Total Paid'}</span>
+                        <span className="font-mono" style={{ color: brand.primary }}>{finalTotalPaid.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
                       </div>
                     </div>
                   );
@@ -955,9 +986,10 @@ const ClassicMenu = (props) => {
                 <span className="text-white text-[10px] font-bold uppercase tracking-wider">{t('totalPaid')}</span>
                 {(() => {
                   const itemsToRender = receiptOrders?.length > 0 ? receiptOrders : orders;
-                  const aggTip = itemsToRender.reduce((sum, o) => sum + Number(o.tip_amount ?? 0), 0);
+                  const aggTip = itemsToRender.reduce((sum, o) => sum + Number(o.tip_amount ?? o.tip ?? 0), 0) || Number(payment?.tip || 0);
                   const aggTotal = itemsToRender.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
-                  return <p className="font-mono font-black text-2xl" style={{ color: brand.primary }}>{(aggTotal + aggTip).toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</p>;
+                  const finalTotalPaid = aggTotal + aggTip;
+                  return <p className="font-mono font-black text-2xl" style={{ color: brand.primary }}>{finalTotalPaid.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</p>;
                 })()}
                 {(() => {
                   const itemsToRender = receiptOrders?.length > 0 ? receiptOrders : orders;
@@ -1761,11 +1793,13 @@ const BillTab = ({
   const tip = Number(payment?.tip || 0);
   const totalDue = getTotalDue?.() ?? 0;
 
-  const taxRate = parseFloat(restaurant?.tax_rate) || 15;
-  const rawTaxRate = taxRate > 1 ? taxRate : taxRate * 100;
+  const rawTaxSetting = restaurant?.tax_rate ?? restaurant?.vat_percentage;
+  const parsedTaxRate = rawTaxSetting !== undefined && rawTaxSetting !== null && rawTaxSetting !== '' ? parseFloat(rawTaxSetting) : 15;
+  const rawTaxRate = parsedTaxRate > 1 ? parsedTaxRate : parsedTaxRate * 100;
 
-  const serviceRate = parseFloat(restaurant?.service_charge) || 0;
-  const rawServiceRate = serviceRate > 1 ? serviceRate : serviceRate * 100;
+  const rawServiceSetting = restaurant?.service_charge_rate ?? restaurant?.service_charge;
+  const parsedServiceRate = rawServiceSetting !== undefined && rawServiceSetting !== null && rawServiceSetting !== '' ? parseFloat(rawServiceSetting) : 0;
+  const rawServiceRate = parsedServiceRate > 1 ? parsedServiceRate : parsedServiceRate * 100;
 
   const taxMode = (restaurant?.tax_mode || restaurant?.vat_mode || 'inclusive').toLowerCase();
   const isTaxInclusive = Boolean(restaurant?.tax_inclusive ?? (taxMode === 'inclusive' || taxMode === 'price_includes_vat'));

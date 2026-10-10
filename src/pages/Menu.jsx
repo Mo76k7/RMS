@@ -68,7 +68,7 @@ const translations = {
     pastOrders: 'Past Orders',
     orderNumber: 'Order #',
     subtotal: 'Subtotal',
-    vat: 'VAT (15%)',
+    vat: 'VAT',
     serviceCharge: 'Service Charge',
     tax: 'Tax',
     orderTotalLabel: 'Order Total',
@@ -199,7 +199,7 @@ const translations = {
     pastOrders: 'ያለፉ ትዕዛዞች',
     orderNumber: 'ትዕዛዝ #',
     subtotal: 'ንዑስ ድምር',
-    vat: 'ተ.እ.ታ (15%)',
+    vat: 'ተ.እ.ታ',
     serviceCharge: 'የአገልግሎት ክፍያ',
     tax: 'ግብር',
     orderTotalLabel: 'የትዕዛዝ ጠቅላላ',
@@ -384,6 +384,53 @@ const App = () => {
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [receiptOrders, setReceiptOrders] = useState([]);
   const [showLiveStatusModal, setShowLiveStatusModal] = useState(false);
+
+  // Current Table Session Order Tracking
+  const sessionOrderIdsRef = useRef(new Set());
+  const lastSettledBatchTimeRef = useRef(null);
+
+  useEffect(() => {
+    if (!restaurant?.id || !tableNumber) return;
+    try {
+      const stored = sessionStorage.getItem(`rms_session_orders_${restaurant.id}_${tableNumber}`);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          parsed.forEach((id) => sessionOrderIdsRef.current.add(id));
+        }
+      }
+    } catch (e) {
+      console.warn('Could not restore session order IDs:', e);
+    }
+  }, [restaurant?.id, tableNumber]);
+
+  const recordSessionOrderIds = useCallback((ids) => {
+    if (!restaurant?.id || !tableNumber || !ids) return;
+    const list = Array.isArray(ids) ? ids : [ids];
+    let changed = false;
+    list.filter(Boolean).forEach((id) => {
+      if (!sessionOrderIdsRef.current.has(id)) {
+        sessionOrderIdsRef.current.add(id);
+        changed = true;
+      }
+    });
+
+    const startKey = `rms_session_start_${restaurant.id}_${tableNumber}`;
+    if (!sessionStorage.getItem(startKey)) {
+      sessionStorage.setItem(startKey, new Date().toISOString());
+    }
+
+    if (changed) {
+      try {
+        sessionStorage.setItem(
+          `rms_session_orders_${restaurant.id}_${tableNumber}`,
+          JSON.stringify(Array.from(sessionOrderIdsRef.current))
+        );
+      } catch (e) {
+        console.warn('Could not persist session order IDs:', e);
+      }
+    }
+  }, [restaurant?.id, tableNumber]);
 
   // Modular Receipt Proof State
   const [showReceiptProofDrawer, setShowReceiptProofDrawer] = useState(false);
@@ -602,6 +649,15 @@ const App = () => {
     }
 
     if (data) {
+      recordSessionOrderIds(data.map((o) => o.id));
+      if (data.length > 0 && restaurant?.id && tableNumber) {
+        const startKey = `rms_session_start_${restaurant.id}_${tableNumber}`;
+        if (!sessionStorage.getItem(startKey)) {
+          const sorted = [...data].sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+          sessionStorage.setItem(startKey, sorted[0].created_at || new Date().toISOString());
+        }
+      }
+
       const getStepNumber = (status) => {
         if (['pending', 'received'].includes(status)) return 0;
         if (['preparing', 'in_prep'].includes(status)) return 1;
@@ -734,6 +790,9 @@ const App = () => {
 
           if (payload.eventType === 'INSERT') {
             const newOrder = payload.new;
+            if (newOrder?.id) {
+              recordSessionOrderIds(newOrder.id);
+            }
             if (newOrder?.status !== 'cancelled' && newOrder?.status !== 'completed' && newOrder?.payment_status !== 'paid') {
               const formatted = formatOrder(newOrder);
               setOrders((prev) => {
@@ -748,6 +807,12 @@ const App = () => {
           } else if (payload.eventType === 'UPDATE') {
             const updated = payload.new;
             if (updated?.payment_status === 'paid') {
+              if (updated?.id) {
+                recordSessionOrderIds(updated.id);
+              }
+              if (updated?.settled_at) {
+                lastSettledBatchTimeRef.current = updated.settled_at;
+              }
               if (restaurant?.id) {
                 sessionStorage.removeItem(`rms_table_${restaurant.id}`);
               }
@@ -1060,11 +1125,13 @@ const App = () => {
 
       const subtotal = orderItems.reduce((sum, oi) => sum + Number(oi.lineTotal || 0), 0);
 
-      const taxRate = parseFloat(restaurant?.tax_rate) || 0;
+      const rawTaxSetting = restaurant?.tax_rate ?? restaurant?.vat_percentage;
+      const taxRate = rawTaxSetting !== undefined && rawTaxSetting !== null && rawTaxSetting !== '' ? parseFloat(rawTaxSetting) : 0;
       const taxRateDecimal = taxRate > 1 ? taxRate / 100 : taxRate;
 
       const isServiceEnabled = Boolean(restaurant?.enable_service_charge || restaurant?.service_charge_enabled || restaurant?.settings?.service_charge_enabled);
-      const rawServiceRate = isServiceEnabled ? (parseFloat(restaurant?.service_charge) || 0) : 0;
+      const rawServiceSetting = restaurant?.service_charge_rate ?? restaurant?.service_charge;
+      const rawServiceRate = isServiceEnabled ? (parseFloat(rawServiceSetting) || 0) : 0;
       const serviceRate = rawServiceRate > 1 ? rawServiceRate / 100 : rawServiceRate;
       const serviceAmount = isServiceEnabled ? subtotal * serviceRate : 0;
 
@@ -1136,6 +1203,8 @@ const App = () => {
         timestamp: createdOrder.created_at || new Date(),
         estimatedTime: Math.max(...orderItems.map((oi) => getMenuItemById(oi.itemId)?.estimatedTime || 15)),
       };
+
+      recordSessionOrderIds(createdId);
 
       setOrders((prev) => [newOrder, ...prev]);
       setKitchenStatusMap((prev) => ({ ...prev, [createdId]: 0 }));
@@ -1256,6 +1325,7 @@ const App = () => {
     try {
       const tipAmount = Number(payment.tip || 0);
       const orderIds = orders.map((o) => o.id);
+      recordSessionOrderIds(orderIds);
 
       if (orderIds.length > 0) {
         // Attach the tip to the primary/first active order of the session
@@ -1406,6 +1476,7 @@ const App = () => {
 
       const tipAmount = Number(payment.tip || 0);
       const orderIds = orders.map((o) => o.id);
+      recordSessionOrderIds(orderIds);
 
       const updatePayload = {
         payment_status: 'pending_verification',
@@ -1494,27 +1565,104 @@ const App = () => {
       return;
     }
 
-    const { data } = await supabase
-      .from('orders')
-      .select('*')
-      .eq('restaurant_id', restaurant.id)
-      .eq('table_number', tableNumber)
-      .eq('payment_status', 'paid')
-      .order('updated_at', { ascending: false })
-      .limit(10);
+    if (!restaurant?.id || !tableNumber) return;
 
-    if (data) {
-      setReceiptOrders(data);
+    if (receiptOrders && receiptOrders.length > 0) {
+      setShowReceiptModal(true);
+      return;
     }
-    setShowReceiptModal(true);
-  }, [payment.status, showToast, restaurant?.id, tableNumber]);
+
+    try {
+      // 1. Gather all session order IDs tracked during customer session
+      const storedIdsStr = sessionStorage.getItem(`rms_session_orders_${restaurant.id}_${tableNumber}`);
+      let storedIds = [];
+      try {
+        storedIds = storedIdsStr ? JSON.parse(storedIdsStr) : [];
+      } catch (e) {
+        storedIds = [];
+      }
+
+      const sessionIds = Array.from(new Set([
+        ...Array.from(sessionOrderIdsRef.current || []),
+        ...(Array.isArray(storedIds) ? storedIds : []),
+        ...orders.map((o) => o.id)
+      ])).filter(Boolean);
+
+      const sessionStartTime = sessionStorage.getItem(`rms_session_start_${restaurant.id}_${tableNumber}`);
+      const lastSettledAt = lastSettledBatchTimeRef.current;
+
+      let fetchedOrders = [];
+
+      // Primary strategy: Fetch ONLY the exact order IDs active in the customer's current session
+      if (sessionIds.length > 0) {
+        const { data, error } = await supabase
+          .from('orders')
+          .select('*')
+          .eq('restaurant_id', restaurant.id)
+          .eq('table_number', String(tableNumber))
+          .in('id', sessionIds)
+          .order('created_at', { ascending: true });
+
+        if (!error && data && data.length > 0) {
+          fetchedOrders = data;
+        }
+      }
+
+      // Secondary strategy: If no specific session IDs match, scope query by sessionStartTime
+      // and match the specific settlement batch that just completed
+      if (fetchedOrders.length === 0) {
+        let query = supabase
+          .from('orders')
+          .select('*')
+          .eq('restaurant_id', restaurant.id)
+          .eq('table_number', String(tableNumber))
+          .eq('payment_status', 'paid')
+          .order('settled_at', { ascending: false, nullsFirst: false })
+          .order('updated_at', { ascending: false })
+          .limit(10);
+
+        if (sessionStartTime) {
+          query = query.gte('settled_at', sessionStartTime);
+        }
+
+        const { data, error } = await query;
+        if (!error && data && data.length > 0) {
+          const targetSettledAt = lastSettledAt || data[0].settled_at || data[0].updated_at;
+          fetchedOrders = data.filter((o) => {
+            if (targetSettledAt && o.settled_at) {
+              return Math.abs(new Date(o.settled_at).getTime() - new Date(targetSettledAt).getTime()) < 5000;
+            }
+            return true;
+          });
+        }
+      }
+
+      // Fallback: If still empty, use current orders in state
+      if (fetchedOrders.length === 0 && orders.length > 0) {
+        fetchedOrders = orders;
+      }
+
+      if (fetchedOrders.length > 0) {
+        setReceiptOrders(fetchedOrders);
+      }
+      setShowReceiptModal(true);
+    } catch (err) {
+      console.error('Error fetching scoped receipt orders:', err);
+      if (orders.length > 0) {
+        setReceiptOrders(orders);
+      }
+      setShowReceiptModal(true);
+    }
+  }, [payment.status, showToast, restaurant?.id, tableNumber, receiptOrders, orders]);
 
   const closeReceiptModal = useCallback(() => {
     setShowReceiptModal(false);
     if (payment.status === 'paid' && restaurant?.id) {
       sessionStorage.removeItem(`rms_table_${restaurant.id}`);
+      sessionStorage.removeItem(`rms_session_orders_${restaurant.id}_${tableNumber}`);
+      sessionStorage.removeItem(`rms_session_start_${restaurant.id}_${tableNumber}`);
     }
-  }, [payment.status, restaurant?.id]);
+  }, [payment.status, restaurant?.id, tableNumber]);
 
   const setBillTip = useCallback((amount) => {
     setPayment((prev) => ({ ...prev, tip: parseFloat(amount) || 0 }));
