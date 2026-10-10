@@ -367,7 +367,7 @@ export default function Waiter() {
     const tableOrders = order?.table_number
       ? orders.filter(o => String(o.table_number) === String(order.table_number) && ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status))
       : [order];
-    if (tableOrders.some(o => o?.payment_status === 'pending_verification' || o?.verification_status === 'pending' || o?.status === 'verifying')) {
+    if (tableOrders.some(o => o?.payment_status === 'pending_verification' || o?.status === 'verifying')) {
       return;
     }
     const customerRequestedMethod = order?.payment_method || tableOrders.find(o => o?.payment_method)?.payment_method;
@@ -638,7 +638,7 @@ export default function Waiter() {
     const targetOrder = orders.find(o => o.id === orderId);
     if (targetOrder) {
       const tableOrders = orders.filter(o => String(o.table_number) === String(targetOrder.table_number));
-      if (tableOrders.some(o => o?.payment_status === 'pending_verification' || o?.verification_status === 'pending' || o?.status === 'verifying')) {
+      if (tableOrders.some(o => o?.payment_status === 'pending_verification' || o?.status === 'verifying')) {
         return;
       }
     }
@@ -805,7 +805,7 @@ export default function Waiter() {
                         let worstStatus = 'unpaid';
                         if (tableOrders.some(o => o.payment_status === 'rejected')) {
                           worstStatus = 'rejected';
-                        } else if (tableOrders.some(o => o.payment_status === 'pending_verification' || o.verification_status === 'pending' || o.status === 'verifying')) {
+                        } else if (tableOrders.some(o => o.payment_status === 'pending_verification' || o.status === 'verifying')) {
                           worstStatus = 'pending_verification';
                         } else if (tableOrders.some(o => o.payment_status === 'requested')) {
                           worstStatus = 'requested';
@@ -1445,11 +1445,9 @@ function BillCard({ order, tableOrders, lang, restaurant, onAddMore, onHandleBil
 
   const isVerifying = 
     order?.payment_status === 'pending_verification' || 
-    order?.verification_status === 'pending' || 
     order?.status === 'verifying' ||
     ordersToCheck.some(o => 
       o?.payment_status === 'pending_verification' || 
-      o?.verification_status === 'pending' || 
       o?.status === 'verifying'
     );
 
