@@ -1725,6 +1725,16 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
     setStep(2);
   };
 
+  const selectedMethodObj = Array.isArray(methods)
+    ? methods.find(m => (
+        m.id === paymentMethod ||
+        m.name === paymentMethod ||
+        m.label === paymentMethod ||
+        (m.id && paymentMethod && String(m.id).toLowerCase() === String(paymentMethod).toLowerCase()) ||
+        m === paymentMethod
+      ))
+    : (typeof paymentMethod === 'object' ? paymentMethod : null);
+
   const currencySymbol = getCurrencySymbol(restaurant?.currency, lang);
   const subtotal = Number(order?.subtotal || 0);
   const serviceCharge = Number(order?.service_charge || 0);
@@ -1758,7 +1768,9 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                 <ArrowLeft className="w-5 h-5 text-gray-700" />
               </button>
               <div>
-                <h3 className="text-lg font-black text-[#1E1E1E] tracking-tight truncate">{selectedMethodObj?.label}</h3>
+                <h3 className="text-lg font-black text-[#1E1E1E] tracking-tight truncate">
+                  {selectedMethodObj?.label || selectedMethodObj?.name || paymentMethod || ''}
+                </h3>
                 <p className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">
                   {lang === 'am' ? 'ጠቅላላ ' : 'Total '}: {grandTotal.toFixed(2)} {currencySymbol}
                 </p>
@@ -1800,9 +1812,9 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
             </div>
           )}
 
-          {step === 2 && selectedMethodObj && (
+          {step === 2 && (
             <div className="animate-in fade-in slide-in-from-right-4 duration-300">
-              {selectedMethodObj.isCash ? (
+              {(selectedMethodObj?.isCash ?? (paymentMethod === 'cash' || paymentMethod === 'card')) ? (
                 <div className="py-5 flex flex-col items-center justify-center text-center space-y-2 bg-emerald-50/50 rounded-2xl border border-emerald-100 mb-3">
                   <div className="w-14 h-14 bg-emerald-100 rounded-full flex items-center justify-center mb-1">
                     <HandCoins className="w-7 h-7 text-emerald-600" />
@@ -1816,20 +1828,24 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                 </div>
               ) : (
                 <div className="flex flex-col gap-3">
-                  {(selectedMethodObj.accountNo || selectedMethodObj.accountName) && (
+                  {(selectedMethodObj?.accountNo || selectedMethodObj?.account_number || selectedMethodObj?.accountName || selectedMethodObj?.account_name) && (
                     <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl flex items-center justify-between shadow-sm">
                       <div className="flex flex-col">
-                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">{selectedMethodObj.accountName}</span>
-                        <span className="text-base font-black text-gray-800 font-mono tracking-tight">{selectedMethodObj.accountNo}</span>
+                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">
+                          {selectedMethodObj?.accountName || selectedMethodObj?.account_name || ''}
+                        </span>
+                        <span className="text-base font-black text-gray-800 font-mono tracking-tight">
+                          {selectedMethodObj?.accountNo || selectedMethodObj?.account_number || ''}
+                        </span>
                       </div>
-                      {selectedMethodObj.accountNo && (
+                      {(selectedMethodObj?.accountNo || selectedMethodObj?.account_number) && (
                         <button 
                           type="button" 
-                          onClick={() => handleCopy(selectedMethodObj.accountNo)}
+                          onClick={() => handleCopy(selectedMethodObj?.accountNo || selectedMethodObj?.account_number)}
                           className="w-10 h-10 flex items-center justify-center bg-white border border-gray-200 rounded-xl text-gray-500 hover:text-brand-primary hover:border-brand-primary transition-all active:scale-95 shrink-0 ml-3 shadow-xs"
                           title="Copy Account Number"
                         >
-                          {copiedText === selectedMethodObj.accountNo ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                          {copiedText === (selectedMethodObj?.accountNo || selectedMethodObj?.account_number) ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
                         </button>
                       )}
                     </div>
@@ -1986,7 +2002,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                 </button>
                 <button
                   onClick={() => onConfirm(receiptFile, paymentRef, tipAmount)}
-                  disabled={isProcessing || (!selectedMethodObj?.isCash && !receiptFile)}
+                  disabled={isProcessing || (!(selectedMethodObj?.isCash ?? (paymentMethod === 'cash' || paymentMethod === 'card')) && !receiptFile)}
                   className="flex-[2] py-4 bg-[#E5601F] hover:bg-[#d9560e] disabled:opacity-50 disabled:bg-gray-300 disabled:text-gray-500 text-white font-extrabold rounded-2xl text-xs uppercase tracking-widest shadow-lg active:scale-[0.98] transition-all flex items-center justify-center gap-2"
                 >
                   {isProcessing && (
@@ -1997,7 +2013,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                   )}
                   {isProcessing
                     ? (lang === 'am' ? 'በማስቀመጥ ላይ...' : 'Processing...')
-                    : (!selectedMethodObj?.isCash ? (lang === 'am' ? 'ወደ ካሸር ላክ' : 'Submit to Cashier') : (lang === 'am' ? 'አረጋግጥ' : 'Confirm Cash'))
+                    : (!(selectedMethodObj?.isCash ?? (paymentMethod === 'cash' || paymentMethod === 'card')) ? (lang === 'am' ? 'ወደ ካሸር ላክ' : 'Submit to Cashier') : (lang === 'am' ? 'አረጋግጥ' : 'Confirm Cash'))
                   }
                 </button>
               </div>
