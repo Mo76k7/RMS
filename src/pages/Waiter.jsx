@@ -456,7 +456,7 @@ export default function Waiter() {
 
       if (!activeStaffPin) {
         setPaymentProcessing(false);
-        setPendingAuthAction(() => (authenticatedStaff) => executePaymentSubmit(authenticatedStaff, receiptFile, paymentRef));
+        setPendingAuthAction(() => (authenticatedStaff) => executePaymentSubmit(authenticatedStaff, receiptFile, paymentRef, tipAmount));
         return;
       }
 
@@ -483,27 +483,69 @@ export default function Waiter() {
         finalReceiptUrl = publicUrlData.publicUrl;
       }
 
-      const updatePayload = {
+      const numTip = Number(tipAmount) || 0;
+
+      // Find active orders for this table
+      const targetTableOrders = orders.filter(
+        o => String(o.table_number) === String(activePaymentTable) &&
+        ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)
+      );
+
+      const baseUpdatePayload = {
         payment_status: 'pending_verification',
         payment_method: finalPaymentMethod,
         receipt_url: finalReceiptUrl,
         payment_reference: paymentRef || null,
         collected_by_waiter: currentStaff?.name || 'Waiter',
-        tip_amount: tipAmount,
         updated_at: new Date().toISOString()
       };
 
-      const { error } = await supabase
-        .from('orders')
-        .update(updatePayload)
-        .eq('restaurant_id', restaurant.id)
-        .eq('table_number', String(activePaymentTable))
-        .in('payment_status', ['unpaid', 'requested', 'rejected']);
+      if (targetTableOrders.length > 0) {
+        const primaryOrder = targetTableOrders[0];
+        const restOrders = targetTableOrders.slice(1);
 
-      if (error) {
-        console.error('Payment verification submit error:', error);
-        alert(lang === 'am' ? 'ማስገባት አልተቻለም' : 'Submit failed');
-        return;
+        const primarySubtotal = Number(primaryOrder.subtotal || 0);
+        const primaryService = Number(primaryOrder.service_charge || 0);
+        const primaryTax = Number(primaryOrder.tax_amount || 0);
+        const primaryBase = (primarySubtotal + primaryService + primaryTax) > 0
+          ? (primarySubtotal + primaryService + primaryTax)
+          : Number(primaryOrder.total_amount || 0);
+
+        const updatedPrimaryTotal = primaryBase + numTip;
+
+        await supabase
+          .from('orders')
+          .update({
+            ...baseUpdatePayload,
+            tip_amount: numTip,
+            tip: numTip,
+            total_amount: updatedPrimaryTotal
+          })
+          .eq('id', primaryOrder.id)
+          .eq('restaurant_id', restaurant.id);
+
+        if (restOrders.length > 0) {
+          await supabase
+            .from('orders')
+            .update({
+              ...baseUpdatePayload,
+              tip_amount: 0,
+              tip: 0
+            })
+            .in('id', restOrders.map(o => o.id))
+            .eq('restaurant_id', restaurant.id);
+        }
+      } else {
+        await supabase
+          .from('orders')
+          .update({
+            ...baseUpdatePayload,
+            tip_amount: numTip,
+            tip: numTip
+          })
+          .eq('restaurant_id', restaurant.id)
+          .eq('table_number', String(activePaymentTable))
+          .in('payment_status', ['unpaid', 'requested', 'rejected']);
       }
 
       // Resolve calls for this table
@@ -514,12 +556,21 @@ export default function Waiter() {
         .eq('table_number', String(activePaymentTable))
         .eq('status', 'pending');
 
-      setOrders(prev => prev.map(o =>
-        String(o.table_number) === String(activePaymentTable) &&
-        ['unpaid', 'requested', 'rejected'].includes(o.payment_status)
-          ? { ...o, ...updatePayload }
-          : o
-      ));
+      setOrders(prev => prev.map(o => {
+        if (String(o.table_number) === String(activePaymentTable) &&
+          ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)) {
+          const isPrimary = targetTableOrders.length > 0 && o.id === targetTableOrders[0].id;
+          const oBase = Number(o.total_amount || 0);
+          return {
+            ...o,
+            ...baseUpdatePayload,
+            tip_amount: isPrimary ? numTip : 0,
+            tip: isPrimary ? numTip : 0,
+            total_amount: isPrimary ? (oBase + numTip) : oBase
+          };
+        }
+        return o;
+      }));
 
       if (isCash) {
         setSuccessToast(lang === 'am' ? 'ወደ ካሸር ተልኳል' : 'Cash payment submitted to Cashier for physical cash verification.');
@@ -1674,7 +1725,14 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
     setStep(2);
   };
 
-  const selectedMethodObj = methods.find(m => m.id === paymentMethod);
+  const currencySymbol = getCurrencySymbol(restaurant?.currency, lang);
+  const subtotal = Number(order?.subtotal || 0);
+  const serviceCharge = Number(order?.service_charge || 0);
+  const taxAmount = Number(order?.tax_amount || 0);
+  const baseOrderTotal = (subtotal + serviceCharge + taxAmount) > 0
+    ? (subtotal + serviceCharge + taxAmount)
+    : Number(order?.total_amount || 0);
+  const grandTotal = baseOrderTotal + Number(tipAmount || 0);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/45 backdrop-blur-[4px]" onClick={onCancel}>
@@ -1691,7 +1749,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                 {lang === 'am' ? 'ጠረጴዛ ' : 'Table '}
                 <span className="font-extrabold text-[#E5601F]">T{order?.table_number}</span>
                 {' · '}{lang === 'am' ? 'ጠቅላላ ' : 'Total '}
-                <span className="font-extrabold text-[#1E1E1E]">{Number(order?.total_amount || 0).toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
+                <span className="font-extrabold text-[#1E1E1E]">{baseOrderTotal.toFixed(2)} {currencySymbol}</span>
               </p>
             </>
           ) : (
@@ -1702,7 +1760,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
               <div>
                 <h3 className="text-lg font-black text-[#1E1E1E] tracking-tight truncate">{selectedMethodObj?.label}</h3>
                 <p className="text-[11px] text-gray-500 font-bold uppercase tracking-wider">
-                  {lang === 'am' ? 'ጠቅላላ ' : 'Total '}: {Number((order?.total_amount || 0) + tipAmount).toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}
+                  {lang === 'am' ? 'ጠቅላላ ' : 'Total '}: {grandTotal.toFixed(2)} {currencySymbol}
                 </p>
               </div>
             </div>
@@ -1745,11 +1803,11 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
           {step === 2 && selectedMethodObj && (
             <div className="animate-in fade-in slide-in-from-right-4 duration-300">
               {selectedMethodObj.isCash ? (
-                <div className="py-6 flex flex-col items-center justify-center text-center space-y-3 bg-emerald-50/50 rounded-2xl border border-emerald-100">
-                  <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mb-2">
-                    <HandCoins className="w-8 h-8 text-emerald-600" />
+                <div className="py-5 flex flex-col items-center justify-center text-center space-y-2 bg-emerald-50/50 rounded-2xl border border-emerald-100 mb-3">
+                  <div className="w-14 h-14 bg-emerald-100 rounded-full flex items-center justify-center mb-1">
+                    <HandCoins className="w-7 h-7 text-emerald-600" />
                   </div>
-                  <h4 className="font-black text-emerald-900 text-lg">
+                  <h4 className="font-black text-emerald-900 text-base">
                     {lang === 'am' ? 'ጥሬ ገንዘብ' : 'Cash Settlement'}
                   </h4>
                   <p className="text-xs font-bold text-emerald-700/80 px-4">
@@ -1757,7 +1815,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                   </p>
                 </div>
               ) : (
-                <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-3">
                   {(selectedMethodObj.accountNo || selectedMethodObj.accountName) && (
                     <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl flex items-center justify-between shadow-sm">
                       <div className="flex flex-col">
@@ -1777,46 +1835,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                     </div>
                   )}
 
-                  {/* Tip Selector */}
-                  <div className="space-y-2 mb-4">
-                    <label className="text-[10px] font-bold uppercase text-gray-400 tracking-widest block ml-1">
-                      {lang === 'am' ? 'ቲፕ / Gratuity' : 'Tip / Gratuity'}
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      {[0, 20, 50, 100].map(amt => (
-                        <button
-                          key={amt}
-                          type="button"
-                          onClick={() => { setTipAmount(amt); setIsCustomTip(false); setCustomTip(''); }}
-                          className={`px-3 py-2 rounded-xl text-xs font-bold transition-all ${!isCustomTip && tipAmount === amt ? 'bg-emerald-500 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
-                        >
-                          +{amt} {getCurrencySymbol(restaurant?.currency, lang)}
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => { setIsCustomTip(true); setTipAmount(Number(customTip) || 0); }}
-                        className={`px-3 py-2 rounded-xl text-xs font-bold transition-all ${isCustomTip ? 'bg-emerald-500 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
-                      >
-                        {lang === 'am' ? 'ሌላ' : 'Custom'}
-                      </button>
-                    </div>
-                    {isCustomTip && (
-                      <input
-                        type="number"
-                        min="0"
-                        value={customTip}
-                        onChange={e => {
-                          setCustomTip(e.target.value);
-                          setTipAmount(Number(e.target.value) || 0);
-                        }}
-                        placeholder={lang === 'am' ? 'መጠን ያስገቡ' : 'Enter amount'}
-                        className="w-full mt-2 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 outline-none focus:bg-white focus:ring-2 focus:ring-emerald-500"
-                      />
-                    )}
-                  </div>
-
-                  <div className="space-y-4">
+                  <div className="space-y-3">
                     <div>
                       <label className="text-[10px] font-bold uppercase text-gray-400 tracking-widest block mb-1.5 ml-1">
                         {lang === 'am' ? 'የግብይት ማጣቀሻ (አማራጭ)' : 'Transaction Ref (Optional)'}
@@ -1826,7 +1845,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                         value={paymentRef}
                         onChange={(e) => setPaymentRef(e.target.value)}
                         placeholder="e.g. FT260..."
-                        className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 outline-none focus:bg-white focus:ring-2 focus:ring-emerald-500 uppercase placeholder:normal-case placeholder:font-medium placeholder:text-gray-400 transition-all"
+                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 outline-none focus:bg-white focus:ring-2 focus:ring-emerald-500 uppercase placeholder:normal-case placeholder:font-medium placeholder:text-gray-400 transition-all"
                       />
                     </div>
 
@@ -1834,7 +1853,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                       <label className="text-[10px] font-bold uppercase text-gray-400 tracking-widest block mb-1.5 ml-1">
                         {lang === 'am' ? 'ደረሰኝ ምስል*' : 'Payment Receipt*'}
                       </label>
-                      <label className="cursor-pointer flex items-center justify-center w-full h-20 border-2 border-dashed border-gray-300 bg-gray-50 rounded-xl hover:bg-emerald-50 hover:border-emerald-400 transition-all group overflow-hidden relative">
+                      <label className="cursor-pointer flex items-center justify-center w-full h-16 border-2 border-dashed border-gray-300 bg-gray-50 rounded-xl hover:bg-emerald-50 hover:border-emerald-400 transition-all group overflow-hidden relative">
                         <input
                           type="file"
                           accept="image/*"
@@ -1854,7 +1873,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                           </div>
                         ) : (
                           <div className="flex flex-col items-center justify-center gap-1 text-gray-400 group-hover:text-emerald-600 transition-colors">
-                            <Camera className="w-6 h-6 mb-0.5" />
+                            <Camera className="w-5 h-5 mb-0.5" />
                             <span className="text-[10px] font-bold uppercase tracking-wider">{lang === 'am' ? 'ምስል ይምረጡ' : 'Tap to Upload'}</span>
                           </div>
                         )}
@@ -1863,12 +1882,62 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                   </div>
                 </div>
               )}
+
+              {/* Tip Selector: Directly above the total and submit button */}
+              <div className="space-y-2 mt-4 pt-3 border-t border-gray-100">
+                <div className="flex justify-between items-center ml-1">
+                  <label className="text-[10px] font-bold uppercase text-gray-500 tracking-widest">
+                    {lang === 'am' ? 'ጉርሻ (ቲፕ)' : 'Add Tip'}
+                  </label>
+                  {tipAmount > 0 && (
+                    <span className="text-xs font-black text-emerald-600 font-mono">
+                      +{Number(tipAmount).toFixed(2)} {currencySymbol}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {[0, 20, 50, 100].map(amt => {
+                    const isSelected = !isCustomTip && tipAmount === amt;
+                    return (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => { setTipAmount(amt); setIsCustomTip(false); setCustomTip(''); }}
+                        className={`px-3 py-2 rounded-xl text-xs font-bold transition-all border ${isSelected ? 'bg-emerald-500 text-white border-emerald-500 shadow-xs' : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'}`}
+                      >
+                        +{amt} {currencySymbol}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => { setIsCustomTip(true); setTipAmount(Number(customTip) || 0); }}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold transition-all border ${isCustomTip ? 'bg-emerald-500 text-white border-emerald-500 shadow-xs' : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'}`}
+                  >
+                    {lang === 'am' ? 'ሌላ' : 'Custom'}
+                  </button>
+                </div>
+                {isCustomTip && (
+                  <input
+                    type="number"
+                    min="0"
+                    value={customTip}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setCustomTip(val);
+                      setTipAmount(Math.max(0, Number(val) || 0));
+                    }}
+                    placeholder={lang === 'am' ? 'የቲፕ መጠን ያስገቡ' : 'Enter tip amount'}
+                    className="w-full mt-2 px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 outline-none focus:bg-white focus:ring-2 focus:ring-emerald-500"
+                  />
+                )}
+              </div>
             </div>
           )}
         </div>
 
         {/* Footer actions fixed at bottom */}
-        <div className="p-6 pt-4 border-t border-gray-100 bg-white shrink-0 z-10 relative">
+        <div className="p-6 pt-3 border-t border-gray-100 bg-white shrink-0 z-10 relative">
           {step === 1 ? (
             <button
               onClick={onCancel}
@@ -1877,29 +1946,61 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
               {lang === 'am' ? 'ሰርዝ' : 'Cancel'}
             </button>
           ) : (
-            <div className="flex gap-3">
-              <button
-                onClick={onCancel}
-                className="flex-1 py-4 bg-gray-100 hover:bg-gray-200 text-gray-600 font-extrabold rounded-2xl text-xs uppercase tracking-widest transition-all"
-              >
-                {lang === 'am' ? 'ሰርዝ' : 'Cancel'}
-              </button>
-              <button
-                onClick={() => onConfirm(receiptFile, paymentRef, tipAmount)}
-                disabled={isProcessing || (!selectedMethodObj?.isCash && !receiptFile)}
-                className="flex-[2] py-4 bg-[#E5601F] hover:bg-[#d9560e] disabled:opacity-50 disabled:bg-gray-300 disabled:text-gray-500 text-white font-extrabold rounded-2xl text-xs uppercase tracking-widest shadow-lg active:scale-[0.98] transition-all flex items-center justify-center gap-2"
-              >
-                {isProcessing && (
-                  <svg className="animate-spin h-4 w-4 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                  </svg>
+            <div>
+              {/* Grand Total breakdown dynamically recalculated: (Subtotal + Charges + Tax + tipAmount) */}
+              <div className="mb-3 space-y-1 bg-gray-50/80 rounded-2xl p-3 border border-gray-100 text-xs">
+                <div className="flex justify-between text-gray-500 font-medium">
+                  <span>{lang === 'am' ? 'ንዑስ ድምር' : 'Subtotal'}:</span>
+                  <span className="font-mono">{subtotal.toFixed(2)} {currencySymbol}</span>
+                </div>
+                {serviceCharge > 0 && (
+                  <div className="flex justify-between text-gray-500 font-medium">
+                    <span>{lang === 'am' ? 'የአገልግሎት ክፍያ' : 'Service Charge'}:</span>
+                    <span className="font-mono">+{serviceCharge.toFixed(2)} {currencySymbol}</span>
+                  </div>
                 )}
-                {isProcessing
-                  ? (lang === 'am' ? 'በማስቀመጥ ላይ...' : 'Processing...')
-                  : (!selectedMethodObj?.isCash ? (lang === 'am' ? 'ወደ ካሸር ላክ' : 'Submit to Cashier') : (lang === 'am' ? 'አረጋግጥ' : 'Confirm Cash'))
-                }
-              </button>
+                {taxAmount > 0 && (
+                  <div className="flex justify-between text-gray-500 font-medium">
+                    <span>{lang === 'am' ? 'ግብር / ተ.እ.ታ' : 'Tax / VAT'}:</span>
+                    <span className="font-mono">+{taxAmount.toFixed(2)} {currencySymbol}</span>
+                  </div>
+                )}
+                {tipAmount > 0 && (
+                  <div className="flex justify-between text-emerald-700 font-bold">
+                    <span>{lang === 'am' ? 'ጉርሻ (ቲፕ)' : 'Tip'}:</span>
+                    <span className="font-mono">+{Number(tipAmount).toFixed(2)} {currencySymbol}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-sm font-black text-gray-900 pt-1.5 mt-1 border-t border-gray-200">
+                  <span>{lang === 'am' ? 'አጠቃላይ ድምር' : 'Grand Total'}:</span>
+                  <span className="font-mono text-[#E5601F] text-base">{grandTotal.toFixed(2)} {currencySymbol}</span>
+                </div>
+              </div>
+
+              <div className="flex gap-3">
+                <button
+                  onClick={onCancel}
+                  className="flex-1 py-4 bg-gray-100 hover:bg-gray-200 text-gray-600 font-extrabold rounded-2xl text-xs uppercase tracking-widest transition-all"
+                >
+                  {lang === 'am' ? 'ሰርዝ' : 'Cancel'}
+                </button>
+                <button
+                  onClick={() => onConfirm(receiptFile, paymentRef, tipAmount)}
+                  disabled={isProcessing || (!selectedMethodObj?.isCash && !receiptFile)}
+                  className="flex-[2] py-4 bg-[#E5601F] hover:bg-[#d9560e] disabled:opacity-50 disabled:bg-gray-300 disabled:text-gray-500 text-white font-extrabold rounded-2xl text-xs uppercase tracking-widest shadow-lg active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+                >
+                  {isProcessing && (
+                    <svg className="animate-spin h-4 w-4 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                    </svg>
+                  )}
+                  {isProcessing
+                    ? (lang === 'am' ? 'በማስቀመጥ ላይ...' : 'Processing...')
+                    : (!selectedMethodObj?.isCash ? (lang === 'am' ? 'ወደ ካሸር ላክ' : 'Submit to Cashier') : (lang === 'am' ? 'አረጋግጥ' : 'Confirm Cash'))
+                  }
+                </button>
+              </div>
             </div>
           )}
         </div>

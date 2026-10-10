@@ -556,7 +556,7 @@ function AdminLogin({ restaurant, onLogin, lang, setLang }) {
 // SECTION 1: DASHBOARD VIEW
 // =============================================================================
 function DashboardView({ restaurant, orders = [], expenses = [], inventory = [], waiterCalls = [], lang, showToast }) {
-  const tenantContext = useTenant ? useTenant() : null;
+  const tenantContext = useTenant();
   const currentRestaurant = restaurant || tenantContext?.restaurant;
 
   const [timeframe, setTimeframe] = useState('today'); // 'today' | 'week' | 'month' | 'custom'
@@ -3497,13 +3497,48 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
   const totalRevenue = totalCollections;
   const netProfit = totalRevenue - totalExpenses;
 
+  const calculateTipPool = useCallback((ordersList) => {
+    return (ordersList || [])
+      .filter(order => order.payment_status === 'paid' || order.status === 'completed')
+      .reduce((sum, order) => {
+        const tip = Number(order.tip_amount ?? order.tip ?? 0);
+        return sum + (isNaN(tip) ? 0 : tip);
+      }, 0);
+  }, []);
+
+  const [directTips, setDirectTips] = useState(null);
+
+  useEffect(() => {
+    if (!restaurant?.id) return;
+    const fetchPaidTips = async () => {
+      try {
+        const { data: paidOrdersData } = await supabase
+          .from('orders')
+          .select('tip_amount, tip, total_amount, payment_status, status, created_at')
+          .eq('restaurant_id', restaurant.id)
+          .eq('payment_status', 'paid');
+
+        if (paidOrdersData) {
+          const totalFromDb = (paidOrdersData || []).reduce((acc, curr) => {
+            const tip = Number(curr.tip_amount ?? curr.tip ?? 0);
+            return acc + (isNaN(tip) ? 0 : tip);
+          }, 0);
+          setDirectTips(totalFromDb);
+        }
+      } catch (err) {
+        console.warn('Could not fetch direct paid tips:', err);
+      }
+    };
+    fetchPaidTips();
+  }, [restaurant?.id, orders]);
+
   const totalTips = useMemo(() => {
-    return (orders || []).reduce((acc, order) => {
-      const rawTip = order.tip !== null && order.tip !== undefined ? order.tip : 0;
-      const parsedTip = parseFloat(rawTip);
-      return acc + (isNaN(parsedTip) ? 0 : parsedTip);
-    }, 0);
-  }, [orders]);
+    const fromProps = calculateTipPool(orders);
+    if (directTips !== null && directTips > 0) {
+      return Math.max(fromProps, directTips);
+    }
+    return fromProps;
+  }, [orders, calculateTipPool, directTips]);
 
   // Tender breakdowns
   const tenders = useMemo(() => {
@@ -3663,13 +3698,13 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
             </p>
           </div>
 
-          {/* Staff Tips Accrued */}
+          {/* Staff Tips Accrued / Tip Pool */}
           <div className="bg-amber-50/70 border border-amber-100 rounded-2xl p-3.5">
             <span className="text-[10px] font-bold text-amber-800 uppercase">
-              {lang === 'am' ? 'የአስተናጋጆች ጉርሻ (ቲፕ)' : 'Staff Tips Pool'}
+              {lang === 'am' ? 'የአስተናጋጆች ጉርሻ (ቲፕ)' : 'Tip Pool'}
             </span>
             <p className="text-lg font-black text-amber-900 font-mono mt-0.5">
-              {(totalTips || 0).toFixed(2)} Br
+              {Number(totalTips || 0).toFixed(2)} Br
             </p>
             <p className="text-[9px] text-amber-700/80 mt-1 font-medium">
               {lang === 'am' ? 'ለሰራተኞች የሚከፋፈል' : 'To distribute to waitstaff'}
