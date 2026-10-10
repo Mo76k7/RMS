@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { supabase } from '../lib/supabase';
 import { 
   Smartphone, 
   RotateCcw, 
@@ -19,6 +20,8 @@ import {
 } from 'lucide-react';
 
 export default function Simulator() {
+  const [restaurants, setRestaurants] = useState([]);
+  const [activeRestaurant, setActiveRestaurant] = useState({ id: 'bole', name: 'Bole Branch', slug: 'bole' });
   const [scale, setScale] = useState(1);
   const [isPitchMode, setIsPitchMode] = useState(false);
   const [showPitchGuide, setShowPitchGuide] = useState(false);
@@ -86,12 +89,10 @@ export default function Simulator() {
 
   useEffect(() => {
     const handleFullscreenChange = () => {
-      // Check if the simulator container is currently full-screen
       setIsPitchMode(!!(document.fullscreenElement || document.webkitFullscreenElement));
     };
 
     document.addEventListener('fullscreenchange', handleFullscreenChange);
-    // Also listen for vendors (safari, older browsers)
     document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
 
     return () => {
@@ -99,6 +100,28 @@ export default function Simulator() {
       document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
     };
   }, []);
+
+  useEffect(() => {
+    async function fetchRestaurants() {
+      try {
+        const { data: restaurantList, error } = await supabase
+          .from('restaurants')
+          .select('id, name, slug')
+          .order('name');
+
+        if (!error && restaurantList && restaurantList.length > 0) {
+          setRestaurants(restaurantList);
+          const found = restaurantList.find(r => r.slug === 'bole' || r.id === 'bole') || restaurantList[0];
+          setActiveRestaurant(found);
+        }
+      } catch (err) {
+        console.error('Failed to load restaurants for simulator:', err);
+      }
+    }
+    fetchRestaurants();
+  }, []);
+
+  const activeSlug = activeRestaurant?.slug || activeRestaurant?.id || 'bole';
 
   const copyToClipboard = (text, label) => {
     navigator.clipboard.writeText(text);
@@ -114,7 +137,7 @@ export default function Simulator() {
       badge: `Table ${tableNumber || '1'}`,
       badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
       icon: UtensilsCrossed,
-      src: `/bole/menu?table=${tableNumber || '1'}`,
+      src: `/${activeSlug}/menu?table=${tableNumber || '1'}`,
       description: 'Browses digital menu, places table order, calls waiter',
       pin: null
     },
@@ -125,7 +148,7 @@ export default function Simulator() {
       badge: 'Waitstaff',
       badgeColor: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
       icon: UserCheck,
-      src: '/bole/waiter',
+      src: `/${activeSlug}/waiter`,
       description: 'Accepts orders, serves tables, marks orders ready',
       pin: 'Ahmed Yasir (No PIN)'
     },
@@ -136,7 +159,7 @@ export default function Simulator() {
       badge: 'Live KDS',
       badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
       icon: ChefHat,
-      src: '/bole/kitchen',
+      src: `/${activeSlug}/kitchen`,
       description: 'Live order tickets, preparation timer, station sync',
       pin: 'q q (No PIN)'
     },
@@ -147,7 +170,7 @@ export default function Simulator() {
       badge: 'Checkout',
       badgeColor: 'bg-purple-500/20 text-purple-300 border-purple-500/30',
       icon: CreditCard,
-      src: '/bole/cashier',
+      src: `/${activeSlug}/cashier`,
       description: 'Table bill settlement, cash & card split payments',
       pin: 'almaz s (No PIN)'
     },
@@ -158,7 +181,7 @@ export default function Simulator() {
       badge: 'Management',
       badgeColor: 'bg-orange-500/20 text-orange-300 border-orange-500/30',
       icon: ShieldCheck,
-      src: '/bole/admin',
+      src: `/${activeSlug}/admin`,
       description: 'Live revenue counters, analytics, menu & staff editor',
       pin: '2244'
     }
@@ -198,7 +221,34 @@ export default function Simulator() {
           </div>
 
           {/* Action Controls */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+            {/* Restaurant Branch Switcher Dropdown */}
+            <div className="flex items-center gap-2 bg-stone-900/80 px-3 py-1.5 rounded-lg border border-stone-700 shadow-sm">
+              <span className="text-xs text-stone-400 font-medium">Active Branch:</span>
+              <select 
+                value={activeRestaurant?.slug || activeRestaurant?.id || ''}
+                onChange={(e) => {
+                  const selected = restaurants.find(r => r.slug === e.target.value || r.id === e.target.value);
+                  if (selected) {
+                    setActiveRestaurant(selected);
+                    reloadAll();
+                  }
+                }}
+                className="bg-stone-800 text-white text-xs font-semibold px-2 py-1 rounded border border-stone-600 focus:outline-none cursor-pointer hover:border-stone-500 transition-colors"
+              >
+                {restaurants.length > 0 ? (
+                  restaurants.map(r => (
+                    <option key={r.id} value={r.slug || r.id}>
+                      {r.name}
+                    </option>
+                  ))
+                ) : (
+                  <option value={activeRestaurant?.slug || activeRestaurant?.id || 'bole'}>
+                    {activeRestaurant?.name || 'Bole Branch'}
+                  </option>
+                )}
+              </select>
+            </div>
             {/* Device Visibility Toggles */}
             <div className="flex items-center gap-2 bg-slate-800 p-1 rounded-lg flex-wrap">
               {Object.keys(visibleFrames).map(frame => (
@@ -363,7 +413,7 @@ export default function Simulator() {
                           />
                         </div>
                       </div>
-                      <span className="text-[10px] text-slate-500 font-mono">/bole/menu?table={tableNumber || '1'}</span>
+                      <span className="text-[10px] text-slate-500 font-mono">/{activeSlug}/menu?table={tableNumber || '1'}</span>
                     </div>
                   ) : (
                     <>
@@ -428,8 +478,8 @@ export default function Simulator() {
                   {/* The Embedded Iframe */}
                   {device.id === 'customer' ? (
                     <iframe
-                      key={`${deviceKeys[device.id]}-${tableNumber}`}
-                      src={`/bole/menu?table=${tableNumber || '1'}`}
+                      key={`${activeSlug}-${deviceKeys[device.id]}-${tableNumber}`}
+                      src={`/${activeSlug}/menu?table=${tableNumber || '1'}`}
                       className="w-full h-full border-none bg-white"
                       title="Customer View"
                       loading="eager"
@@ -437,7 +487,7 @@ export default function Simulator() {
                     />
                   ) : (
                     <iframe 
-                      key={deviceKeys[device.id]}
+                      key={`${activeSlug}-${deviceKeys[device.id]}`}
                       src={device.src} 
                       title={`${device.title} View`}
                       className="w-full h-full border-none bg-white"
