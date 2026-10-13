@@ -90,7 +90,12 @@ export default function Admin() {
         supabase.from('table_calls').select('*').eq('restaurant_id', restaurant.id).gte('created_at', startIso).eq('status', 'pending')
       ]);
       
-      if (ordersData) setOrders(ordersData);
+      if (ordersData) {
+        const validOrders = ordersData.filter(o => 
+          Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0
+        );
+        setOrders(validOrders);
+      }
       if (catsData) setCategories(catsData);
       if (itemsData) setMenuItems(itemsData);
       if (staffData) {
@@ -620,14 +625,20 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
     const { data: scopedOrders, error: ordersErr } = await ordersQuery.order('created_at', { ascending: false });
 
     if (!ordersErr && scopedOrders) {
+      const validOrders = scopedOrders.filter(o => 
+        Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0
+      );
       if (typeof setOrders === 'function') {
-        setOrders(scopedOrders);
+        setOrders(validOrders);
       }
       if (timeframe === 'month') {
-        console.log('Orders included in revenue:', scopedOrders.map(o => ({ id: o.id, table: o.table_number, total: o.total_amount, created_at: o.created_at })));
+        console.log('Orders included in revenue:', validOrders.map(o => ({ id: o.id, table: o.table_number, total: o.total_amount, created_at: o.created_at })));
       }
     } else if (timeframe === 'month') {
-      console.log('Orders included in revenue:', orders.map(o => ({ id: o.id, table: o.table_number, total: o.total_amount, created_at: o.created_at })));
+      const validOrders = (orders || []).filter(o => 
+        Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0
+      );
+      console.log('Orders included in revenue:', validOrders.map(o => ({ id: o.id, table: o.table_number, total: o.total_amount, created_at: o.created_at })));
     }
 
     // 2. Fetch tender breakdowns & aggregate metrics
@@ -664,7 +675,10 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
   }, [currentRestaurant?.id, timeframe, customRange]);
 
   const paidOrders = useMemo(() => {
-    return orders.filter(o => o.payment_status === 'paid' || o.status === 'completed' || o.status === 'paid');
+    return orders.filter(o => 
+      Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0 &&
+      (o.payment_status === 'paid' || o.status === 'completed' || o.status === 'paid')
+    );
   }, [orders]);
 
   // Strictly compute revenue with Number(order.total_amount) || 0 without double counting
@@ -911,25 +925,6 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
       try { await supabase.from('order_items').delete().eq('restaurant_id', targetId); } catch (_) {}
       try { await supabase.from('table_sessions').delete().eq('restaurant_id', targetId); } catch (_) {}
       try { await supabase.from('cashier_shifts').delete().eq('restaurant_id', targetId); } catch (_) {}
-
-      // Fallback void/zero update on orders in case RLS blocked physical row deletion for anon role
-      try {
-        await supabase
-          .from('orders')
-          .update({
-            status: 'cancelled',
-            payment_status: 'unpaid',
-            total_amount: 0,
-            subtotal: 0,
-            tax_amount: 0,
-            tip_amount: 0,
-            service_charge: 0,
-            items: []
-          })
-          .eq('restaurant_id', targetId);
-      } catch (updErr) {
-        console.warn('Fallback orders void update warning:', updErr);
-      }
 
       // 3. Reset local component states to zero immediately
       if (typeof setOrders === 'function') setOrders([]);
@@ -3654,7 +3649,12 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
         .lte('created_at', rangeEndISO)
         .order('created_at', { ascending: false });
 
-      if (finalOrders) setScopedOrders(finalOrders);
+      if (finalOrders) {
+        const validOrders = finalOrders.filter(o => 
+          Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0
+        );
+        setScopedOrders(validOrders);
+      }
       if (expData) setScopedExpenses(expData);
     } catch (err) {
       console.warn('Error fetching scoped finance data:', err);

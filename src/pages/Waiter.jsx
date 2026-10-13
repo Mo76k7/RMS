@@ -113,7 +113,10 @@ export default function Waiter() {
         .order('created_at', { ascending: false });
 
       if (!error && data) {
-        setOrders(data);
+        const validOrders = data.filter(o => 
+          Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0
+        );
+        setOrders(validOrders);
       }
     };
 
@@ -164,6 +167,8 @@ export default function Waiter() {
           if (isOlder && !isActivePayment) return;
           if (payload.eventType === 'INSERT') {
             if (payload.new && payload.new.id) {
+              const isValid = Array.isArray(payload.new.items) && payload.new.items.length > 0 && Number(payload.new.total_amount) > 0;
+              if (!isValid) return;
               setOrders((prev) => {
                 const exists = prev.some((ord) => ord.id === payload.new.id);
                 if (!exists) {
@@ -177,7 +182,8 @@ export default function Waiter() {
             }
           } else if (payload.eventType === 'UPDATE') {
             if (payload.new && payload.new.id) {
-              if (payload.new.status === 'cancelled' || payload.new.status === 'void') {
+              const isValid = Array.isArray(payload.new.items) && payload.new.items.length > 0 && Number(payload.new.total_amount) > 0;
+              if (payload.new.status === 'cancelled' || payload.new.status === 'void' || !isValid) {
                 setOrders((prev) => prev.filter((ord) => ord.id !== payload.new.id));
               } else {
                 setOrders((prev) => {
@@ -491,6 +497,7 @@ export default function Waiter() {
       // Find active orders for this table
       const targetTableOrders = orders.filter(
         o => String(o.table_number) === String(activePaymentTable) &&
+        Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0 &&
         ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)
       );
 

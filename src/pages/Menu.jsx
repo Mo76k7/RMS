@@ -649,11 +649,14 @@ const App = () => {
     }
 
     if (data) {
-      recordSessionOrderIds(data.map((o) => o.id));
-      if (data.length > 0 && restaurant?.id && tableNumber) {
+      const validData = data.filter(o => 
+        Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0
+      );
+      recordSessionOrderIds(validData.map((o) => o.id));
+      if (validData.length > 0 && restaurant?.id && tableNumber) {
         const startKey = `rms_session_start_${restaurant.id}_${tableNumber}`;
         if (!sessionStorage.getItem(startKey)) {
-          const sorted = [...data].sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+          const sorted = [...validData].sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
           sessionStorage.setItem(startKey, sorted[0].created_at || new Date().toISOString());
         }
       }
@@ -666,15 +669,17 @@ const App = () => {
         return 0;
       };
 
-      const mappedOrders = data.map((o) => ({
+      const mappedOrders = validData.map((o) => ({
         id: o.id,
         orderNumber: o.order_number || (typeof o.id === 'string' ? o.id.substring(0, 5).toUpperCase() : String(o.id || '')),
         items: o.items || [],
         subtotal: parseFloat(o.subtotal) || 0,
         tax: parseFloat(o.tax_amount) || 0,
         serviceCharge: parseFloat(o.service_charge) || 0,
-        tip: parseFloat(o.tip) || 0,
+        tip: parseFloat(o.tip_amount ?? o.tip ?? 0),
+        tip_amount: parseFloat(o.tip_amount ?? o.tip ?? 0),
         total: parseFloat(o.total_amount) || 0,
+        total_amount: parseFloat(o.total_amount) || 0,
         status: typeof o.status === 'number' ? o.status : getStepNumber(o.status),
         rawStatus: o.status,
         paymentStatus: o.payment_status,
@@ -790,6 +795,8 @@ const App = () => {
 
           if (payload.eventType === 'INSERT') {
             const newOrder = payload.new;
+            const isValid = Array.isArray(newOrder?.items) && newOrder.items.length > 0 && Number(newOrder.total_amount) > 0;
+            if (!isValid) return;
             if (newOrder?.id) {
               recordSessionOrderIds(newOrder.id);
             }
@@ -847,7 +854,8 @@ const App = () => {
               );
             }
 
-            if (updated?.status === 'cancelled' || updated?.status === 'completed' || updated?.payment_status === 'paid') {
+            const isValid = Array.isArray(updated?.items) && updated.items.length > 0 && Number(updated.total_amount) > 0;
+            if (updated?.status === 'cancelled' || updated?.status === 'completed' || updated?.payment_status === 'paid' || !isValid) {
               setOrders((prev) => prev.filter((o) => o.id !== updated.id));
               setKitchenStatusMap((prev) => {
                 const copy = { ...prev };
@@ -1324,33 +1332,51 @@ const App = () => {
 
     try {
       const tipAmount = Number(payment.tip || 0);
-      const orderIds = orders.map((o) => o.id);
+      const validOrders = orders.filter(o => 
+        Array.isArray(o.items) && o.items.length > 0 && Number(o.total || o.total_amount) > 0
+      );
+      const orderIds = validOrders.map((o) => o.id);
       recordSessionOrderIds(orderIds);
 
-      if (orderIds.length > 0) {
+      if (validOrders.length > 0) {
         // Attach the tip to the primary/first active order of the session
-        // (or divide across orders, but attaching to the latest order is standard)
-        const [firstOrderId, ...restOrderIds] = orderIds;
+        const firstOrder = validOrders[0];
+        const restOrders = validOrders.slice(1);
+
+        const primarySubtotal = Number(firstOrder.subtotal || 0);
+        const primaryService = Number(firstOrder.service_charge || firstOrder.serviceCharge || 0);
+        const primaryTax = Number(firstOrder.tax_amount || firstOrder.tax || 0);
+        const prevTip = Number(firstOrder.tip_amount ?? firstOrder.tip ?? 0);
+        const rawTotal = Number(firstOrder.total_amount || firstOrder.total || 0);
+        const primaryBase = (primarySubtotal + primaryService + primaryTax) > 0
+          ? (primarySubtotal + primaryService + primaryTax)
+          : (rawTotal > prevTip ? rawTotal - prevTip : rawTotal);
+        const updatedTotal = primaryBase + tipAmount;
 
         await supabase
           .from('orders')
           .update({
             payment_status: 'requested',
             payment_method: selectedMethod,
-            tip: tipAmount
+            tip_amount: tipAmount,
+            tip: tipAmount,
+            total_amount: updatedTotal,
+            updated_at: new Date().toISOString()
           })
-          .eq('id', firstOrderId)
+          .eq('id', firstOrder.id)
           .eq('restaurant_id', restaurant.id);
 
-        if (restOrderIds.length > 0) {
+        if (restOrders.length > 0) {
           await supabase
             .from('orders')
             .update({
               payment_status: 'requested',
               payment_method: selectedMethod,
-              tip: 0
+              tip_amount: 0,
+              tip: 0,
+              updated_at: new Date().toISOString()
             })
-            .in('id', restOrderIds)
+            .in('id', restOrders.map(o => o.id))
             .eq('restaurant_id', restaurant.id);
         }
       }
@@ -1475,7 +1501,10 @@ const App = () => {
       }
 
       const tipAmount = Number(payment.tip || 0);
-      const orderIds = orders.map((o) => o.id);
+      const validOrders = orders.filter(o => 
+        Array.isArray(o.items) && o.items.length > 0 && Number(o.total || o.total_amount) > 0
+      );
+      const orderIds = validOrders.map((o) => o.id);
       recordSessionOrderIds(orderIds);
 
       const updatePayload = {
@@ -1487,26 +1516,40 @@ const App = () => {
         updated_at: new Date().toISOString()
       };
 
-      if (orderIds.length > 0) {
-        const [firstOrderId, ...restOrderIds] = orderIds;
+      if (validOrders.length > 0) {
+        const firstOrder = validOrders[0];
+        const restOrders = validOrders.slice(1);
+
+        const primarySubtotal = Number(firstOrder.subtotal || 0);
+        const primaryService = Number(firstOrder.service_charge || firstOrder.serviceCharge || 0);
+        const primaryTax = Number(firstOrder.tax_amount || firstOrder.tax || 0);
+        const prevTip = Number(firstOrder.tip_amount ?? firstOrder.tip ?? 0);
+        const rawTotal = Number(firstOrder.total_amount || firstOrder.total || 0);
+        const primaryBase = (primarySubtotal + primaryService + primaryTax) > 0
+          ? (primarySubtotal + primaryService + primaryTax)
+          : (rawTotal > prevTip ? rawTotal - prevTip : rawTotal);
+        const updatedTotal = primaryBase + tipAmount;
 
         await supabase
           .from('orders')
           .update({
             ...updatePayload,
-            tip: tipAmount
+            tip_amount: tipAmount,
+            tip: tipAmount,
+            total_amount: updatedTotal
           })
-          .eq('id', firstOrderId)
+          .eq('id', firstOrder.id)
           .eq('restaurant_id', restaurant.id);
 
-        if (restOrderIds.length > 0) {
+        if (restOrders.length > 0) {
           await supabase
             .from('orders')
             .update({
               ...updatePayload,
+              tip_amount: 0,
               tip: 0
             })
-            .in('id', restOrderIds)
+            .in('id', restOrders.map(o => o.id))
             .eq('restaurant_id', restaurant.id);
         }
       }
@@ -1642,14 +1685,28 @@ const App = () => {
         fetchedOrders = orders;
       }
 
-      if (fetchedOrders.length > 0) {
-        setReceiptOrders(fetchedOrders);
+      const validOrders = fetchedOrders.filter((o) =>
+        Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
+      );
+
+      if (validOrders.length > 0) {
+        setReceiptOrders(validOrders);
+      } else if (orders.length > 0) {
+        const validStateOrders = orders.filter((o) =>
+          Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
+        );
+        if (validStateOrders.length > 0) {
+          setReceiptOrders(validStateOrders);
+        }
       }
       setShowReceiptModal(true);
     } catch (err) {
       console.error('Error fetching scoped receipt orders:', err);
-      if (orders.length > 0) {
-        setReceiptOrders(orders);
+      const validStateOrders = orders.filter((o) =>
+        Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
+      );
+      if (validStateOrders.length > 0) {
+        setReceiptOrders(validStateOrders);
       }
       setShowReceiptModal(true);
     }

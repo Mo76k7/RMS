@@ -1217,7 +1217,9 @@ const LuxuryMenu = ({
               <div className="mb-4 max-h-[40vh] overflow-y-auto no-scrollbar">
                 {(() => {
                   const aggregatedMap = {};
-                  const itemsToRender = receiptOrders?.length > 0 ? receiptOrders : orders;
+                  const itemsToRender = (receiptOrders?.length > 0 ? receiptOrders : orders).filter(o => 
+                    Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
+                  );
                   itemsToRender.forEach(order => {
                     const rawItems = Array.isArray(order.items)
                       ? order.items
@@ -1269,13 +1271,19 @@ const LuxuryMenu = ({
                 })()}
 
                 {(() => {
-                  const itemsToRender = receiptOrders?.length > 0 ? receiptOrders : orders;
-                  const aggSubtotal = itemsToRender.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0);
-                  const aggTax = itemsToRender.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
-                  const aggService = itemsToRender.reduce((sum, o) => sum + Number(o.service_charge ?? o.serviceCharge ?? 0), 0);
-                  const aggTip = itemsToRender.reduce((sum, o) => sum + Number(o.tip_amount ?? o.tip ?? 0), 0) || Number(payment?.tip || 0);
-                  const aggTotal = itemsToRender.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
-                  const finalTotalPaid = aggTotal + aggTip;
+                  const settledOrders = (receiptOrders?.length > 0 ? receiptOrders : orders).filter(o => 
+                    Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
+                  );
+                  const allItems = settledOrders.flatMap(o => Array.isArray(o.items) ? o.items : []);
+                  const aggSubtotal = settledOrders.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0) ||
+                    allItems.reduce((sum, item) => sum + (Number(item.price || item.unitPrice || 0) * Number(item.quantity || 1)), 0);
+                  const aggTax = settledOrders.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
+                  const aggService = settledOrders.reduce((sum, o) => sum + Number(o.service_charge ?? o.serviceCharge ?? 0), 0);
+                  const aggTip = settledOrders.reduce((sum, o) => sum + Number(o.tip_amount ?? o.tip ?? 0), 0) || Number(payment?.tip || 0);
+                  const aggTotal = settledOrders.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
+                  const finalTotalPaid = aggTotal >= (aggSubtotal + aggTax + aggService + (aggTip > 0 ? (aggTip * 0.95) : 0))
+                    ? aggTotal
+                    : (aggTotal + aggTip);
 
                   // Dynamic Tax Rate: read configured rate or deduce from stored record
                   const rawTaxSetting = restaurant?.tax_rate ?? restaurant?.vat_percentage;
@@ -1338,15 +1346,26 @@ const LuxuryMenu = ({
               <div className="bg-[#D4AF37]/10 border border-[#D4AF37]/20 rounded-2xl p-4 mt-4 text-center">
                 <span className="text-[#D4AF37] text-[10px] font-bold uppercase tracking-wider">{t('totalPaid')}</span>
                 {(() => {
-                  const itemsToRender = receiptOrders?.length > 0 ? receiptOrders : orders;
-                  const aggTip = itemsToRender.reduce((sum, o) => sum + Number(o.tip_amount ?? o.tip ?? 0), 0) || Number(payment?.tip || 0);
-                  const aggTotal = itemsToRender.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
-                  const finalTotalPaid = aggTotal + aggTip;
+                  const settledOrders = (receiptOrders?.length > 0 ? receiptOrders : orders).filter(o => 
+                    Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
+                  );
+                  const allItems = settledOrders.flatMap(o => Array.isArray(o.items) ? o.items : []);
+                  const aggSubtotal = settledOrders.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0) ||
+                    allItems.reduce((sum, item) => sum + (Number(item.price || item.unitPrice || 0) * Number(item.quantity || 1)), 0);
+                  const aggTax = settledOrders.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
+                  const aggService = settledOrders.reduce((sum, o) => sum + Number(o.service_charge ?? o.serviceCharge ?? 0), 0);
+                  const aggTip = settledOrders.reduce((sum, o) => sum + Number(o.tip_amount ?? o.tip ?? 0), 0) || Number(payment?.tip || 0);
+                  const aggTotal = settledOrders.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
+                  const finalTotalPaid = aggTotal >= (aggSubtotal + aggTax + aggService + (aggTip > 0 ? (aggTip * 0.95) : 0))
+                    ? aggTotal
+                    : (aggTotal + aggTip);
                   return <p className="font-mono font-black text-2xl text-white mt-1">{finalTotalPaid.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</p>;
                 })()}
                 {(() => {
-                  const itemsToRender = receiptOrders?.length > 0 ? receiptOrders : orders;
-                  const method = itemsToRender[0]?.payment_method || itemsToRender[0]?.paymentMethod || payment?.method || 'Cash';
+                  const settledOrders = (receiptOrders?.length > 0 ? receiptOrders : orders).filter(o => 
+                    Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
+                  );
+                  const method = settledOrders[0]?.payment_method || settledOrders[0]?.paymentMethod || payment?.method || 'Cash';
                   return (
                     <p className="text-[10px] text-white/60 font-medium mt-1 uppercase tracking-wider">
                       {t('paymentMethod')}: {method.toUpperCase()}

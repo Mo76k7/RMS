@@ -284,12 +284,15 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         .limit(300);
       
       if (data) {
-        setUnpaidOrders(data.filter(o => o.payment_status === 'unpaid' || o.payment_status === 'requested'));
-        setVerifyOrders(data.filter(o => o.payment_status === 'pending_verification' || o.payment_status === 'verifying'));
+        const validOrders = data.filter(o => 
+          Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0
+        );
+        setUnpaidOrders(validOrders.filter(o => o.payment_status === 'unpaid' || o.payment_status === 'requested'));
+        setVerifyOrders(validOrders.filter(o => o.payment_status === 'pending_verification' || o.payment_status === 'verifying'));
         
         const storageKey = restaurant?.id ? `cashier_cleared_history_before_${restaurant.id}` : null;
         const savedClearedBefore = storageKey ? localStorage.getItem(storageKey) : null;
-        const verifiedHistory = data.filter(o => 
+        const verifiedHistory = validOrders.filter(o => 
           o.payment_status === 'paid' && 
           (o.verification_status === 'verified' || o.receipt_url || o.payment_reference) &&
           (!savedClearedBefore || new Date(o.settled_at || o.created_at) > new Date(savedClearedBefore))
@@ -298,7 +301,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
 
         const cutoff = restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || "04:00";
         const { startIso } = getBusinessDayRange(cutoff);
-        const settled = data.filter(o => 
+        const settled = validOrders.filter(o => 
           o.payment_status === 'paid' && 
           o.settled_at && 
           new Date(o.settled_at) >= new Date(startIso)
@@ -818,7 +821,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     if (clearedHistoryBefore && new Date(o.settled_at || o.created_at) <= new Date(clearedHistoryBefore)) {
       return;
     }
-    const key = `${o.table_number}_${o.settled_at || 'unknown'}`;
+    const timeKey = o.settled_at ? new Date(o.settled_at).toISOString().slice(0, 16) : 'unknown';
+    const key = `${o.table_number}_${timeKey}`;
     if (!verifiedHistoryMap[key]) verifiedHistoryMap[key] = [];
     verifiedHistoryMap[key].push(o);
   });
@@ -826,7 +830,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   const verifiedHistoryGroups = Object.entries(verifiedHistoryMap).map(([key, rows]) => {
     const tableNo = rows[0].table_number;
     const items = rows.flatMap(o => o.items || []);
-    const total_amount = Math.round((Number(rows.reduce((s, o) => s + Number(o.total_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
+    const totalAmount = rows.reduce((acc, o) => acc + (Number(o.total_amount) || 0), 0);
+    const total_amount = Math.round((Number(totalAmount) + Number.EPSILON) * 100) / 100;
     const payment_method = rows[0]?.payment_method || 'cash';
     const payment_reference = rows.find(o => o.payment_reference)?.payment_reference || null;
     const receipt_url = rows.find(o => o.receipt_url)?.receipt_url || null;
@@ -845,7 +850,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       collected_by_waiter,
       cashier_name,
       settled_at,
-      roundCount: rows.length
+      roundCount: rows.length,
+      orders: rows
     };
   }).sort((a, b) => new Date(b.settled_at || 0) - new Date(a.settled_at || 0));
 
@@ -1428,10 +1434,17 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                           </div>
                         </div>
 
-                        <div className="flex items-baseline justify-between mb-3 bg-gray-50 p-3 rounded-2xl border border-gray-100">
-                          <span className="text-xs font-bold text-gray-500">{lang === 'am' ? 'አጠቃላይ ክፍያ' : 'Total Amount'}:</span>
-                          <span className="font-black text-gray-800 text-xl">{group.total_amount.toFixed(2)} Br</span>
-                        </div>
+                        {(() => {
+                          const totalAmount = Array.isArray(group.orders)
+                            ? group.orders.reduce((acc, o) => acc + (Number(o.total_amount) || 0), 0)
+                            : (Number(group.total_amount) || 0);
+                          return (
+                            <div className="flex items-baseline justify-between mb-3 bg-gray-50 p-3 rounded-2xl border border-gray-100">
+                              <span className="text-xs font-bold text-gray-500">{lang === 'am' ? 'አጠቃላይ ክፍያ' : 'Total Amount'}:</span>
+                              <span className="font-black text-gray-800 text-xl">{totalAmount.toFixed(2)} Br</span>
+                            </div>
+                          );
+                        })()}
 
                         <div className="mb-3 flex items-center justify-between">
                           <span className="text-xs font-bold text-gray-500">{lang === 'am' ? 'የክፍያ ዓይነት' : 'Tender'}:</span>
