@@ -59,6 +59,7 @@ export default function Waiter() {
   const [activePaymentTable, setActivePaymentTable] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [paymentProcessing, setPaymentProcessing] = useState(false);
+  const [tipAmount, setTipAmount] = useState(0);
   const [successToast, setSuccessToast] = useState('');
 
   // Confirmation Modals State
@@ -605,6 +606,7 @@ export default function Waiter() {
       setShowPaymentModal(false);
       setSelectedOrderId(null);
       setActivePaymentTable(null);
+      setTipAmount(0);
     }
   };
 
@@ -941,9 +943,11 @@ export default function Waiter() {
           })()}
           paymentMethod={paymentMethod}
           setPaymentMethod={setPaymentMethod}
+          tipAmount={tipAmount}
+          setTipAmount={setTipAmount}
           isProcessing={paymentProcessing}
           onConfirm={requestPaymentSubmit}
-          onCancel={() => { setShowPaymentModal(false); setSelectedOrderId(null); setActivePaymentTable(null); }}
+          onCancel={() => { setShowPaymentModal(false); setSelectedOrderId(null); setActivePaymentTable(null); setTipAmount(0); }}
         />
       )}
 
@@ -1698,15 +1702,14 @@ function CallCard({ call, lang, onHandled, timeAgo }) {
   );
 }
 
-function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod, isProcessing, onConfirm, onCancel }) {
+function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod, tipAmount = 0, setTipAmount, isProcessing, onConfirm, onCancel }) {
   const [step, setStep] = React.useState(1);
   const [copiedText, setCopiedText] = React.useState(null);
   const [receiptFile, setReceiptFile] = React.useState(null);
   const [paymentRef, setPaymentRef] = React.useState('');
   const [previewUrl, setPreviewUrl] = React.useState(null);
-  const [tipAmount, setTipAmount] = React.useState(0);
-  const [customTip, setCustomTip] = React.useState('');
-  const [isCustomTip, setIsCustomTip] = React.useState(false);
+  const [customTip, setCustomTip] = React.useState(() => tipAmount > 0 && ![0, 20, 50, 100].includes(tipAmount) ? String(tipAmount) : '');
+  const [isCustomTip, setIsCustomTip] = React.useState(() => tipAmount > 0 && ![0, 20, 50, 100].includes(tipAmount));
 
   const methods = React.useMemo(() => {
     if (!restaurant) return [];
