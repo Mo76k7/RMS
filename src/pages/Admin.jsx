@@ -274,9 +274,13 @@ export default function Admin() {
           <DashboardView 
             restaurant={restaurant}
             orders={orders} 
+            setOrders={setOrders}
             expenses={expenses} 
+            setExpenses={setExpenses}
             inventory={inventory} 
             waiterCalls={waiterCalls} 
+            setWaiterCalls={setWaiterCalls}
+            onUpdate={fetchData}
             lang={lang} 
             showToast={showToast} 
           />
@@ -555,7 +559,7 @@ function AdminLogin({ restaurant, onLogin, lang, setLang }) {
 // =============================================================================
 // SECTION 1: DASHBOARD VIEW
 // =============================================================================
-function DashboardView({ restaurant, orders = [], expenses = [], inventory = [], waiterCalls = [], lang, showToast }) {
+function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setExpenses, inventory = [], waiterCalls = [], setWaiterCalls, onUpdate, lang, showToast }) {
   const tenantContext = useTenant();
   const currentRestaurant = restaurant || tenantContext?.restaurant;
 
@@ -563,6 +567,12 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
   const [customRange, setCustomRange] = useState({ start: '', end: '' });
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [dishSortOrder, setDishSortOrder] = useState('top'); // 'top' | 'least'
+  const [loading, setLoading] = useState(false);
+  const [todayRevenue, setTodayRevenue] = useState(null);
+  const [activeOrdersCount, setActiveOrdersCount] = useState(null);
+  const [completedOrdersCountState, setCompletedOrdersCount] = useState(null);
+  const [avgOrderValue, setAvgOrderValue] = useState(null);
+  const [tipPool, setTipPool] = useState(null);
 
   const [metrics, setMetrics] = useState({
     totalRevenue: 0,
@@ -570,56 +580,60 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
     tenders: { telebirr: 0, cbe: 0, cash: 0 }
   });
 
-  useEffect(() => {
+  const fetchDashboardData = useCallback(async () => {
     if (!currentRestaurant?.id) return;
 
-    const fetchFilteredMetrics = async () => {
-      let startDate = null;
-      let endDate = null;
-      const now = new Date();
+    let startDate = null;
+    let endDate = null;
+    const now = new Date();
 
-      if (timeframe === 'all') {
-        startDate = null;
-        endDate = null;
-      } else if (timeframe === 'today') {
-        const cutoff = currentRestaurant?.settings?.business_day_start_time || currentRestaurant?.dna_config?.business_day_start_time || "04:00";
-        const { startIso, endIso } = getBusinessDayRange(cutoff);
-        startDate = startIso;
-        endDate = endIso;
-      } else if (timeframe === 'week') {
-        const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-        startDate = weekAgo.toISOString();
-      } else if (timeframe === 'month') {
-        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-        startDate = monthStart.toISOString();
-      } else if (timeframe === 'custom' && customRange.start && customRange.end) {
-        startDate = new Date(customRange.start).toISOString();
-        const end = new Date(customRange.end);
-        end.setHours(23, 59, 59, 999);
-        endDate = end.toISOString();
-      }
+    if (timeframe === 'all') {
+      startDate = null;
+      endDate = null;
+    } else if (timeframe === 'today') {
+      const cutoff = currentRestaurant?.settings?.business_day_start_time || currentRestaurant?.dna_config?.business_day_start_time || "04:00";
+      const { startIso, endIso } = getBusinessDayRange(cutoff);
+      startDate = startIso;
+      endDate = endIso;
+    } else if (timeframe === 'week') {
+      const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      startDate = weekAgo.toISOString();
+    } else if (timeframe === 'month') {
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      startDate = monthStart.toISOString();
+    } else if (timeframe === 'custom' && customRange.start && customRange.end) {
+      startDate = new Date(customRange.start).toISOString();
+      const end = new Date(customRange.end);
+      end.setHours(23, 59, 59, 999);
+      endDate = end.toISOString();
+    }
 
-      const { data, error } = await supabase.rpc('get_tenant_dashboard_metrics', {
-        p_restaurant_id: currentRestaurant.id,
-        p_start_date: startDate,
-        p_end_date: endDate
+    const { data, error } = await supabase.rpc('get_tenant_dashboard_metrics', {
+      p_restaurant_id: currentRestaurant.id,
+      p_start_date: startDate,
+      p_end_date: endDate
+    });
+
+    if (!error && data && data.length > 0) {
+      const row = data[0];
+      setMetrics({
+        totalRevenue: Number(row.total_revenue) || 0,
+        paidCount: Number(row.paid_orders_count) || 0,
+        tenders: {
+          telebirr: Number(row.telebirr_amount) || 0,
+          cbe: Number(row.cbe_amount) || 0,
+          cash: Number(row.cash_amount) || 0
+        }
       });
+    }
 
-      if (!error && data && data.length > 0) {
-        const row = data[0];
-        setMetrics({
-          totalRevenue: Number(row.total_revenue) || 0,
-          paidCount: Number(row.paid_orders_count) || 0,
-          tenders: {
-            telebirr: Number(row.telebirr_amount) || 0,
-            cbe: Number(row.cbe_amount) || 0,
-            cash: Number(row.cash_amount) || 0
-          }
-        });
-      }
-    };
+    if (typeof onUpdate === 'function') {
+      await onUpdate();
+    }
+  }, [currentRestaurant, timeframe, customRange, onUpdate]);
 
-    fetchFilteredMetrics();
+  useEffect(() => {
+    fetchDashboardData();
   }, [currentRestaurant?.id, timeframe, customRange]);
 
   const totalRevenue = metrics.totalRevenue;
@@ -726,8 +740,10 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
   const cbePct = Math.round((tenders.cbe / totalTender) * 100);
   const cashPct = Math.max(0, 100 - telebirrPct - cbePct);
 
+  const [showAllDishes, setShowAllDishes] = useState(false);
+
   // Top and Least Selling Dishes computed from live order items
-  const dishSales = useMemo(() => {
+  const sortedDishes = useMemo(() => {
     const map = {};
     orders.forEach(o => {
       o?.items?.forEach(it => {
@@ -743,11 +759,13 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
     });
     const list = Object.values(map);
     if (dishSortOrder === 'top') {
-      return list.sort((a, b) => b.count - a.count).slice(0, 5);
+      return list.sort((a, b) => b.count - a.count);
     } else {
-      return list.sort((a, b) => a.count - b.count).slice(0, 5);
+      return list.sort((a, b) => a.count - b.count);
     }
   }, [orders, dishSortOrder]);
+
+  const visibleDishes = showAllDishes ? sortedDishes : sortedDishes.slice(0, 5);
 
   // Active Alerts
   const lowStockAlerts = useMemo(() => {
@@ -825,41 +843,56 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
     };
   }, [paidOrders]);
 
-  const handleResetData = async () => {
-    const pin = window.prompt("⚠️ WARNING: This will delete ALL orders, order history, and expense records for this restaurant.\n\nEnter Admin PIN to confirm:");
-    
-    if (!pin) return;
-    
-    const adminPin = currentRestaurant?.admin_pin || restaurant?.admin_pin;
-    if (adminPin && pin.trim() !== String(adminPin).trim()) {
-      alert(lang === 'am' ? 'የተሳሳተ የአድሚን ፒን:: ዳግም ማስጀመር ተሰርዟል::' : 'Incorrect Admin PIN. Reset cancelled.');
+  const handleResetTestData = async () => {
+    if (!window.confirm("Are you sure you want to reset all test data? All orders, revenue, and metrics for this branch will be permanently reset to zero.")) {
       return;
     }
 
     try {
-      if (currentRestaurant?.id) {
-        // 1. Delete all table calls
-        await supabase.from('table_calls').delete().eq('restaurant_id', currentRestaurant.id);
+      setLoading(true);
+      const targetId = currentRestaurant?.id || restaurant?.id;
 
-        // 2. Delete all orders
-        const { error: orderErr } = await supabase
+      // Execute the secure database wipe RPC
+      const { data, error } = await supabase.rpc('reset_restaurant_test_data', {
+        p_restaurant_id: targetId
+      });
+
+      if (error) {
+        console.error('Reset RPC failed, attempting direct delete:', error);
+        // Fallback direct delete
+        const { error: delErr } = await supabase
           .from('orders')
           .delete()
-          .eq('restaurant_id', currentRestaurant.id);
-        if (orderErr) throw orderErr;
-
-        // 3. Delete all expenses
-        const { error: expErr } = await supabase
-          .from('expenses')
-          .delete()
-          .eq('restaurant_id', currentRestaurant.id);
-        if (expErr) throw expErr;
+          .eq('restaurant_id', targetId);
+        if (delErr) throw delErr;
       }
 
-      alert(lang === 'am' ? 'የሬስቶራንቱ የሙከራ መረጃ በተሳካ ሁኔታ ተሰርዟል::' : 'Restaurant test data has been successfully reset to zero.');
-      window.location.reload();
+      // Reset local component states to zero immediately
+      if (typeof setOrders === 'function') setOrders([]);
+      if (typeof setExpenses === 'function') setExpenses([]);
+      if (typeof setWaiterCalls === 'function') setWaiterCalls([]);
+      setMetrics({
+        totalRevenue: 0,
+        paidCount: 0,
+        tenders: { telebirr: 0, cbe: 0, cash: 0 }
+      });
+      setTodayRevenue(0);
+      setActiveOrdersCount(0);
+      setCompletedOrdersCount(0);
+      setAvgOrderValue(0);
+      setTipPool(0);
+
+      // Re-fetch fresh dashboard metrics
+      if (typeof fetchDashboardData === 'function') {
+        await fetchDashboardData();
+      }
+
+      alert("Restaurant test data has been successfully reset to zero.");
     } catch (err) {
-      alert((lang === 'am' ? 'መረጃ ሲሰረዝ ስህተት አጋጥሟል: ' : 'Error resetting data: ') + err.message);
+      console.error("Failed to reset test data:", err);
+      alert("Error resetting test data: " + (err.message || "Permission denied"));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -919,11 +952,12 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
         {/* Reset Data Button */}
         <button
           type="button"
-          onClick={handleResetData}
-          className="text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+          onClick={handleResetTestData}
+          disabled={loading}
+          className="text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
           title="Clear all orders and expenses for this restaurant"
         >
-          <Trash2 className="w-3.5 h-3.5" />
+          {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
           <span>{lang === 'am' ? 'የሙከራ መረጃ አጽዳ' : 'Reset Test Data'}</span>
         </button>
       </div>
@@ -1098,17 +1132,17 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
             </div>
           </div>
           <span className="text-[10px] font-black uppercase px-2 py-1 rounded-lg bg-orange-50 text-orange-600 border border-orange-200">
-            {dishSortOrder === 'top' ? 'TOP 5' : 'LEAST 5'}
+            {dishSortOrder === 'top' ? 'TOP' : 'LEAST'} {showAllDishes ? sortedDishes.length : Math.min(5, sortedDishes.length)}
           </span>
         </div>
 
-        <div className="space-y-2.5">
-          {dishSales.length === 0 ? (
+        <div className={`space-y-2.5 ${showAllDishes ? 'max-h-96 overflow-y-auto pr-1' : ''}`}>
+          {sortedDishes.length === 0 ? (
             <p className="text-xs font-semibold text-gray-400 text-center py-4">
               {lang === 'am' ? 'ምንም የሽያጭ መረጃ አልተገኘም' : 'No dish sales recorded yet'}
             </p>
           ) : (
-            dishSales.map((dish, i) => (
+            visibleDishes.map((dish, i) => (
               <div key={i} className="flex items-center justify-between p-2 rounded-xl bg-gray-50/70 border border-gray-100">
                 <div className="flex items-center gap-2.5">
                   <span className="w-5 h-5 rounded-lg bg-orange-100 text-orange-700 text-[10px] font-extrabold flex items-center justify-center">
@@ -1126,6 +1160,19 @@ function DashboardView({ restaurant, orders = [], expenses = [], inventory = [],
             ))
           )}
         </div>
+
+        {sortedDishes.length > 5 && (
+          <div className="pt-2 mt-2 text-center border-t border-stone-100">
+            <button
+              type="button"
+              onClick={() => setShowAllDishes(prev => !prev)}
+              className="text-xs font-semibold text-orange-600 hover:text-orange-700 py-1.5 px-3 rounded-lg hover:bg-orange-50 transition-colors inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>{showAllDishes ? (lang === 'am' ? 'ያነሰ አሳይ (ምርጥ 5)' : 'Show Less (Top 5)') : (lang === 'am' ? `ተጨማሪ አሳይ (${sortedDishes.length - 5} ተጨማሪ)` : `Show More (${sortedDishes.length - 5} more)`)}</span>
+              <span>{showAllDishes ? '↑' : '↓'}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* ACTIVE ALERTS SECTION */}
