@@ -533,7 +533,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       const { error } = await supabase
         .from('orders')
         .update({
-          payment_status: 'rejected',
+          payment_status: 'unpaid',
+          receipt_url: null,
           rejection_reason: reason || 'Receipt verification failed',
           updated_at: new Date().toISOString()
         })
@@ -608,7 +609,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
 
     try {
       const updatePayload = {
-        payment_status: 'rejected',
+        payment_status: 'unpaid',
+        receipt_url: null,
         rejection_reason: reason || 'Receipt verification failed',
         updated_at: new Date().toISOString()
       };
