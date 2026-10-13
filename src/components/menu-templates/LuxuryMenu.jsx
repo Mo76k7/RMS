@@ -310,23 +310,25 @@ const LuxuryMenu = ({
   });
   const aggregatedItems = Object.values(aggregatedItemsMap);
 
-  const subtotal = orders.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0);
-  const totalDue = getTotalDue ? getTotalDue() : orders.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
-
-  const serviceCharge = orders.reduce((sum, o) => sum + Number(o.service_charge ?? 0), 0);
-  const tax = orders.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
-  const tip = Number(payment?.tip || 0);
-
   const rawTaxSetting = restaurant?.tax_rate ?? restaurant?.vat_percentage;
-  const parsedTaxRate = rawTaxSetting !== undefined && rawTaxSetting !== null && rawTaxSetting !== '' ? parseFloat(rawTaxSetting) : 15;
-  const rawTaxRate = parsedTaxRate > 1 ? parsedTaxRate : parsedTaxRate * 100;
+  const parsedTaxRate = rawTaxSetting !== undefined && rawTaxSetting !== null && rawTaxSetting !== '' ? parseFloat(rawTaxSetting) : 26;
+  const rawTaxRate = parsedTaxRate > 1 ? parsedTaxRate : Math.round(parsedTaxRate * 100);
+  const taxRateDecimal = rawTaxRate / 100;
 
   const rawServiceSetting = restaurant?.service_charge_rate ?? restaurant?.service_charge;
-  const parsedServiceRate = rawServiceSetting !== undefined && rawServiceSetting !== null && rawServiceSetting !== '' ? parseFloat(rawServiceSetting) : 0;
-  const rawServiceRate = parsedServiceRate > 1 ? parsedServiceRate : parsedServiceRate * 100;
+  const parsedServiceRate = rawServiceSetting !== undefined && rawServiceSetting !== null && rawServiceSetting !== '' ? parseFloat(rawServiceSetting) : 5;
+  const rawServiceRate = parsedServiceRate > 1 ? parsedServiceRate : Math.round(parsedServiceRate * 100);
 
-  const taxMode = (restaurant?.tax_mode || restaurant?.vat_mode || 'inclusive').toLowerCase();
-  const isTaxInclusive = Boolean(restaurant?.tax_inclusive ?? (taxMode === 'inclusive' || taxMode === 'price_includes_vat'));
+  const isTaxEnabled = restaurant?.enable_tax !== false && taxRateDecimal > 0;
+
+  const subtotal = orders.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0);
+  const serviceCharge = orders.reduce((sum, o) => sum + Number(o.service_charge ?? 0), 0);
+  const storedTax = orders.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
+  const computedTax = isTaxEnabled && subtotal > 0 ? Math.round(((subtotal + serviceCharge) * taxRateDecimal + Number.EPSILON) * 100) / 100 : 0;
+  const tax = storedTax > 0 ? storedTax : computedTax;
+  const tip = Number(payment?.tip || 0);
+  const calculatedTotal = Math.round((subtotal + serviceCharge + tax + tip + Number.EPSILON) * 100) / 100;
+  const totalDue = getTotalDue ? (getTotalDue() || calculatedTotal) : calculatedTotal;
 
   // Standard or fallback payment list
   const displayPaymentMethods =
@@ -609,17 +611,12 @@ const LuxuryMenu = ({
                     <span className="font-mono">{subtotal.toFixed(2)} Br</span>
                   </div>
                   
-                  {isTaxInclusive ? (
-                    <div className="flex justify-between text-xs text-white/40 italic">
-                      <span>{lang === 'am' ? `ተ.እ.ታ ተካቷል (${rawTaxRate}%)` : `Includes VAT (${rawTaxRate}%)`}</span>
-                      <span className="font-mono">{tax.toFixed(2)} Br</span>
-                    </div>
-                  ) : tax > 0 ? (
+                  {tax > 0 && (
                     <div className="flex justify-between text-xs text-white/50">
                       <span>{lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}%)` : `VAT (${rawTaxRate}%)`}</span>
                       <span className="font-mono">+{tax.toFixed(2)} Br</span>
                     </div>
-                  ) : null}
+                  )}
 
                   {serviceCharge > 0 && (
                     <div className="flex justify-between text-xs text-white/50">

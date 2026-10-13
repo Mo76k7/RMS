@@ -810,13 +810,24 @@ export default function Waiter() {
                         const combinedItems = tableOrders.flatMap(o => o.items || []);
                         const round2 = (num) => Math.round((Number(num || 0) + Number.EPSILON) * 100) / 100;
                         const combinedSubtotal = round2(tableOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0));
-                        const combinedTax = round2(tableOrders.reduce((s, o) => s + Number(o.tax_amount || 0), 0));
+                        let combinedTax = round2(tableOrders.reduce((s, o) => s + Number(o.tax_amount || 0), 0));
                         const combinedService = round2(tableOrders.reduce((s, o) => s + Number(o.service_charge || 0), 0));
-                        const calculatedSubtotalWithTax = (combinedSubtotal + combinedTax + combinedService) > 0
-                          ? (combinedSubtotal + combinedTax + combinedService)
-                          : round2(tableOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0));
-                        const orderTip = round2(tableOrders.reduce((sum, o) => sum + (Number(o.tip_amount ?? o.tip ?? 0) || 0), 0));
                         const rawSum = round2(tableOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0));
+                        const orderTip = round2(tableOrders.reduce((sum, o) => sum + (Number(o.tip_amount ?? o.tip ?? 0) || 0), 0));
+
+                        if (combinedTax === 0 && combinedSubtotal > 0) {
+                          if (rawSum > (combinedSubtotal + combinedService + orderTip)) {
+                            combinedTax = round2(rawSum - (combinedSubtotal + combinedService + orderTip));
+                          } else if (restaurant?.enable_tax !== false) {
+                            const rawTax = parseFloat(restaurant?.tax_rate) || 26;
+                            const taxRateDec = rawTax > 1 ? rawTax / 100 : rawTax;
+                            if (taxRateDec > 0) {
+                              combinedTax = round2((combinedSubtotal + combinedService) * taxRateDec);
+                            }
+                          }
+                        }
+
+                        const calculatedSubtotalWithTax = round2(combinedSubtotal + combinedTax + combinedService);
                         const tableTotal = rawSum >= (calculatedSubtotalWithTax + (orderTip > 0 ? orderTip * 0.95 : 0))
                           ? rawSum
                           : round2(calculatedSubtotalWithTax + orderTip);
@@ -1170,12 +1181,9 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
   }
 
   if (isTaxEnabled) {
-    if (isInclusive) {
-      taxAmount = cartSubtotal - (cartSubtotal / (1 + taxRateDecimal));
-    } else {
-      taxAmount = cartSubtotal * taxRateDecimal;
-      cartTotal += taxAmount;
-    }
+    const taxableAmount = cartSubtotal + serviceAmount;
+    taxAmount = taxableAmount * taxRateDecimal;
+    cartTotal += taxAmount;
   }
 
   const handleSendOrder = () => {
@@ -1239,7 +1247,29 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
 
       const createdOrder = (Array.isArray(data) ? data[0] : data) || {};
       const finalOrderId = createdOrder.id || (typeof data === 'string' ? data : ('ord' + Date.now()));
-      const finalTotal = Number(createdOrder.total_amount ?? cartTotal);
+      const round2 = (num) => Math.round((Number(num || 0) + Number.EPSILON) * 100) / 100;
+      const dbSubtotal = round2(Number(createdOrder.subtotal) > 0 ? createdOrder.subtotal : cartSubtotal);
+      const dbService = round2(Number(createdOrder.service_charge) > 0 ? createdOrder.service_charge : serviceAmount);
+      const dbTax = round2(Number(createdOrder.tax_amount) > 0 ? createdOrder.tax_amount : taxAmount);
+      const dbTotal = round2(dbSubtotal + dbService + dbTax);
+
+      try {
+        await supabase
+          .from('orders')
+          .update({
+            subtotal: dbSubtotal,
+            service_charge: dbService,
+            tax_amount: dbTax,
+            total_amount: dbTotal,
+            total: dbTotal,
+            tax_mode: 'exclusive'
+          })
+          .eq('id', finalOrderId);
+      } catch (syncErr) {
+        console.warn('Could not sync exact unified totals to order in Waiter:', syncErr);
+      }
+
+      const finalTotal = dbTotal;
 
       const time = new Date().toLocaleTimeString(lang === 'am' ? 'am-ET' : 'en-US', { hour: '2-digit', minute: '2-digit' });
       setCart({});
@@ -1420,8 +1450,8 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
                 )}
                 {isTaxEnabled && taxAmount > 0 && (
                   <div className="flex justify-between">
-                    <span>{lang === 'am' ? 'ታክስ' : 'Tax / VAT'} ({rawTaxRate}%{isInclusive ? ' Incl.' : ''})</span>
-                    <span className="font-bold text-text-dark">{isInclusive ? '' : '+'}{taxAmount.toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
+                    <span>{lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}%)` : `VAT (${rawTaxRate}%)`}</span>
+                    <span className="font-bold text-text-dark">+{taxAmount.toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
                   </div>
                 )}
               </div>

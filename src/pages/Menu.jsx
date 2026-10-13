@@ -669,24 +669,50 @@ const App = () => {
         return 0;
       };
 
-      const mappedOrders = validData.map((o) => ({
-        id: o.id,
-        orderNumber: o.order_number || (typeof o.id === 'string' ? o.id.substring(0, 5).toUpperCase() : String(o.id || '')),
-        items: o.items || [],
-        subtotal: parseFloat(o.subtotal) || 0,
-        tax: parseFloat(o.tax_amount) || 0,
-        serviceCharge: parseFloat(o.service_charge) || 0,
-        tip: parseFloat(o.tip_amount ?? o.tip ?? 0),
-        tip_amount: parseFloat(o.tip_amount ?? o.tip ?? 0),
-        total: parseFloat(o.total_amount) || 0,
-        total_amount: parseFloat(o.total_amount) || 0,
-        status: typeof o.status === 'number' ? o.status : getStepNumber(o.status),
-        rawStatus: o.status,
-        paymentStatus: o.payment_status,
-        notes: o.notes,
-        timestamp: o.created_at,
-        estimatedTime: 15,
-      }));
+      const mappedOrders = validData.map((o) => {
+        const sub = parseFloat(o.subtotal) || 0;
+        let tx = parseFloat(o.tax_amount) || 0;
+        const serv = parseFloat(o.service_charge) || 0;
+        const tipVal = parseFloat(o.tip_amount ?? o.tip ?? 0);
+        const rawTot = parseFloat(o.total_amount) || 0;
+
+        if (tx === 0 && sub > 0) {
+          if (rawTot > (sub + serv + tipVal)) {
+            tx = Math.round((rawTot - (sub + serv + tipVal) + Number.EPSILON) * 100) / 100;
+          } else if (restaurant?.enable_tax !== false) {
+            const rawTaxSetting = restaurant?.tax_rate ?? restaurant?.vat_percentage;
+            const parsedTax = rawTaxSetting !== undefined && rawTaxSetting !== null && rawTaxSetting !== '' ? parseFloat(rawTaxSetting) : 26;
+            const taxRateDecimal = parsedTax > 1 ? parsedTax / 100 : parsedTax;
+            if (taxRateDecimal > 0) {
+              tx = Math.round(((sub + serv) * taxRateDecimal + Number.EPSILON) * 100) / 100;
+            }
+          }
+        }
+
+        const baseTot = (sub + tx + serv) > 0 ? (sub + tx + serv) : rawTot;
+        const finalTot = baseTot + tipVal;
+        const finalAmount = rawTot >= (baseTot + (tipVal > 0 ? tipVal * 0.95 : 0)) ? rawTot : finalTot;
+        return {
+          id: o.id,
+          orderNumber: o.order_number || (typeof o.id === 'string' ? o.id.substring(0, 5).toUpperCase() : String(o.id || '')),
+          items: o.items || [],
+          subtotal: sub,
+          tax: tx,
+          tax_amount: tx,
+          serviceCharge: serv,
+          service_charge: serv,
+          tip: tipVal,
+          tip_amount: tipVal,
+          total: finalAmount,
+          total_amount: finalAmount,
+          status: typeof o.status === 'number' ? o.status : getStepNumber(o.status),
+          rawStatus: o.status,
+          paymentStatus: o.payment_status,
+          notes: o.notes,
+          timestamp: o.created_at,
+          estimatedTime: 15,
+        };
+      });
 
       setOrders(mappedOrders);
 
@@ -774,24 +800,51 @@ const App = () => {
             return 0;
           };
 
-          const formatOrder = (o) => ({
-            ...o,
-            id: o.id,
-            orderNumber: o.order_number || (typeof o.id === 'string' ? o.id.substring(0, 5).toUpperCase() : String(o.id || '')),
-            items: o.items || [],
-            subtotal: parseFloat(o.subtotal) || 0,
-            tax: parseFloat(o.tax_amount) || 0,
-            serviceCharge: parseFloat(o.service_charge) || 0,
-            tip: parseFloat(o.tip) || 0,
-            total: parseFloat(o.total_amount) || parseFloat(o.total) || 0,
-            total_amount: parseFloat(o.total_amount) || parseFloat(o.total) || 0,
-            status: typeof o.status === 'number' ? o.status : getStepNumber(o.status),
-            rawStatus: o.status,
-            paymentStatus: o.payment_status,
-            notes: o.notes,
-            timestamp: o.created_at || new Date(),
-            estimatedTime: 15,
-          });
+          const formatOrder = (o) => {
+            const sub = parseFloat(o.subtotal) || 0;
+            let tx = parseFloat(o.tax_amount) || 0;
+            const serv = parseFloat(o.service_charge) || 0;
+            const tipVal = parseFloat(o.tip_amount ?? o.tip ?? 0);
+            const rawTot = parseFloat(o.total_amount) || parseFloat(o.total) || 0;
+
+            if (tx === 0 && sub > 0) {
+              if (rawTot > (sub + serv + tipVal)) {
+                tx = Math.round((rawTot - (sub + serv + tipVal) + Number.EPSILON) * 100) / 100;
+              } else if (restaurant?.enable_tax !== false) {
+                const rawTaxSetting = restaurant?.tax_rate ?? restaurant?.vat_percentage;
+                const parsedTax = rawTaxSetting !== undefined && rawTaxSetting !== null && rawTaxSetting !== '' ? parseFloat(rawTaxSetting) : 26;
+                const taxRateDecimal = parsedTax > 1 ? parsedTax / 100 : parsedTax;
+                if (taxRateDecimal > 0) {
+                  tx = Math.round(((sub + serv) * taxRateDecimal + Number.EPSILON) * 100) / 100;
+                }
+              }
+            }
+
+            const baseTot = (sub + tx + serv) > 0 ? (sub + tx + serv) : rawTot;
+            const finalTot = baseTot + tipVal;
+            const finalAmount = rawTot >= (baseTot + (tipVal > 0 ? tipVal * 0.95 : 0)) ? rawTot : finalTot;
+            return {
+              ...o,
+              id: o.id,
+              orderNumber: o.order_number || (typeof o.id === 'string' ? o.id.substring(0, 5).toUpperCase() : String(o.id || '')),
+              items: o.items || [],
+              subtotal: sub,
+              tax: tx,
+              tax_amount: tx,
+              serviceCharge: serv,
+              service_charge: serv,
+              tip: tipVal,
+              tip_amount: tipVal,
+              total: finalAmount,
+              total_amount: finalAmount,
+              status: typeof o.status === 'number' ? o.status : getStepNumber(o.status),
+              rawStatus: o.status,
+              paymentStatus: o.payment_status,
+              notes: o.notes,
+              timestamp: o.created_at || new Date(),
+              estimatedTime: 15,
+            };
+          };
 
           if (payload.eventType === 'INSERT') {
             const newOrder = payload.new;
@@ -1134,7 +1187,7 @@ const App = () => {
       const subtotal = orderItems.reduce((sum, oi) => sum + Number(oi.lineTotal || 0), 0);
 
       const rawTaxSetting = restaurant?.tax_rate ?? restaurant?.vat_percentage;
-      const taxRate = rawTaxSetting !== undefined && rawTaxSetting !== null && rawTaxSetting !== '' ? parseFloat(rawTaxSetting) : 0;
+      const taxRate = rawTaxSetting !== undefined && rawTaxSetting !== null && rawTaxSetting !== '' ? parseFloat(rawTaxSetting) : 26;
       const taxRateDecimal = taxRate > 1 ? taxRate / 100 : taxRate;
 
       const isServiceEnabled = Boolean(restaurant?.enable_service_charge || restaurant?.service_charge_enabled || restaurant?.settings?.service_charge_enabled);
@@ -1143,20 +1196,12 @@ const App = () => {
       const serviceRate = rawServiceRate > 1 ? rawServiceRate / 100 : rawServiceRate;
       const serviceAmount = isServiceEnabled ? subtotal * serviceRate : 0;
 
-      const taxMode = (restaurant?.tax_mode || restaurant?.vat_mode || 'inclusive').toLowerCase();
-      const isTaxInclusive = taxMode === 'inclusive';
-
-      let taxAmount = 0;
-      let finalTotal = subtotal + serviceAmount;
-
-      if (restaurant?.enable_tax) {
-        if (isTaxInclusive) {
-          taxAmount = subtotal - subtotal / (1 + taxRateDecimal);
-        } else {
-          taxAmount = subtotal * taxRateDecimal;
-          finalTotal += taxAmount;
-        }
-      }
+      const round2 = (num) => Math.round((Number(num || 0) + Number.EPSILON) * 100) / 100;
+      const calculatedService = isServiceEnabled ? round2(subtotal * serviceRate) : 0;
+      const isTaxEnabled = restaurant?.enable_tax !== false && taxRateDecimal > 0;
+      const taxableAmount = subtotal + calculatedService;
+      const calculatedTax = isTaxEnabled ? round2(taxableAmount * taxRateDecimal) : 0;
+      const calculatedTotal = round2(subtotal + calculatedService + calculatedTax);
 
       const notes = kitchenNotes.trim() || null;
 
@@ -1197,15 +1242,40 @@ const App = () => {
       const createdOrder = (Array.isArray(data) ? data[0] : data) || {};
       const createdId = createdOrder.id || (typeof data === 'string' ? data : `ord_${Date.now()}`);
 
+      const dbSubtotal = round2(Number(createdOrder.subtotal) > 0 ? createdOrder.subtotal : subtotal);
+      const dbService = round2(Number(createdOrder.service_charge) > 0 ? createdOrder.service_charge : calculatedService);
+      const dbTax = round2(Number(createdOrder.tax_amount) > 0 ? createdOrder.tax_amount : calculatedTax);
+      const dbTotal = round2(dbSubtotal + dbService + dbTax);
+
+      try {
+        await supabase
+          .from('orders')
+          .update({
+            subtotal: dbSubtotal,
+            service_charge: dbService,
+            tax_amount: dbTax,
+            total_amount: dbTotal,
+            total: dbTotal,
+            tax_mode: 'exclusive'
+          })
+          .eq('id', createdId);
+      } catch (syncErr) {
+        console.warn('Could not sync exact unified totals to order:', syncErr);
+      }
+
       const newOrder = {
         id: createdId,
         orderNumber: createdOrder.order_number || (typeof createdId === 'string' ? createdId.substring(0, 5).toUpperCase() : String(createdId)),
         items: orderItems,
-        subtotal: Number(createdOrder.subtotal ?? subtotal.toFixed(2)),
-        tax: Number(createdOrder.tax_amount ?? taxAmount.toFixed(2)),
-        serviceCharge: Number(createdOrder.service_charge ?? serviceAmount.toFixed(2)),
+        subtotal: dbSubtotal,
+        tax: dbTax,
+        tax_amount: dbTax,
+        serviceCharge: dbService,
+        service_charge: dbService,
         tip: 0,
-        total: Number(createdOrder.total_amount ?? finalTotal.toFixed(2)),
+        tip_amount: 0,
+        total: dbTotal,
+        total_amount: dbTotal,
         status: 0,
         notes,
         timestamp: createdOrder.created_at || new Date(),
@@ -1321,9 +1391,22 @@ const App = () => {
   );
 
   const getTotalDue = useCallback(() => {
-    const ordersTotal = orders.reduce((sum, order) => sum + (order.total || 0), 0);
-    return ordersTotal + (payment.tip || 0);
-  }, [orders, payment.tip]);
+    const rawTaxSetting = restaurant?.tax_rate ?? restaurant?.vat_percentage;
+    const parsedTax = rawTaxSetting !== undefined && rawTaxSetting !== null && rawTaxSetting !== '' ? parseFloat(rawTaxSetting) : 26;
+    const taxRateDecimal = parsedTax > 1 ? parsedTax / 100 : parsedTax;
+    const isTaxEnabled = restaurant?.enable_tax !== false && taxRateDecimal > 0;
+
+    const subtotal = orders.reduce((sum, o) => sum + Number(o.subtotal || 0), 0);
+    const service = orders.reduce((sum, o) => sum + Number(o.service_charge || o.serviceCharge || 0), 0);
+    const storedTax = orders.reduce((sum, o) => sum + Number(o.tax_amount || o.tax || 0), 0);
+    const computedTax = (isTaxEnabled && subtotal > 0) ? Math.round(((subtotal + service) * taxRateDecimal + Number.EPSILON) * 100) / 100 : 0;
+    const tax = storedTax > 0 ? storedTax : computedTax;
+
+    const rawTotal = orders.reduce((sum, o) => sum + Number(o.total_amount || o.total || 0), 0);
+    const baseTotal = (subtotal + service + tax) > 0 ? (subtotal + service + tax) : rawTotal;
+    const tip = Number(payment.tip || 0);
+    return rawTotal >= (baseTotal + (tip > 0 ? tip * 0.95 : 0)) ? rawTotal : Math.round((baseTotal + tip + Number.EPSILON) * 100) / 100;
+  }, [orders, payment.tip, restaurant]);
 
   const submitCallOnlyPayment = useCallback(async () => {
     if (!restaurant?.id || !tableNumber) return;
@@ -1338,6 +1421,9 @@ const App = () => {
       const orderIds = validOrders.map((o) => o.id);
       recordSessionOrderIds(orderIds);
 
+      let effectiveTax = 0;
+      let updatedTotal = 0;
+
       if (validOrders.length > 0) {
         // Attach the tip to the primary/first active order of the session
         const firstOrder = validOrders[0];
@@ -1348,10 +1434,25 @@ const App = () => {
         const primaryTax = Number(firstOrder.tax_amount || firstOrder.tax || 0);
         const prevTip = Number(firstOrder.tip_amount ?? firstOrder.tip ?? 0);
         const rawTotal = Number(firstOrder.total_amount || firstOrder.total || 0);
-        const primaryBase = (primarySubtotal + primaryService + primaryTax) > 0
-          ? (primarySubtotal + primaryService + primaryTax)
+
+        effectiveTax = primaryTax;
+        if (effectiveTax === 0 && primarySubtotal > 0) {
+          if (rawTotal > (primarySubtotal + primaryService + prevTip)) {
+            effectiveTax = Math.round((rawTotal - (primarySubtotal + primaryService + prevTip) + Number.EPSILON) * 100) / 100;
+          } else if (restaurant?.enable_tax !== false) {
+            const rawTaxSetting = restaurant?.tax_rate ?? restaurant?.vat_percentage;
+            const parsedTax = rawTaxSetting !== undefined && rawTaxSetting !== null && rawTaxSetting !== '' ? parseFloat(rawTaxSetting) : 26;
+            const taxRateDecimal = parsedTax > 1 ? parsedTax / 100 : parsedTax;
+            if (taxRateDecimal > 0) {
+              effectiveTax = Math.round(((primarySubtotal + primaryService) * taxRateDecimal + Number.EPSILON) * 100) / 100;
+            }
+          }
+        }
+
+        const primaryBase = (primarySubtotal + primaryService + effectiveTax) > 0
+          ? (primarySubtotal + primaryService + effectiveTax)
           : (rawTotal > prevTip ? rawTotal - prevTip : rawTotal);
-        const updatedTotal = primaryBase + tipAmount;
+        updatedTotal = Math.round((primaryBase + tipAmount + Number.EPSILON) * 100) / 100;
 
         await supabase
           .from('orders')
@@ -1360,7 +1461,9 @@ const App = () => {
             payment_method: selectedMethod,
             tip_amount: tipAmount,
             tip: tipAmount,
+            tax_amount: effectiveTax,
             total_amount: updatedTotal,
+            total: updatedTotal,
             updated_at: new Date().toISOString()
           })
           .eq('id', firstOrder.id)
@@ -1396,21 +1499,16 @@ const App = () => {
       setWaiterPaymentNotified(true);
       setOrders((prev) => prev.map((o, idx) => {
         if (idx === 0) {
-          const firstSub = Number(o.subtotal || 0);
-          const firstServ = Number(o.service_charge || o.serviceCharge || 0);
-          const firstTax = Number(o.tax_amount || o.tax || 0);
-          const rawTot = Number(o.total_amount || o.total || 0);
-          const prevT = Number(o.tip_amount ?? o.tip ?? 0);
-          const base = (firstSub + firstServ + firstTax) > 0 ? (firstSub + firstServ + firstTax) : (rawTot > prevT ? rawTot - prevT : rawTot);
-          const newTot = base + tipAmount;
           return {
             ...o,
             paymentStatus: 'requested',
             payment_status: 'requested',
+            tax: effectiveTax || Number(o.tax_amount || o.tax || 0),
+            tax_amount: effectiveTax || Number(o.tax_amount || o.tax || 0),
             tip: tipAmount,
             tip_amount: tipAmount,
-            total: newTot,
-            total_amount: newTot
+            total: updatedTotal || (Number(o.total_amount || 0) + tipAmount),
+            total_amount: updatedTotal || (Number(o.total_amount || 0) + tipAmount)
           };
         }
         return {
@@ -1542,6 +1640,9 @@ const App = () => {
         updated_at: new Date().toISOString()
       };
 
+      let effectiveTax = 0;
+      let updatedTotal = 0;
+
       if (validOrders.length > 0) {
         const firstOrder = validOrders[0];
         const restOrders = validOrders.slice(1);
@@ -1551,10 +1652,25 @@ const App = () => {
         const primaryTax = Number(firstOrder.tax_amount || firstOrder.tax || 0);
         const prevTip = Number(firstOrder.tip_amount ?? firstOrder.tip ?? 0);
         const rawTotal = Number(firstOrder.total_amount || firstOrder.total || 0);
-        const primaryBase = (primarySubtotal + primaryService + primaryTax) > 0
-          ? (primarySubtotal + primaryService + primaryTax)
+
+        effectiveTax = primaryTax;
+        if (effectiveTax === 0 && primarySubtotal > 0) {
+          if (rawTotal > (primarySubtotal + primaryService + prevTip)) {
+            effectiveTax = Math.round((rawTotal - (primarySubtotal + primaryService + prevTip) + Number.EPSILON) * 100) / 100;
+          } else if (restaurant?.enable_tax !== false) {
+            const rawTaxSetting = restaurant?.tax_rate ?? restaurant?.vat_percentage;
+            const parsedTax = rawTaxSetting !== undefined && rawTaxSetting !== null && rawTaxSetting !== '' ? parseFloat(rawTaxSetting) : 26;
+            const taxRateDecimal = parsedTax > 1 ? parsedTax / 100 : parsedTax;
+            if (taxRateDecimal > 0) {
+              effectiveTax = Math.round(((primarySubtotal + primaryService) * taxRateDecimal + Number.EPSILON) * 100) / 100;
+            }
+          }
+        }
+
+        const primaryBase = (primarySubtotal + primaryService + effectiveTax) > 0
+          ? (primarySubtotal + primaryService + effectiveTax)
           : (rawTotal > prevTip ? rawTotal - prevTip : rawTotal);
-        const updatedTotal = primaryBase + tipAmount;
+        updatedTotal = Math.round((primaryBase + tipAmount + Number.EPSILON) * 100) / 100;
 
         await supabase
           .from('orders')
@@ -1562,7 +1678,9 @@ const App = () => {
             ...updatePayload,
             tip_amount: tipAmount,
             tip: tipAmount,
-            total_amount: updatedTotal
+            tax_amount: effectiveTax,
+            total_amount: updatedTotal,
+            total: updatedTotal
           })
           .eq('id', firstOrder.id)
           .eq('restaurant_id', restaurant.id);
@@ -1600,7 +1718,28 @@ const App = () => {
       setBillCallSent(true);
       setHasActiveBillCall(true);
       setWaiterPaymentNotified(true);
-      setOrders((prev) => prev.map((o) => ({ ...o, paymentStatus: 'pending_verification', payment_status: 'pending_verification' })));
+      setOrders((prev) => prev.map((o, idx) => {
+        if (idx === 0) {
+          return {
+            ...o,
+            paymentStatus: 'pending_verification',
+            payment_status: 'pending_verification',
+            tax: effectiveTax || Number(o.tax_amount || o.tax || 0),
+            tax_amount: effectiveTax || Number(o.tax_amount || o.tax || 0),
+            tip: tipAmount,
+            tip_amount: tipAmount,
+            total: updatedTotal || (Number(o.total_amount || 0) + tipAmount),
+            total_amount: updatedTotal || (Number(o.total_amount || 0) + tipAmount)
+          };
+        }
+        return {
+          ...o,
+          paymentStatus: 'pending_verification',
+          payment_status: 'pending_verification',
+          tip: 0,
+          tip_amount: 0
+        };
+      }));
       setWaiterCalledSuccess(true);
       setTimeout(() => setWaiterCalledSuccess(false), 6000);
       setPaymentVerificationType('pending');

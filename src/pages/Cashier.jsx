@@ -403,11 +403,24 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
 
     const targetOrders = unpaidOrders.filter(o => String(o.table_number) === String(tableNo));
     const subtotal = targetOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0);
-    const tax = targetOrders.reduce((s, o) => s + Number(o.tax_amount || 0), 0);
+    let tax = targetOrders.reduce((s, o) => s + Number(o.tax_amount || 0), 0);
     const service = targetOrders.reduce((s, o) => s + Number(o.service_charge || 0), 0);
-    const baseTotal = (subtotal + tax + service) > 0 ? (subtotal + tax + service) : targetOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
     const existingTip = targetOrders.reduce((s, o) => s + (Number(o.tip_amount ?? o.tip ?? 0) || 0), 0);
     const rawTotal = targetOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+
+    if (tax === 0 && subtotal > 0) {
+      if (rawTotal > (subtotal + service + existingTip)) {
+        tax = Math.round((rawTotal - (subtotal + service + existingTip) + Number.EPSILON) * 100) / 100;
+      } else if (restaurant?.enable_tax !== false) {
+        const rawTax = parseFloat(restaurant?.tax_rate) || 26;
+        const taxRateDec = rawTax > 1 ? rawTax / 100 : rawTax;
+        if (taxRateDec > 0) {
+          tax = Math.round(((subtotal + service) * taxRateDec + Number.EPSILON) * 100) / 100;
+        }
+      }
+    }
+
+    const baseTotal = (subtotal + tax + service) > 0 ? (subtotal + tax + service) : rawTotal;
     const totalWithTip = rawTotal >= (baseTotal + (existingTip > 0 ? existingTip * 0.95 : 0))
       ? rawTotal
       : (baseTotal + existingTip);
@@ -768,13 +781,26 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   });
   const tableGroups = Object.entries(tableMap).map(([tableNo, rows]) => {
     const subtotal = Math.round((Number(rows.reduce((s, o) => s + Number(o.subtotal || 0), 0)) + Number.EPSILON) * 100) / 100;
-    const tax_amount = Math.round((Number(rows.reduce((s, o) => s + Number(o.tax_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
+    let tax_amount = Math.round((Number(rows.reduce((s, o) => s + Number(o.tax_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
     const service_charge = Math.round((Number(rows.reduce((s, o) => s + Number(o.service_charge || 0), 0)) + Number.EPSILON) * 100) / 100;
     const tip_amount = Math.round((Number(rows.reduce((s, o) => s + (Number(o.tip_amount ?? o.tip ?? 0) || 0), 0)) + Number.EPSILON) * 100) / 100;
+    const rawTotal = Math.round((Number(rows.reduce((s, o) => s + Number(o.total_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
+
+    if (tax_amount === 0 && subtotal > 0) {
+      if (rawTotal > (subtotal + service_charge + tip_amount)) {
+        tax_amount = Math.round((rawTotal - (subtotal + service_charge + tip_amount) + Number.EPSILON) * 100) / 100;
+      } else if (restaurant?.enable_tax !== false) {
+        const rawTax = parseFloat(restaurant?.tax_rate) || 26;
+        const taxRateDec = rawTax > 1 ? rawTax / 100 : rawTax;
+        if (taxRateDec > 0) {
+          tax_amount = Math.round(((subtotal + service_charge) * taxRateDec + Number.EPSILON) * 100) / 100;
+        }
+      }
+    }
+
     const baseTotal = (subtotal + tax_amount + service_charge) > 0
       ? (subtotal + tax_amount + service_charge)
-      : Math.round((Number(rows.reduce((s, o) => s + Number(o.total_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
-    const rawTotal = Math.round((Number(rows.reduce((s, o) => s + Number(o.total_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
+      : rawTotal;
     const total_amount = rawTotal >= (baseTotal + (tip_amount > 0 ? tip_amount * 0.95 : 0))
       ? rawTotal
       : Math.round((baseTotal + tip_amount + Number.EPSILON) * 100) / 100;
@@ -2570,12 +2596,9 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
   }
 
   if (isTaxEnabled) {
-    if (isInclusive) {
-      taxAmount = subtotal - (subtotal / (1 + taxRateDecimal));
-    } else {
-      taxAmount = subtotal * taxRateDecimal;
-      grandTotal += taxAmount;
-    }
+    const taxableAmount = subtotal + serviceAmount;
+    taxAmount = taxableAmount * taxRateDecimal;
+    grandTotal += taxAmount;
   }
 
   const handleRecordOrder = async () => {
