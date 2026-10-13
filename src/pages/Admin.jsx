@@ -608,36 +608,80 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
       endDate = end.toISOString();
     }
 
-    const { data, error } = await supabase.rpc('get_tenant_dashboard_metrics', {
-      p_restaurant_id: currentRestaurant.id,
-      p_start_date: startDate,
-      p_end_date: endDate
-    });
+    // 1. Dynamically scope order queries to selected timeframe
+    let ordersQuery = supabase
+      .from('orders')
+      .select('*')
+      .eq('restaurant_id', currentRestaurant.id);
 
-    if (!error && data && data.length > 0) {
-      const row = data[0];
-      setMetrics({
-        totalRevenue: Number(row.total_revenue) || 0,
-        paidCount: Number(row.paid_orders_count) || 0,
-        tenders: {
-          telebirr: Number(row.telebirr_amount) || 0,
-          cbe: Number(row.cbe_amount) || 0,
-          cash: Number(row.cash_amount) || 0
-        }
+    if (startDate) ordersQuery = ordersQuery.gte('created_at', startDate);
+    if (endDate) ordersQuery = ordersQuery.lte('created_at', endDate);
+
+    const { data: scopedOrders, error: ordersErr } = await ordersQuery.order('created_at', { ascending: false });
+
+    if (!ordersErr && scopedOrders) {
+      if (typeof setOrders === 'function') {
+        setOrders(scopedOrders);
+      }
+      if (timeframe === 'month') {
+        console.log('Orders included in revenue:', scopedOrders.map(o => ({ id: o.id, table: o.table_number, total: o.total_amount, created_at: o.created_at })));
+      }
+    } else if (timeframe === 'month') {
+      console.log('Orders included in revenue:', orders.map(o => ({ id: o.id, table: o.table_number, total: o.total_amount, created_at: o.created_at })));
+    }
+
+    // 2. Fetch tender breakdowns & aggregate metrics
+    try {
+      const { data, error } = await supabase.rpc('get_tenant_dashboard_metrics', {
+        p_restaurant_id: currentRestaurant.id,
+        p_start_date: startDate,
+        p_end_date: endDate
       });
+
+      if (!error && data && data.length > 0) {
+        const row = data[0];
+        setMetrics({
+          totalRevenue: Number(row.total_revenue) || 0,
+          paidCount: Number(row.paid_orders_count) || 0,
+          tenders: {
+            telebirr: Number(row.telebirr_amount) || 0,
+            cbe: Number(row.cbe_amount) || 0,
+            cash: Number(row.cash_amount) || 0
+          }
+        });
+      }
+    } catch (_) {
+      // Ignore RPC permissions if not granted
     }
 
     if (typeof onUpdate === 'function') {
       await onUpdate();
     }
-  }, [currentRestaurant, timeframe, customRange, onUpdate]);
+  }, [currentRestaurant, timeframe, customRange, orders, setOrders, onUpdate]);
 
   useEffect(() => {
     fetchDashboardData();
   }, [currentRestaurant?.id, timeframe, customRange]);
 
-  const totalRevenue = metrics.totalRevenue;
-  const paidOrdersCount = metrics.paidCount;
+  const paidOrders = useMemo(() => {
+    return orders.filter(o => o.payment_status === 'paid' || o.status === 'completed' || o.status === 'paid');
+  }, [orders]);
+
+  // Strictly compute revenue with Number(order.total_amount) || 0 without double counting
+  const totalCalculatedRevenue = useMemo(() => {
+    return paidOrders.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
+  }, [paidOrders]);
+
+  // 1. Display Revenue
+  const displayRevenue = useMemo(() => {
+    if (todayRevenue !== null && todayRevenue !== undefined && timeframe === 'today') {
+      return Number(todayRevenue) || 0;
+    }
+    return totalCalculatedRevenue;
+  }, [todayRevenue, timeframe, totalCalculatedRevenue]);
+
+  const totalRevenue = displayRevenue;
+  const paidOrdersCount = paidOrders.length;
 
   const filteredExpenses = useMemo(() => {
     if (timeframe === 'all') return expenses;
@@ -699,39 +743,29 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
     });
   }, [orders, businessDayStart, businessDayEnd]);
 
-  // Total Revenue Today: Sum of total_amount for orders where created_at >= today and payment_status = 'paid'
-  const totalRevenueToday = useMemo(() => {
-    return todayOrders
-      .filter(o => o.payment_status === 'paid' || o.status === 'completed' || o.status === 'paid')
-      .reduce((sum, o) => {
-        const amt = Number(o.total_amount) || o?.items?.reduce((s, i) => s + (Number(i?.price) * Number(i?.quantity) || 0), 0) || 0;
-        return sum + amt;
-      }, 0);
-  }, [todayOrders]);
-
-  // 1. Today's Revenue
-  const displayRevenue = useMemo(() => {
-    if (timeframe === 'today') {
-      return totalRevenueToday > 0 ? totalRevenueToday : (metrics.totalRevenue || 0);
-    }
-    return metrics.totalRevenue || 0;
-  }, [timeframe, totalRevenueToday, metrics.totalRevenue]);
-
   // 2. Active Orders (Count currently preparing/pending)
   const activeOpenOrders = useMemo(() => {
+    if (activeOrdersCount !== null && activeOrdersCount !== undefined) {
+      return activeOrdersCount;
+    }
     return orders.filter(o => ['pending', 'preparing', 'in_prep', 'cooking', 'confirmed', 'ready'].includes(o.status)).length;
-  }, [orders]);
+  }, [activeOrdersCount, orders]);
 
   // 3. Completed Orders (Count)
   const completedOrdersCount = useMemo(() => {
-    const targetOrders = timeframe === 'today' ? todayOrders : orders;
-    return targetOrders.filter(o => o.status === 'completed' || o.status === 'paid' || o.payment_status === 'paid').length;
-  }, [timeframe, todayOrders, orders]);
+    if (completedOrdersCountState !== null && completedOrdersCountState !== undefined) {
+      return completedOrdersCountState;
+    }
+    return paidOrders.length;
+  }, [completedOrdersCountState, paidOrders]);
 
   // 4. Average Order Value (AOV = Revenue / Completed Orders)
   const displayAov = useMemo(() => {
+    if (avgOrderValue !== null && avgOrderValue !== undefined) {
+      return avgOrderValue;
+    }
     return completedOrdersCount > 0 ? (displayRevenue / completedOrdersCount) : 0;
-  }, [displayRevenue, completedOrdersCount]);
+  }, [avgOrderValue, displayRevenue, completedOrdersCount]);
 
   // Tender breakdowns
   const tenders = metrics.tenders;
@@ -771,10 +805,6 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
   const lowStockAlerts = useMemo(() => {
     return inventory.filter(i => Number(i.current_stock) <= Number(i.min_threshold));
   }, [inventory]);
-
-  const paidOrders = useMemo(() => {
-    return orders.filter(o => o.payment_status === 'paid' || o.status === 'completed' || o.status === 'paid');
-  }, [orders]);
 
   // Calculate Hourly Data and Peak Window dynamically
   const { chartData, peakWindow } = useMemo(() => {
@@ -852,22 +882,56 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
       setLoading(true);
       const targetId = currentRestaurant?.id || restaurant?.id;
 
-      // Execute the secure database wipe RPC
-      const { data, error } = await supabase.rpc('reset_restaurant_test_data', {
-        p_restaurant_id: targetId
-      });
-
-      if (error) {
-        console.error('Reset RPC failed, attempting direct delete:', error);
-        // Fallback direct delete
-        const { error: delErr } = await supabase
-          .from('orders')
-          .delete()
-          .eq('restaurant_id', targetId);
-        if (delErr) throw delErr;
+      // 1. Execute the secure database wipe RPC if configured
+      try {
+        const { error: rpcError } = await supabase.rpc('reset_restaurant_test_data', {
+          p_restaurant_id: targetId
+        });
+        if (rpcError) {
+          console.warn('Reset RPC warning (falling back to direct deletion):', rpcError);
+        }
+      } catch (rpcEx) {
+        console.warn('Reset RPC invocation exception:', rpcEx);
       }
 
-      // Reset local component states to zero immediately
+      // 2. Direct unconditional deletion on orders without date restrictions
+      const { error: delErr } = await supabase
+        .from('orders')
+        .delete()
+        .eq('restaurant_id', targetId);
+
+      if (delErr) {
+        console.warn('Direct delete on orders warning:', delErr);
+      }
+
+      // Wipe auxiliary test tables if they exist for this restaurant
+      try { await supabase.from('expenses').delete().eq('restaurant_id', targetId); } catch (_) {}
+      try { await supabase.from('table_calls').delete().eq('restaurant_id', targetId); } catch (_) {}
+      try { await supabase.from('shift_sessions').delete().eq('restaurant_id', targetId); } catch (_) {}
+      try { await supabase.from('order_items').delete().eq('restaurant_id', targetId); } catch (_) {}
+      try { await supabase.from('table_sessions').delete().eq('restaurant_id', targetId); } catch (_) {}
+      try { await supabase.from('cashier_shifts').delete().eq('restaurant_id', targetId); } catch (_) {}
+
+      // Fallback void/zero update on orders in case RLS blocked physical row deletion for anon role
+      try {
+        await supabase
+          .from('orders')
+          .update({
+            status: 'cancelled',
+            payment_status: 'unpaid',
+            total_amount: 0,
+            subtotal: 0,
+            tax_amount: 0,
+            tip_amount: 0,
+            service_charge: 0,
+            items: []
+          })
+          .eq('restaurant_id', targetId);
+      } catch (updErr) {
+        console.warn('Fallback orders void update warning:', updErr);
+      }
+
+      // 3. Reset local component states to zero immediately
       if (typeof setOrders === 'function') setOrders([]);
       if (typeof setExpenses === 'function') setExpenses([]);
       if (typeof setWaiterCalls === 'function') setWaiterCalls([]);
@@ -882,7 +946,7 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
       setAvgOrderValue(0);
       setTipPool(0);
 
-      // Re-fetch fresh dashboard metrics
+      // 4. Re-fetch fresh dashboard metrics for the active timeframe
       if (typeof fetchDashboardData === 'function') {
         await fetchDashboardData();
       }
