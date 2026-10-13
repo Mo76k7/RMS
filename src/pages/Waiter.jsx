@@ -524,10 +524,9 @@ export default function Waiter() {
       const baseBillTotal = round2(combinedSubtotal + combinedService + combinedTax) || rawSum;
       const finalPayableTotal = round2(baseBillTotal + numTip);
 
-      const paymentStatusValue = isDigital ? 'pending_verification' : 'paid';
-
       const baseUpdatePayload = {
-        payment_status: paymentStatusValue,
+        payment_status: 'pending_verification',
+        verification_status: 'pending',
         payment_method: finalPaymentMethod,
         receipt_url: finalReceiptUrl,
         payment_reference: paymentRef || null,
@@ -614,7 +613,7 @@ export default function Waiter() {
       }));
 
       if (isCash) {
-        setSuccessToast(lang === 'am' ? 'ጥሬ ገንዘብ ተቀብለዋል - ክፍያው ተጠናቋል!' : 'Cash received - table settled!');
+        setSuccessToast(lang === 'am' ? 'የጥሬ ገንዘብ ክፍያ ተልኳል — የካሸር ማረጋገጫ ይጠብቃል' : 'Cash payment submitted — awaiting cashier handoff & verification.');
       } else {
         setSuccessToast(lang === 'am' ? 'ደረሰኝ ወደ ካሸር ተልኳል' : 'Receipt submitted to Cashier for verification.');
       }
@@ -2169,7 +2168,7 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                   )}
                   {isProcessing
                     ? (lang === 'am' ? 'በማስቀመጥ ላይ...' : 'Processing...')
-                    : (!(selectedMethodObj?.isCash ?? (paymentMethod === 'cash' || paymentMethod === 'card')) ? (lang === 'am' ? 'ወደ ካሸር ላክ' : 'Submit to Cashier') : (lang === 'am' ? 'አረጋግጥ' : 'Confirm Cash'))
+                    : (!(selectedMethodObj?.isCash ?? (paymentMethod === 'cash' || paymentMethod === 'card')) ? (lang === 'am' ? 'ወደ ካሸር ላክ' : 'Submit to Cashier') : (lang === 'am' ? 'ጥሬ ገንዘብ ወደ ካሸር ላክ' : 'Submit Cash to Cashier'))
                   }
                 </button>
               </div>
