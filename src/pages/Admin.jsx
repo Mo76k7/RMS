@@ -3433,6 +3433,14 @@ function StaffSection({ restaurant, staffList = [], onUpdate, lang, showToast })
 // SECTION 5: FINANCES (CASH FLOW LEDGER & RECONCILIATION)
 // =============================================================================
 function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lang, showToast }) {
+  const [timeFilter, setTimeFilter] = useState('today'); // 'today' | 'week' | 'month' | 'custom'
+  const [startDate, setStartDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [endDate, setEndDate] = useState(() => new Date().toISOString().split('T')[0]);
+
+  const [scopedOrders, setScopedOrders] = useState(null);
+  const [scopedExpenses, setScopedExpenses] = useState(null);
+  const [loadingScoped, setLoadingScoped] = useState(false);
+
   const [ledgerFilter, setLedgerFilter] = useState('all'); // 'all' | 'expense' | 'income'
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [isInflowModalOpen, setIsInflowModalOpen] = useState(false);
@@ -3455,8 +3463,111 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
   // Cash drawer audit states
   const [countedCash, setCountedCash] = useState('');
 
-  // Collections calculation from orders
-  const paidOrders = useMemo(() => orders.filter(o => o.payment_status === 'paid'), [orders]);
+  // Calculate active time range boundaries
+  const { rangeStartISO, rangeEndISO, startBound, endBound } = useMemo(() => {
+    const now = new Date();
+    let start = new Date(now);
+    let end = new Date(now);
+
+    if (timeFilter === 'today') {
+      start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+      end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    } else if (timeFilter === 'week') {
+      const day = now.getDay();
+      const diffToMonday = day === 0 ? -6 : 1 - day;
+      start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday, 0, 0, 0, 0);
+      end = new Date();
+    } else if (timeFilter === 'month') {
+      start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+      end = new Date();
+    } else if (timeFilter === 'custom') {
+      if (startDate) {
+        const [sy, sm, sd] = startDate.split('-').map(Number);
+        start = new Date(sy, sm - 1, sd, 0, 0, 0, 0);
+      } else {
+        start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+      }
+      if (endDate) {
+        const [ey, em, ed] = endDate.split('-').map(Number);
+        end = new Date(ey, em - 1, ed, 23, 59, 59, 999);
+      } else {
+        end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+      }
+    }
+
+    return {
+      rangeStartISO: start.toISOString(),
+      rangeEndISO: end.toISOString(),
+      startBound: start,
+      endBound: end
+    };
+  }, [timeFilter, startDate, endDate]);
+
+  // Dynamically query orders and expenses/ledger entries within range
+  const fetchScopedFinances = useCallback(async () => {
+    if (!restaurant?.id) return;
+    setLoadingScoped(true);
+    try {
+      let ordersQuery = supabase
+        .from('orders')
+        .select('id, total_amount, tip_amount, tip, tax_amount, service_charge, payment_status, payment_method, status, items, created_at, settled_at')
+        .eq('restaurant_id', restaurant.id)
+        .in('payment_status', ['paid', 'completed'])
+        .gte('settled_at', rangeStartISO)
+        .lte('settled_at', rangeEndISO);
+
+      const { data: settledOrdersData, error: settledErr } = await ordersQuery;
+
+      let finalOrders = settledOrdersData;
+      // Fallback if settled_at column doesn't exist or orders don't populate settled_at
+      if (settledErr || !settledOrdersData || settledOrdersData.length === 0) {
+        const { data: fallbackOrders } = await supabase
+          .from('orders')
+          .select('*')
+          .eq('restaurant_id', restaurant.id)
+          .gte('created_at', rangeStartISO)
+          .lte('created_at', rangeEndISO);
+
+        if (fallbackOrders) {
+          finalOrders = fallbackOrders.filter(
+            o => o.payment_status === 'paid' || o.payment_status === 'completed' || o.status === 'paid' || o.status === 'completed'
+          );
+        }
+      }
+
+      const { data: expData } = await supabase
+        .from('expenses')
+        .select('*')
+        .eq('restaurant_id', restaurant.id)
+        .gte('created_at', rangeStartISO)
+        .lte('created_at', rangeEndISO)
+        .order('created_at', { ascending: false });
+
+      if (finalOrders) setScopedOrders(finalOrders);
+      if (expData) setScopedExpenses(expData);
+    } catch (err) {
+      console.warn('Error fetching scoped finance data:', err);
+    } finally {
+      setLoadingScoped(false);
+    }
+  }, [restaurant?.id, rangeStartISO, rangeEndISO]);
+
+  useEffect(() => {
+    fetchScopedFinances();
+  }, [fetchScopedFinances, orders, expenses]);
+
+  // Collections calculation from orders within active range
+  const paidOrders = useMemo(() => {
+    if (scopedOrders !== null) return scopedOrders;
+    return orders.filter(o => {
+      const isPaid = o.payment_status === 'paid' || o.payment_status === 'completed' || o.status === 'paid' || o.status === 'completed';
+      if (!isPaid) return false;
+      const ts = o.settled_at || o.created_at;
+      if (!ts) return true;
+      const d = new Date(ts);
+      return d >= startBound && d <= endBound;
+    });
+  }, [scopedOrders, orders, startBound, endBound]);
 
   const totalCollections = useMemo(() => {
     return paidOrders.reduce((sum, o) => {
@@ -3465,18 +3576,14 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
     }, 0);
   }, [paidOrders]);
 
-  const cutoff = restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || "04:00";
-  const { startIso, endIso } = getBusinessDayRange(cutoff);
-  const startDay = useMemo(() => new Date(startIso), [startIso]);
-  const endDay = useMemo(() => new Date(endIso), [endIso]);
-
   const businessDayExpenses = useMemo(() => {
+    if (scopedExpenses !== null) return scopedExpenses;
     return expenses.filter(e => {
       if (!e.created_at && !e.date) return true;
       const d = new Date(e.created_at || e.date);
-      return d >= startDay && d <= endDay;
+      return d >= startBound && d <= endBound;
     });
-  }, [expenses, startDay, endDay]);
+  }, [scopedExpenses, expenses, startBound, endBound]);
 
   // Expenses & Inflows separated
   const { totalExpenses, totalInflows } = useMemo(() => {
@@ -3497,48 +3604,12 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
   const totalRevenue = totalCollections;
   const netProfit = totalRevenue - totalExpenses;
 
-  const calculateTipPool = useCallback((ordersList) => {
-    return (ordersList || [])
-      .filter(order => order.payment_status === 'paid' || order.status === 'completed')
-      .reduce((sum, order) => {
-        const tip = Number(order.tip_amount ?? order.tip ?? 0);
-        return sum + (isNaN(tip) ? 0 : tip);
-      }, 0);
-  }, []);
-
-  const [directTips, setDirectTips] = useState(null);
-
-  useEffect(() => {
-    if (!restaurant?.id) return;
-    const fetchPaidTips = async () => {
-      try {
-        const { data: paidOrdersData } = await supabase
-          .from('orders')
-          .select('tip_amount, tip, total_amount, payment_status, status, created_at')
-          .eq('restaurant_id', restaurant.id)
-          .eq('payment_status', 'paid');
-
-        if (paidOrdersData) {
-          const totalFromDb = (paidOrdersData || []).reduce((acc, curr) => {
-            const tip = Number(curr.tip_amount ?? curr.tip ?? 0);
-            return acc + (isNaN(tip) ? 0 : tip);
-          }, 0);
-          setDirectTips(totalFromDb);
-        }
-      } catch (err) {
-        console.warn('Could not fetch direct paid tips:', err);
-      }
-    };
-    fetchPaidTips();
-  }, [restaurant?.id, orders]);
-
   const totalTips = useMemo(() => {
-    const fromProps = calculateTipPool(orders);
-    if (directTips !== null && directTips > 0) {
-      return Math.max(fromProps, directTips);
-    }
-    return fromProps;
-  }, [orders, calculateTipPool, directTips]);
+    return (paidOrders || []).reduce((sum, order) => {
+      const tip = Number(order.tip_amount ?? order.tip ?? 0);
+      return sum + (isNaN(tip) ? 0 : tip);
+    }, 0);
+  }, [paidOrders]);
 
   // Tender breakdowns
   const tenders = useMemo(() => {
@@ -3605,6 +3676,7 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
     setExpReceipt('');
     setIsExpenseModalOpen(false);
     onUpdate();
+    fetchScopedFinances();
   };
 
   // Save Inflow (Recorded into expenses table with category 'Inflow / Float')
@@ -3625,6 +3697,7 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
     setInflowAmount('');
     setIsInflowModalOpen(false);
     onUpdate();
+    fetchScopedFinances();
   };
 
   const handleDeleteLedgerItem = async (id) => {
@@ -3632,6 +3705,7 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
     await supabase.from('expenses').delete().eq('id', id).eq('restaurant_id', restaurant.id);
     showToast(lang === 'am' ? 'መዝገብ ተሰርዟል' : 'Record deleted');
     onUpdate();
+    fetchScopedFinances();
   };
 
   // Filter ledger records
@@ -3645,6 +3719,82 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
 
   return (
     <div className="space-y-4">
+      {/* TIME RANGE FILTER SELECTOR UI */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center space-x-1.5 bg-gray-100 p-1 rounded-2xl text-xs font-bold overflow-x-auto no-scrollbar w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => setTimeFilter('today')}
+              className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-xl transition-all whitespace-nowrap ${
+                timeFilter === 'today' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'
+              }`}
+            >
+              {lang === 'am' ? 'ዛሬ' : 'Today'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTimeFilter('week')}
+              className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-xl transition-all whitespace-nowrap ${
+                timeFilter === 'week' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'
+              }`}
+            >
+              {lang === 'am' ? 'በዚህ ሳምንት' : 'This Week'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTimeFilter('month')}
+              className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-xl transition-all whitespace-nowrap ${
+                timeFilter === 'month' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'
+              }`}
+            >
+              {lang === 'am' ? 'በዚህ ወር' : 'This Month'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTimeFilter('custom')}
+              className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-xl transition-all flex items-center justify-center gap-1 whitespace-nowrap ${
+                timeFilter === 'custom' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>{lang === 'am' ? 'ብጁ' : 'Custom'}</span>
+            </button>
+          </div>
+          {loadingScoped && (
+            <Loader2 className="w-4 h-4 text-orange-500 animate-spin shrink-0" />
+          )}
+        </div>
+
+        {/* Custom Date Range Picker */}
+        {timeFilter === 'custom' && (
+          <div className="bg-white border border-gray-200/80 rounded-2xl p-3 shadow-2xs grid grid-cols-2 gap-3 animate-in fade-in duration-150">
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+                {lang === 'am' ? 'መጀመሪያ ቀን' : 'Start Date'}
+              </label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={e => setStartDate(e.target.value)}
+                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-orange-500"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+                {lang === 'am' ? 'መጨረሻ ቀን' : 'End Date'}
+              </label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={e => setEndDate(e.target.value)}
+                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-orange-500"
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* NET OPERATING CASH FLOW HERO CARD */}
       <div className="bg-white border border-gray-100 rounded-3xl p-5 shadow-sm">
         <div className="flex items-center justify-between">

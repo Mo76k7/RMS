@@ -8,7 +8,7 @@ import {
   Landmark, Lock, Receipt, Smartphone, Check, 
   Plus, Minus, MessageSquare, PlusCircle, ZoomIn, Copy,
   Upload, Utensils, CheckCircle, Volume2, VolumeX,
-  AlertTriangle, DollarSign, Key, RefreshCw
+  AlertTriangle, DollarSign, Key, RefreshCw, Trash2
 } from 'lucide-react';
 import StaffPinAuth from '../components/StaffPinAuth';
 import { copyTextToClipboard } from '../utils/clipboard';
@@ -60,6 +60,35 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   
   const [verifySubTab, setVerifySubTab] = useState('pending'); // 'pending' | 'history'
   const [searchQuery, setSearchQuery] = useState('');
+
+  const [showClearConfirmModal, setShowClearConfirmModal] = useState(false);
+  const [clearedHistoryBefore, setClearedHistoryBefore] = useState(() => {
+    if (typeof window !== 'undefined' && restaurant?.id) {
+      return localStorage.getItem(`cashier_cleared_history_before_${restaurant.id}`) || null;
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    if (restaurant?.id && typeof window !== 'undefined') {
+      const saved = localStorage.getItem(`cashier_cleared_history_before_${restaurant.id}`);
+      if (saved) setClearedHistoryBefore(saved);
+    }
+  }, [restaurant?.id]);
+
+  const handleConfirmClearHistory = () => {
+    const nowIso = new Date().toISOString();
+    setClearedHistoryBefore(nowIso);
+    if (restaurant?.id) {
+      try {
+        localStorage.setItem(`cashier_cleared_history_before_${restaurant.id}`, nowIso);
+      } catch (e) {
+        console.warn('Could not save cleared history timestamp to localStorage', e);
+      }
+    }
+    setVerifiedHistoryOrders([]);
+    setShowClearConfirmModal(false);
+  };
 
   // Persistent Sound Toggle State
   const [soundEnabled, setSoundEnabled] = useState(() => {
@@ -258,9 +287,12 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         setUnpaidOrders(data.filter(o => o.payment_status === 'unpaid' || o.payment_status === 'requested'));
         setVerifyOrders(data.filter(o => o.payment_status === 'pending_verification' || o.payment_status === 'verifying'));
         
+        const storageKey = restaurant?.id ? `cashier_cleared_history_before_${restaurant.id}` : null;
+        const savedClearedBefore = storageKey ? localStorage.getItem(storageKey) : null;
         const verifiedHistory = data.filter(o => 
           o.payment_status === 'paid' && 
-          (o.verification_status === 'verified' || o.receipt_url || o.payment_reference)
+          (o.verification_status === 'verified' || o.receipt_url || o.payment_reference) &&
+          (!savedClearedBefore || new Date(o.settled_at || o.created_at) > new Date(savedClearedBefore))
         ).sort((a, b) => new Date(b.settled_at || 0) - new Date(a.settled_at || 0));
         setVerifiedHistoryOrders(verifiedHistory);
 
@@ -783,6 +815,9 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
 
   const verifiedHistoryMap = {};
   verifiedHistoryOrders.forEach(o => {
+    if (clearedHistoryBefore && new Date(o.settled_at || o.created_at) <= new Date(clearedHistoryBefore)) {
+      return;
+    }
     const key = `${o.table_number}_${o.settled_at || 'unknown'}`;
     if (!verifiedHistoryMap[key]) verifiedHistoryMap[key] = [];
     verifiedHistoryMap[key].push(o);
@@ -1170,6 +1205,11 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                 }`}
               >
                 {lang === 'am' ? 'የተረጋገጡ' : 'Verified History'}
+                {verifiedHistoryGroups.length > 0 && (
+                  <span className="bg-green-100 text-green-700 px-2 py-0.5 rounded-md text-[10px]">
+                    {verifiedHistoryGroups.length}
+                  </span>
+                )}
               </button>
             </div>
 
@@ -1326,6 +1366,22 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
 
           {verifySubTab === 'history' && (
             <>
+              {/* Top control bar with count and Clear button */}
+              <div className="flex items-center justify-between px-1 mb-2">
+                <span className="text-xs font-bold text-gray-500">
+                  {lang === 'am' ? 'የተረጋገጡ ክፍያዎች' : 'Verified Settlements'}{' '}
+                  {verifiedHistoryGroups.length > 0 && <span className="text-gray-400 font-semibold">({verifiedHistoryGroups.length})</span>}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowClearConfirmModal(true)}
+                  disabled={verifiedHistoryGroups.length === 0}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-xl border border-stone-300 bg-white text-stone-600 hover:bg-stone-50 hover:text-stone-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 shadow-sm"
+                >
+                  <span>{lang === 'am' ? 'አጽዳ' : 'Clear'}</span>
+                </button>
+              </div>
+
               {verifiedHistoryGroups.length === 0 ? getEmptyState(lang === 'am' ? 'ምንም የተረጋገጠ ታሪክ የለም' : 'No verified history today', CheckSquare) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {verifiedHistoryGroups.map(group => {
@@ -1833,6 +1889,47 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       )}
 
 
+
+      {/* ── Clear Verified History Confirmation Modal ── */}
+      {showClearConfirmModal && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[4px] animate-[toastIn_0.25s_ease-out]" 
+          onClick={() => setShowClearConfirmModal(false)}
+        >
+          <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl animate-[slideUp_0.25s_ease-out]" onClick={e => e.stopPropagation()}>
+            <div className="w-12 h-12 bg-stone-100 rounded-2xl flex items-center justify-center text-stone-600 mb-4 mx-auto">
+              <Trash2 className="w-6 h-6 text-stone-600" />
+            </div>
+            
+            <h3 className="text-lg font-black text-center text-gray-900 mb-2">
+              {lang === 'am' ? 'የተረጋገጡ ታሪኮችን አጽዳ?' : 'Clear Verified History?'}
+            </h3>
+            
+            <p className="text-xs text-gray-500 text-center leading-relaxed mb-6">
+              {lang === 'am' 
+                ? 'ይህ በካሸር ሰሌዳ ላይ ያሉትን የተረጋገጡ ካርዶች ያጸዳል። በመዝገብ ውስጥ የተቀመጡ የሂሳብ መረጃዎች አይነኩም።' 
+                : 'This will dismiss the current verified history cards from your terminal display. Settled financial records in the ledger remain safe.'}
+            </p>
+
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setShowClearConfirmModal(false)}
+                className="flex-1 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-extrabold rounded-2xl text-xs uppercase tracking-wider transition-colors active:scale-95"
+              >
+                {lang === 'am' ? 'ሰርዝ' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmClearHistory}
+                className="flex-1 py-3 bg-stone-900 hover:bg-stone-800 text-white font-extrabold rounded-2xl text-xs uppercase tracking-wider transition-colors shadow-md active:scale-95"
+              >
+                {lang === 'am' ? 'አጽዳ' : 'Confirm Clear'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Shift Summary Drawer Modal ── */}
       {showShiftModal && (
