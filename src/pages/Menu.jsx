@@ -1394,7 +1394,33 @@ const App = () => {
       setBillCallSent(true);
       setHasActiveBillCall(true);
       setWaiterPaymentNotified(true);
-      setOrders((prev) => prev.map((o) => ({ ...o, paymentStatus: 'requested', payment_status: 'requested' })));
+      setOrders((prev) => prev.map((o, idx) => {
+        if (idx === 0) {
+          const firstSub = Number(o.subtotal || 0);
+          const firstServ = Number(o.service_charge || o.serviceCharge || 0);
+          const firstTax = Number(o.tax_amount || o.tax || 0);
+          const rawTot = Number(o.total_amount || o.total || 0);
+          const prevT = Number(o.tip_amount ?? o.tip ?? 0);
+          const base = (firstSub + firstServ + firstTax) > 0 ? (firstSub + firstServ + firstTax) : (rawTot > prevT ? rawTot - prevT : rawTot);
+          const newTot = base + tipAmount;
+          return {
+            ...o,
+            paymentStatus: 'requested',
+            payment_status: 'requested',
+            tip: tipAmount,
+            tip_amount: tipAmount,
+            total: newTot,
+            total_amount: newTot
+          };
+        }
+        return {
+          ...o,
+          paymentStatus: 'requested',
+          payment_status: 'requested',
+          tip: 0,
+          tip_amount: 0
+        };
+      }));
       setWaiterCalledSuccess(true);
       setTimeout(() => setWaiterCalledSuccess(false), 6000);
       showToast?.(

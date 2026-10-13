@@ -402,13 +402,26 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     const currentStaff = overrideStaff || staff;
 
     const targetOrders = unpaidOrders.filter(o => String(o.table_number) === String(tableNo));
-    const tableTotal = targetOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+    const subtotal = targetOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0);
+    const tax = targetOrders.reduce((s, o) => s + Number(o.tax_amount || 0), 0);
+    const service = targetOrders.reduce((s, o) => s + Number(o.service_charge || 0), 0);
+    const baseTotal = (subtotal + tax + service) > 0 ? (subtotal + tax + service) : targetOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+    const existingTip = targetOrders.reduce((s, o) => s + (Number(o.tip_amount ?? o.tip ?? 0) || 0), 0);
+    const rawTotal = targetOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+    const totalWithTip = rawTotal >= (baseTotal + (existingTip > 0 ? existingTip * 0.95 : 0))
+      ? rawTotal
+      : (baseTotal + existingTip);
+
+    const effectiveAmount = paymentAmountInput ? Number(paymentAmountInput) : totalWithTip;
+    const effectiveTip = selectedTableTip !== '' && selectedTableTip !== null && selectedTableTip !== undefined
+      ? Number(selectedTableTip)
+      : existingTip;
 
     const { data, error } = await supabase.rpc('record_table_payment', {
       p_restaurant_id: restaurant.id,
       p_table_number: String(tableNo),
-      p_amount: Number(paymentAmountInput || tableTotal),
-      p_tip_amount: Number(selectedTableTip || 0),
+      p_amount: effectiveAmount,
+      p_tip_amount: effectiveTip,
       p_payment_method: finalPaymentMethod,
       p_transaction_reference: transactionReferenceInput || null,
       p_proof_url: proofUrlInput || null,
@@ -753,18 +766,43 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     if (!tableMap[t]) tableMap[t] = [];
     tableMap[t].push(o);
   });
-  const tableGroups = Object.entries(tableMap).map(([tableNo, rows]) => ({
-    tableNo,
-    orders: rows,
-    items: rows.flatMap(o => o.items || []),
-    subtotal: Math.round((Number(rows.reduce((s, o) => s + Number(o.subtotal || 0), 0)) + Number.EPSILON) * 100) / 100,
-    tax_amount: Math.round((Number(rows.reduce((s, o) => s + Number(o.tax_amount || 0), 0)) + Number.EPSILON) * 100) / 100,
-    service_charge: Math.round((Number(rows.reduce((s, o) => s + Number(o.service_charge || 0), 0)) + Number.EPSILON) * 100) / 100,
-    total_amount: Math.round((Number(rows.reduce((s, o) => s + Number(o.total_amount || 0), 0)) + Number.EPSILON) * 100) / 100,
-    payment_status: rows.some(o => o.payment_status === 'requested') ? 'requested' : 'unpaid',
-    roundCount: rows.length,
-    latestAt: rows[0]?.created_at,
-  }));
+  const tableGroups = Object.entries(tableMap).map(([tableNo, rows]) => {
+    const subtotal = Math.round((Number(rows.reduce((s, o) => s + Number(o.subtotal || 0), 0)) + Number.EPSILON) * 100) / 100;
+    const tax_amount = Math.round((Number(rows.reduce((s, o) => s + Number(o.tax_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
+    const service_charge = Math.round((Number(rows.reduce((s, o) => s + Number(o.service_charge || 0), 0)) + Number.EPSILON) * 100) / 100;
+    const tip_amount = Math.round((Number(rows.reduce((s, o) => s + (Number(o.tip_amount ?? o.tip ?? 0) || 0), 0)) + Number.EPSILON) * 100) / 100;
+    const baseTotal = (subtotal + tax_amount + service_charge) > 0
+      ? (subtotal + tax_amount + service_charge)
+      : Math.round((Number(rows.reduce((s, o) => s + Number(o.total_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
+    const rawTotal = Math.round((Number(rows.reduce((s, o) => s + Number(o.total_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
+    const total_amount = rawTotal >= (baseTotal + (tip_amount > 0 ? tip_amount * 0.95 : 0))
+      ? rawTotal
+      : Math.round((baseTotal + tip_amount + Number.EPSILON) * 100) / 100;
+
+    return {
+      tableNo,
+      orders: rows,
+      items: rows.flatMap(o => o.items || []),
+      subtotal,
+      tax_amount,
+      service_charge,
+      tip_amount,
+      total_amount,
+      payment_status: rows.some(o => o.payment_status === 'requested') ? 'requested' : 'unpaid',
+      roundCount: rows.length,
+      latestAt: rows[0]?.created_at,
+    };
+  });
+
+  const handleOpenPaySplit = (group) => {
+    const tip = Number(group.tip_amount || 0);
+    const total = Number(group.total_amount || 0);
+    setPaymentAmountInput(total > 0 ? total.toFixed(2) : '');
+    setSelectedTableTip(tip > 0 ? String(tip) : '');
+    setTransactionReferenceInput('');
+    setProofUrlInput('');
+    setShowDigitalModal(group.tableNo);
+  };
 
   // Build consolidated verification table cards
   const verifyTableMap = {};
@@ -1171,7 +1209,14 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                     </div>
 
                     <div className="flex justify-between items-center py-3 border-t border-border-tint mb-4">
-                      <span className="font-bold text-text-muted">{lang === 'am' ? 'አጠቃላይ ድምር' : 'Grand Total'}</span>
+                      <div className="flex flex-col">
+                        <span className="font-bold text-text-muted">{lang === 'am' ? 'አጠቃላይ ድምር' : 'Grand Total'}</span>
+                        {group.tip_amount > 0 && (
+                          <span className="text-[11px] font-semibold text-emerald-600">
+                            ({lang === 'am' ? 'ጉርሻ ጨምሮ' : 'Includes Tip'}: +{group.tip_amount.toFixed(2)} Br)
+                          </span>
+                        )}
+                      </div>
                       <span className="font-extrabold text-brand-primary text-xl">{group.total_amount.toFixed(2)} Br</span>
                     </div>
 
@@ -1179,7 +1224,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                       <button onClick={() => handleSettleTable(group.tableNo, 'cash')} disabled={isSettling} className="py-3.5 bg-gray-900 text-white font-bold rounded-[16px] shadow-md hover:bg-black transition active:scale-95 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
                         {lang === 'am' ? 'ሙሉ ጥሬ ገንዘብ' : 'Full Cash'}
                       </button>
-                      <button onClick={() => setShowDigitalModal(group.tableNo)} disabled={isSettling} className="py-3.5 bg-brand-primary text-white font-bold rounded-[16px] shadow-md hover:bg-orange-700 transition active:scale-95 text-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                      <button onClick={() => handleOpenPaySplit(group)} disabled={isSettling} className="py-3.5 bg-brand-primary text-white font-bold rounded-[16px] shadow-md hover:bg-orange-700 transition active:scale-95 text-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
                         <Smartphone className="w-4 h-4" />
                         {lang === 'am' ? 'ክፍያ/Split' : 'Pay / Split'}
                       </button>

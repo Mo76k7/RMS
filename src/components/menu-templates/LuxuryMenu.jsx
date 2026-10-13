@@ -98,17 +98,63 @@ const LuxuryMenu = ({
       const publicUrl = publicUrlData?.publicUrl || '';
       const selectedMethod = payment.method;
 
-      const orderIds = (orders || []).map((o) => o.id).filter(Boolean);
-      if (orderIds.length > 0) {
+      const validOrders = (orders || []).filter(o => 
+        Array.isArray(o.items) && o.items.length > 0 && Number(o.total || o.total_amount) > 0
+      );
+      const activeOrderIds = validOrders.length > 0 ? validOrders.map(o => o.id) : (orders || []).map((o) => o.id).filter(Boolean);
+      const tipAmount = Number(payment?.tip || 0);
+
+      if (validOrders.length > 0) {
+        const firstOrder = validOrders[0];
+        const restOrders = validOrders.slice(1);
+        const firstSub = Number(firstOrder.subtotal || 0);
+        const firstServ = Number(firstOrder.service_charge || firstOrder.serviceCharge || 0);
+        const firstTax = Number(firstOrder.tax_amount || firstOrder.tax || 0);
+        const prevTip = Number(firstOrder.tip_amount ?? firstOrder.tip ?? 0);
+        const rawTot = Number(firstOrder.total_amount || firstOrder.total || 0);
+        const firstBase = (firstSub + firstServ + firstTax) > 0 ? (firstSub + firstServ + firstTax) : (rawTot > prevTip ? rawTot - prevTip : rawTot);
+
         const { error: updateErr } = await supabase
           .from('orders')
           .update({
             payment_status: 'pending_verification',
             payment_method: selectedMethod,
             receipt_url: publicUrl,
+            tip_amount: tipAmount,
+            tip: tipAmount,
+            total_amount: firstBase + tipAmount,
             updated_at: new Date().toISOString()
           })
-          .in('id', orderIds);
+          .eq('id', firstOrder.id);
+
+        if (updateErr) throw updateErr;
+
+        if (restOrders.length > 0) {
+          const { error: restErr } = await supabase
+            .from('orders')
+            .update({
+              payment_status: 'pending_verification',
+              payment_method: selectedMethod,
+              receipt_url: publicUrl,
+              tip_amount: 0,
+              tip: 0,
+              updated_at: new Date().toISOString()
+            })
+            .in('id', restOrders.map(o => o.id));
+          if (restErr) throw restErr;
+        }
+      } else if (activeOrderIds.length > 0) {
+        const { error: updateErr } = await supabase
+          .from('orders')
+          .update({
+            payment_status: 'pending_verification',
+            payment_method: selectedMethod,
+            receipt_url: publicUrl,
+            tip_amount: tipAmount,
+            tip: tipAmount,
+            updated_at: new Date().toISOString()
+          })
+          .in('id', activeOrderIds);
 
         if (updateErr) {
           console.error('Failed to update orders payment status:', updateErr);

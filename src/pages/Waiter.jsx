@@ -377,10 +377,12 @@ export default function Waiter() {
       return;
     }
     const customerRequestedMethod = order?.payment_method || tableOrders.find(o => o?.payment_method)?.payment_method;
+    const initialTip = tableOrders.reduce((sum, o) => sum + (Number(o?.tip_amount ?? o?.tip ?? 0) || 0), 0);
 
     setSelectedOrderId(orderId);
     setActivePaymentTable(order?.table_number ?? null);
     setPaymentMethod(customerRequestedMethod || 'cash');
+    setTipAmount(initialTip);
     setShowPaymentModal(true);
   };
 
@@ -805,10 +807,18 @@ export default function Waiter() {
                       return Object.entries(tableMap).map(([tableNo, tableOrders]) => {
                         const combinedItems = tableOrders.flatMap(o => o.items || []);
                         const round2 = (num) => Math.round((Number(num || 0) + Number.EPSILON) * 100) / 100;
-                        const combinedTotal = round2(tableOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0));
                         const combinedSubtotal = round2(tableOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0));
                         const combinedTax = round2(tableOrders.reduce((s, o) => s + Number(o.tax_amount || 0), 0));
                         const combinedService = round2(tableOrders.reduce((s, o) => s + Number(o.service_charge || 0), 0));
+                        const calculatedSubtotalWithTax = (combinedSubtotal + combinedTax + combinedService) > 0
+                          ? (combinedSubtotal + combinedTax + combinedService)
+                          : round2(tableOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0));
+                        const orderTip = round2(tableOrders.reduce((sum, o) => sum + (Number(o.tip_amount ?? o.tip ?? 0) || 0), 0));
+                        const rawSum = round2(tableOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0));
+                        const tableTotal = rawSum >= (calculatedSubtotalWithTax + (orderTip > 0 ? orderTip * 0.95 : 0))
+                          ? rawSum
+                          : round2(calculatedSubtotalWithTax + orderTip);
+
                         let worstStatus = 'unpaid';
                         if (tableOrders.some(o => o.payment_status === 'rejected')) {
                           worstStatus = 'rejected';
@@ -827,7 +837,8 @@ export default function Waiter() {
                           subtotal: combinedSubtotal,
                           tax_amount: combinedTax,
                           service_charge: combinedService,
-                          total_amount: combinedTotal,
+                          tip_amount: orderTip,
+                          total_amount: tableTotal,
                           payment_status: worstStatus,
                           _roundCount: tableOrders.length,
                           _tableOrders: tableOrders,
@@ -1458,6 +1469,8 @@ function BillCard({ order, tableOrders, lang, restaurant, onAddMore, onHandleBil
       o?.status === 'verifying'
     );
 
+  const orderTip = ordersToCheck.reduce((sum, o) => sum + (Number(o.tip_amount ?? o.tip ?? 0) || 0), 0) || Number(order?.tip_amount ?? order?.tip ?? 0);
+
   const getStatusBadge = (status) => {
     if (isVerifying) {
       return <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase animate-pulse">{lang === 'am' ? 'በማረጋገጥ ላይ' : 'VERIFYING WITH CASHIER'}</span>;
@@ -1496,7 +1509,14 @@ function BillCard({ order, tableOrders, lang, restaurant, onAddMore, onHandleBil
           ))}
         </div>
         <div className="flex justify-between items-center py-3 border-t border-b border-border-tint mb-4">
-          <span className="font-bold text-text-muted">{lang === 'am' ? 'ድምር' : 'Total'}</span>
+          <div className="flex flex-col">
+            <span className="font-bold text-text-muted">{lang === 'am' ? 'ድምር' : 'Total'}</span>
+            {orderTip > 0 && (
+              <span className="text-[11px] font-semibold text-emerald-600">
+                ({lang === 'am' ? 'ጉርሻ ጨምሮ' : 'Includes Tip'}: +{orderTip.toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)})
+              </span>
+            )}
+          </div>
           <span className="font-extrabold text-brand-primary text-lg">{Number(order.total_amount || 0).toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
         </div>
         <div className="mb-2">
