@@ -15,7 +15,7 @@ import { timeAgo } from '../utils/time';
 import { queueOfflineOrder, isNetworkError, syncPendingOrders } from '../utils/orderQueue';
 import { playAlertSound } from '../utils/audio';
 import { getBusinessDayRange } from '../utils/businessDay';
-import { calculateOrderTotals, calculateBatchTotals, round2 } from '../utils/billing';
+import { calculateOrderTotals, calculateBatchTotals, round2, extractRestaurantRates } from '../utils/billing';
 
 function getCallTypeLabel(type, lang) {
   const map = { help: { en: 'Need Help', am: 'እርዳታ ያስፈልጋል' }, bill: { en: 'Request Bill', am: 'ሂሳብ ይፈልጋል' }, water: { en: 'Need Water', am: 'ውሃ ይፈልጋል' }, more: { en: 'Order More', am: 'ተጨማሪ ማዘዝ' }, other: { en: 'Other', am: 'ሌላ' } };
@@ -1181,6 +1181,11 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
   const serviceAmount = cartBilling.serviceCharge;
   const taxAmount = cartBilling.vat;
   const cartTotal = cartBilling.grandTotal;
+  const isServiceEnabled = cartBilling.isServiceEnabled;
+  const isTaxEnabled = cartBilling.isTaxEnabled;
+  const rawServiceRate = Math.round(cartBilling.serviceChargeRate * 100);
+  const rawTaxRate = Math.round(cartBilling.taxRate * 100);
+  const isInclusive = cartBilling.taxMode === 'inclusive';
 
   const handleSendOrder = () => {
     if (!tableNo) return alert(lang === 'am' ? 'እባክዎ ጠረጴዛ ይምረጡ' : 'Select a table first');
@@ -1445,8 +1450,8 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
                 )}
                 {isTaxEnabled && taxAmount > 0 && (
                   <div className="flex justify-between">
-                    <span>{lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}%)` : `VAT (${rawTaxRate}%)`}</span>
-                    <span className="font-bold text-text-dark">+{taxAmount.toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
+                    <span>{isInclusive ? (lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}% የተካተተ)` : `VAT (${rawTaxRate}% Included)`) : (lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}%)` : `VAT (${rawTaxRate}%)`)}</span>
+                    <span className="font-bold text-text-dark">{isInclusive ? '' : '+'}{taxAmount.toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</span>
                   </div>
                 )}
               </div>

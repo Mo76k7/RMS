@@ -395,3 +395,19 @@ export function calculateBatchTotals({
     taxMode: resolvedTaxMode
   };
 }
+
+/**
+ * Convenience helper to extract normalized rates, enablement toggles, and tax mode from a restaurant object.
+ * @param {Object} restaurant
+ * @returns {{ serviceEnabled: boolean, taxEnabled: boolean, serviceRate: number, taxRate: number, taxMode: 'inclusive'|'exclusive' }}
+ */
+export function extractRestaurantRates(restaurant) {
+  return {
+    serviceEnabled: resolveServiceChargeEnabled(restaurant),
+    taxEnabled: resolveTaxEnabled(restaurant),
+    serviceRate: resolveServiceRate(restaurant),
+    taxRate: resolveTaxRate(restaurant),
+    taxMode: resolveTaxMode(restaurant)
+  };
+}
+
