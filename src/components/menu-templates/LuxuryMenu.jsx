@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { copyTextToClipboard } from '../../utils/clipboard';
+import { calculateOrderTotals, calculateBatchTotals } from '../../utils/billing';
 
 const LuxuryMenu = ({
   restaurant,
@@ -107,12 +108,11 @@ const LuxuryMenu = ({
       if (validOrders.length > 0) {
         const firstOrder = validOrders[0];
         const restOrders = validOrders.slice(1);
-        const firstSub = Number(firstOrder.subtotal || 0);
-        const firstServ = Number(firstOrder.service_charge || firstOrder.serviceCharge || 0);
-        const firstTax = Number(firstOrder.tax_amount || firstOrder.tax || 0);
-        const prevTip = Number(firstOrder.tip_amount ?? firstOrder.tip ?? 0);
-        const rawTot = Number(firstOrder.total_amount || firstOrder.total || 0);
-        const firstBase = (firstSub + firstServ + firstTax) > 0 ? (firstSub + firstServ + firstTax) : (rawTot > prevTip ? rawTot - prevTip : rawTot);
+        const primaryBilling = calculateOrderTotals({
+          items: firstOrder.items || [],
+          restaurant,
+          tipAmount
+        });
 
         const { error: updateErr } = await supabase
           .from('orders')
@@ -120,9 +120,11 @@ const LuxuryMenu = ({
             payment_status: 'pending_verification',
             payment_method: selectedMethod,
             receipt_url: publicUrl,
-            tip_amount: tipAmount,
-            tip: tipAmount,
-            total_amount: firstBase + tipAmount,
+            tip_amount: primaryBilling.tip,
+            tip: primaryBilling.tip,
+            tax_amount: primaryBilling.vat,
+            service_charge: primaryBilling.serviceCharge,
+            total_amount: primaryBilling.grandTotal,
             updated_at: new Date().toISOString()
           })
           .eq('id', firstOrder.id);
@@ -223,11 +225,8 @@ const LuxuryMenu = ({
   const getMenuItemById = (id) => menuItems.find((i) => i.id === id);
 
   const cartItemCount = cart.reduce((t, i) => t + (i.quantity || 1), 0);
-  const cartSubtotal = cart.reduce((sum, line) => {
-    const item = getMenuItemById(line.itemId);
-    const unitPrice = line.unitPrice ?? item?.price ?? 0;
-    return sum + unitPrice * (line.quantity || 1);
-  }, 0);
+  const cartBilling = calculateOrderTotals({ items: cart, restaurant });
+  const cartTotal = cartBilling.grandTotal;
 
   // Item Modal Handlers
   const openItemModal = (item) => {
@@ -310,25 +309,18 @@ const LuxuryMenu = ({
   });
   const aggregatedItems = Object.values(aggregatedItemsMap);
 
-  const rawTaxSetting = restaurant?.tax_rate ?? restaurant?.vat_percentage;
-  const parsedTaxRate = rawTaxSetting !== undefined && rawTaxSetting !== null && rawTaxSetting !== '' ? parseFloat(rawTaxSetting) : 26;
-  const rawTaxRate = parsedTaxRate > 1 ? parsedTaxRate : Math.round(parsedTaxRate * 100);
-  const taxRateDecimal = rawTaxRate / 100;
-
-  const rawServiceSetting = restaurant?.service_charge_rate ?? restaurant?.service_charge;
-  const parsedServiceRate = rawServiceSetting !== undefined && rawServiceSetting !== null && rawServiceSetting !== '' ? parseFloat(rawServiceSetting) : 5;
-  const rawServiceRate = parsedServiceRate > 1 ? parsedServiceRate : Math.round(parsedServiceRate * 100);
-
-  const isTaxEnabled = restaurant?.enable_tax !== false && taxRateDecimal > 0;
-
-  const subtotal = orders.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0);
-  const serviceCharge = orders.reduce((sum, o) => sum + Number(o.service_charge ?? 0), 0);
-  const storedTax = orders.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
-  const computedTax = isTaxEnabled && subtotal > 0 ? Math.round(((subtotal + serviceCharge) * taxRateDecimal + Number.EPSILON) * 100) / 100 : 0;
-  const tax = storedTax > 0 ? storedTax : computedTax;
-  const tip = Number(payment?.tip || 0);
-  const calculatedTotal = Math.round((subtotal + serviceCharge + tax + tip + Number.EPSILON) * 100) / 100;
-  const totalDue = getTotalDue ? (getTotalDue() || calculatedTotal) : calculatedTotal;
+  const billing = calculateBatchTotals({
+    orders: orders || [],
+    restaurant,
+    tipAmount: Number(payment?.tip || 0)
+  });
+  const subtotal = billing.subtotal;
+  const serviceCharge = billing.serviceCharge;
+  const tax = billing.vat;
+  const tip = billing.tip;
+  const rawServiceRate = Math.round(billing.serviceChargeRate * 100);
+  const rawTaxRate = Math.round(billing.taxRate * 100);
+  const totalDue = billing.grandTotal;
 
   // Standard or fallback payment list
   const displayPaymentMethods =
@@ -1051,12 +1043,24 @@ const LuxuryMenu = ({
                 <div className="p-5 bg-[#140508] border-t border-white/10 shrink-0 space-y-2">
                   <div className="flex justify-between text-xs text-white/50">
                     <span>{lang === 'am' ? 'ንዑስ ድምር' : 'Subtotal'}</span>
-                    <span className="font-medium text-white/90 font-mono">{cartSubtotal.toFixed(2)} Br</span>
+                    <span className="font-medium text-white/90 font-mono">{cartBilling.subtotal.toFixed(2)} Br</span>
                   </div>
+                  {cartBilling.serviceCharge > 0 && (
+                    <div className="flex justify-between text-xs text-white/50">
+                      <span>{lang === 'am' ? `የአገልግሎት ክፍያ (${Math.round(cartBilling.serviceChargeRate * 100)}%)` : `Service Charge (${Math.round(cartBilling.serviceChargeRate * 100)}%)`}</span>
+                      <span className="font-medium text-white/90 font-mono">+{cartBilling.serviceCharge.toFixed(2)} Br</span>
+                    </div>
+                  )}
+                  {cartBilling.vat > 0 && (
+                    <div className="flex justify-between text-xs text-white/50">
+                      <span>{lang === 'am' ? `ተ.እ.ታ (${Math.round(cartBilling.taxRate * 100)}%)` : `VAT (${Math.round(cartBilling.taxRate * 100)}%)`}</span>
+                      <span className="font-medium text-white/90 font-mono">+{cartBilling.vat.toFixed(2)} Br</span>
+                    </div>
+                  )}
                   <div className="flex justify-between items-end pt-2 border-t border-white/5 mb-4">
                     <span className="text-sm font-bold text-white font-serif">{lang === 'am' ? 'ጠቅላላ' : 'Total'}</span>
                     <span className="text-lg font-bold text-[#D4AF37] font-serif">
-                      {cartSubtotal.toFixed(2)}{' '}
+                      {cartTotal.toFixed(2)}{' '}
                       <span className="text-[10px] text-white/50 font-sans">{lang === 'am' ? 'ብር' : 'Br'}</span>
                     </span>
                   </div>
