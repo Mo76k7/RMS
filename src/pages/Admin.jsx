@@ -4992,14 +4992,7 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
         waiter_payment_verification: waiterPaymentVerification,
         service_charge_enabled: Boolean(enableService),
         service_charge_rate: parseFloat(serviceCharge) || 0,
-        enable_service_charge: Boolean(enableService),
-        tax_on_service_charge: Boolean(taxOnServiceCharge)
-      },
-      settings: {
-        ...(restaurant.settings || {}),
-        tax_on_service_charge: Boolean(taxOnServiceCharge),
-        service_charge_enabled: Boolean(enableService),
-        service_charge_rate: parseFloat(serviceCharge) || 0
+        enable_service_charge: Boolean(enableService)
       },
       updated_at: new Date().toISOString()
     };
