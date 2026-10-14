@@ -1221,10 +1221,10 @@ const App = () => {
       const createdOrder = (Array.isArray(data) ? data[0] : data) || {};
       const createdId = createdOrder.id || (typeof data === 'string' ? data : `ord_${Date.now()}`);
 
-      const dbSubtotal = round2(Number(createdOrder.subtotal) > 0 ? createdOrder.subtotal : subtotal);
-      const dbService = round2(Number(createdOrder.service_charge) > 0 ? createdOrder.service_charge : calculatedService);
-      const dbTax = round2(Number(createdOrder.tax_amount) > 0 ? createdOrder.tax_amount : calculatedTax);
-      const dbTotal = round2(dbSubtotal + dbService + dbTax);
+      const dbSubtotal = orderBilling.subtotal;
+      const dbService = orderBilling.serviceCharge;
+      const dbTax = orderBilling.vat;
+      const dbTotal = orderBilling.grandTotal;
 
       try {
         await supabase
@@ -1235,7 +1235,7 @@ const App = () => {
             tax_amount: dbTax,
             total_amount: dbTotal,
             total: dbTotal,
-            tax_mode: 'exclusive'
+            tax_mode: orderBilling.taxMode
           })
           .eq('id', createdId);
       } catch (syncErr) {
@@ -1418,6 +1418,7 @@ const App = () => {
             service_charge: primaryBilling.serviceCharge,
             total_amount: primaryBilling.grandTotal,
             total: primaryBilling.grandTotal,
+            tax_mode: primaryBilling.taxMode,
             updated_at: new Date().toISOString()
           })
           .eq('id', firstOrder.id)
@@ -1621,7 +1622,8 @@ const App = () => {
             tax_amount: primaryBilling.vat,
             service_charge: primaryBilling.serviceCharge,
             total_amount: primaryBilling.grandTotal,
-            total: primaryBilling.grandTotal
+            total: primaryBilling.grandTotal,
+            tax_mode: primaryBilling.taxMode
           })
           .eq('id', firstOrder.id)
           .eq('restaurant_id', restaurant.id);

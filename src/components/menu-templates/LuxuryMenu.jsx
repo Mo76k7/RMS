@@ -605,8 +605,8 @@ const LuxuryMenu = ({
                   
                   {tax > 0 && (
                     <div className="flex justify-between text-xs text-white/50">
-                      <span>{lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}%)` : `VAT (${rawTaxRate}%)`}</span>
-                      <span className="font-mono">+{tax.toFixed(2)} Br</span>
+                      <span>{billing.taxMode === 'inclusive' ? (lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}% የተካተተ)` : `VAT (${rawTaxRate}% Included)`) : (lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}%)` : `VAT (${rawTaxRate}%)`)}</span>
+                      <span className="font-mono">{billing.taxMode === 'inclusive' ? '' : '+'}{tax.toFixed(2)} Br</span>
                     </div>
                   )}
 
@@ -1053,8 +1053,8 @@ const LuxuryMenu = ({
                   )}
                   {cartBilling.vat > 0 && (
                     <div className="flex justify-between text-xs text-white/50">
-                      <span>{lang === 'am' ? `ተ.እ.ታ (${Math.round(cartBilling.taxRate * 100)}%)` : `VAT (${Math.round(cartBilling.taxRate * 100)}%)`}</span>
-                      <span className="font-medium text-white/90 font-mono">+{cartBilling.vat.toFixed(2)} Br</span>
+                      <span>{cartBilling.taxMode === 'inclusive' ? (lang === 'am' ? `ተ.እ.ታ (${Math.round(cartBilling.taxRate * 100)}% የተካተተ)` : `VAT (${Math.round(cartBilling.taxRate * 100)}% Included)`) : (lang === 'am' ? `ተ.እ.ታ (${Math.round(cartBilling.taxRate * 100)}%)` : `VAT (${Math.round(cartBilling.taxRate * 100)}%)`)}</span>
+                      <span className="font-medium text-white/90 font-mono">{cartBilling.taxMode === 'inclusive' ? '' : '+'}{cartBilling.vat.toFixed(2)} Br</span>
                     </div>
                   )}
                   <div className="flex justify-between items-end pt-2 border-t border-white/5 mb-4">

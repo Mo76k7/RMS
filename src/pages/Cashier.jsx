@@ -15,6 +15,7 @@ import { copyTextToClipboard } from '../utils/clipboard';
 import { timeAgo } from '../utils/time';
 import { playAlertSound } from '../utils/audio';
 import { getBusinessDayRange } from '../utils/businessDay';
+import { calculateOrderTotals, calculateBatchTotals, round2 } from '../utils/billing';
 
 function PaymentMethodBadge({ method }) {
   const map = {
@@ -402,39 +403,24 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     const currentStaff = overrideStaff || staff;
 
     const targetOrders = unpaidOrders.filter(o => String(o.table_number) === String(tableNo));
-    const subtotal = targetOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0);
-    let tax = targetOrders.reduce((s, o) => s + Number(o.tax_amount || 0), 0);
-    const service = targetOrders.reduce((s, o) => s + Number(o.service_charge || 0), 0);
-    const existingTip = targetOrders.reduce((s, o) => s + (Number(o.tip_amount ?? o.tip ?? 0) || 0), 0);
-    const rawTotal = targetOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
-
-    if (tax === 0 && subtotal > 0) {
-      if (rawTotal > (subtotal + service + existingTip)) {
-        tax = Math.round((rawTotal - (subtotal + service + existingTip) + Number.EPSILON) * 100) / 100;
-      } else if (restaurant?.enable_tax !== false) {
-        const rawTax = parseFloat(restaurant?.tax_rate) || 26;
-        const taxRateDec = rawTax > 1 ? rawTax / 100 : rawTax;
-        if (taxRateDec > 0) {
-          tax = Math.round(((subtotal + service) * taxRateDec + Number.EPSILON) * 100) / 100;
-        }
-      }
-    }
-
-    const baseTotal = (subtotal + tax + service) > 0 ? (subtotal + tax + service) : rawTotal;
-    const totalWithTip = rawTotal >= (baseTotal + (existingTip > 0 ? existingTip * 0.95 : 0))
-      ? rawTotal
-      : (baseTotal + existingTip);
-
-    const effectiveAmount = paymentAmountInput ? Number(paymentAmountInput) : totalWithTip;
     const effectiveTip = selectedTableTip !== '' && selectedTableTip !== null && selectedTableTip !== undefined
       ? Number(selectedTableTip)
-      : existingTip;
+      : undefined;
+
+    const billing = calculateBatchTotals({
+      orders: targetOrders,
+      restaurant,
+      tipAmount: effectiveTip
+    });
+
+    const effectiveAmount = paymentAmountInput ? Number(paymentAmountInput) : billing.grandTotal;
+    const finalTip = effectiveTip !== undefined ? effectiveTip : billing.tip;
 
     const { data, error } = await supabase.rpc('record_table_payment', {
       p_restaurant_id: restaurant.id,
       p_table_number: String(tableNo),
       p_amount: effectiveAmount,
-      p_tip_amount: effectiveTip,
+      p_tip_amount: finalTip,
       p_payment_method: finalPaymentMethod,
       p_transaction_reference: transactionReferenceInput || null,
       p_proof_url: proofUrlInput || null,
@@ -472,10 +458,11 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           id: targetOrders[0].id,
           table_number: tableNo,
           items: targetOrders.flatMap(o => o.items || []),
-          subtotal: Math.round((Number(targetOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0)) + Number.EPSILON) * 100) / 100,
-          tax_amount: Math.round((Number(targetOrders.reduce((s, o) => s + Number(o.tax_amount || 0), 0)) + Number.EPSILON) * 100) / 100,
-          service_charge: Math.round((Number(targetOrders.reduce((s, o) => s + Number(o.service_charge || 0), 0)) + Number.EPSILON) * 100) / 100,
-          total_amount: Math.round((Number(targetOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0)) + Number.EPSILON) * 100) / 100,
+          subtotal: billing.subtotal,
+          tax_amount: billing.vat,
+          service_charge: billing.serviceCharge,
+          tip_amount: finalTip,
+          total_amount: billing.grandTotal,
           payment_method: method,
           cashier_name: staff.name,
           shift_id: activeShift?.id || null,
@@ -780,40 +767,22 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     tableMap[t].push(o);
   });
   const tableGroups = Object.entries(tableMap).map(([tableNo, rows]) => {
-    const subtotal = Math.round((Number(rows.reduce((s, o) => s + Number(o.subtotal || 0), 0)) + Number.EPSILON) * 100) / 100;
-    let tax_amount = Math.round((Number(rows.reduce((s, o) => s + Number(o.tax_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
-    const service_charge = Math.round((Number(rows.reduce((s, o) => s + Number(o.service_charge || 0), 0)) + Number.EPSILON) * 100) / 100;
-    const tip_amount = Math.round((Number(rows.reduce((s, o) => s + (Number(o.tip_amount ?? o.tip ?? 0) || 0), 0)) + Number.EPSILON) * 100) / 100;
-    const rawTotal = Math.round((Number(rows.reduce((s, o) => s + Number(o.total_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
-
-    if (tax_amount === 0 && subtotal > 0) {
-      if (rawTotal > (subtotal + service_charge + tip_amount)) {
-        tax_amount = Math.round((rawTotal - (subtotal + service_charge + tip_amount) + Number.EPSILON) * 100) / 100;
-      } else if (restaurant?.enable_tax !== false) {
-        const rawTax = parseFloat(restaurant?.tax_rate) || 26;
-        const taxRateDec = rawTax > 1 ? rawTax / 100 : rawTax;
-        if (taxRateDec > 0) {
-          tax_amount = Math.round(((subtotal + service_charge) * taxRateDec + Number.EPSILON) * 100) / 100;
-        }
-      }
-    }
-
-    const baseTotal = (subtotal + tax_amount + service_charge) > 0
-      ? (subtotal + tax_amount + service_charge)
-      : rawTotal;
-    const total_amount = rawTotal >= (baseTotal + (tip_amount > 0 ? tip_amount * 0.95 : 0))
-      ? rawTotal
-      : Math.round((baseTotal + tip_amount + Number.EPSILON) * 100) / 100;
+    const billing = calculateBatchTotals({
+      orders: rows,
+      restaurant
+    });
 
     return {
       tableNo,
       orders: rows,
       items: rows.flatMap(o => o.items || []),
-      subtotal,
-      tax_amount,
-      service_charge,
-      tip_amount,
-      total_amount,
+      subtotal: billing.subtotal,
+      tax_amount: billing.vat,
+      service_charge: billing.serviceCharge,
+      tip_amount: billing.tip,
+      total_amount: billing.grandTotal,
+      base_payable: billing.basePayable,
+      tax_mode: billing.taxMode,
       payment_status: rows.some(o => o.payment_status === 'requested') ? 'requested' : 'unpaid',
       roundCount: rows.length,
       latestAt: rows[0]?.created_at,
@@ -839,11 +808,15 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   });
   const verifyTableGroups = Object.entries(verifyTableMap).map(([tableNo, rows]) => {
     const items = rows.flatMap(o => o.items || []);
-    const total_amount = Math.round((Number(rows.reduce((s, o) => s + Number(o.total_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
-    const subtotal = Math.round((Number(rows.reduce((s, o) => s + Number(o.subtotal || 0), 0)) + Number.EPSILON) * 100) / 100;
-    const tax_amount = Math.round((Number(rows.reduce((s, o) => s + Number(o.tax_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
-    const service_charge = Math.round((Number(rows.reduce((s, o) => s + Number(o.service_charge || 0), 0)) + Number.EPSILON) * 100) / 100;
-    const tip_amount = Math.round((Number(rows.reduce((s, o) => s + Number(o.tip_amount || 0), 0)) + Number.EPSILON) * 100) / 100;
+    const billing = calculateBatchTotals({
+      orders: rows,
+      restaurant
+    });
+    const total_amount = billing.grandTotal;
+    const subtotal = billing.subtotal;
+    const tax_amount = billing.vat;
+    const service_charge = billing.serviceCharge;
+    const tip_amount = billing.tip;
     const payment_method = rows[0]?.payment_method || 'cash';
     const payment_reference = rows.find(o => o.payment_reference)?.payment_reference || null;
     const receipt_url = rows.find(o => o.receipt_url)?.receipt_url || null;
@@ -858,6 +831,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       service_charge,
       tip_amount,
       total_amount,
+      base_payable: billing.basePayable,
+      tax_mode: billing.taxMode,
       payment_method,
       payment_reference,
       receipt_url,
@@ -1897,7 +1872,10 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           <div className="pt-2 space-y-1">
             <div className="flex justify-between"><span>Subtotal:</span><span>{Number(receiptOrder.subtotal || 0).toFixed(2)}</span></div>
             {Number(receiptOrder.tax_amount) > 0 && (
-              <div className="flex justify-between"><span>Tax:</span><span>{Number(receiptOrder.tax_amount).toFixed(2)}</span></div>
+              <div className="flex justify-between">
+                <span>{receiptOrder.tax_mode === 'inclusive' ? 'Tax (Incl.):' : 'Tax:'}</span>
+                <span>{Number(receiptOrder.tax_amount).toFixed(2)}</span>
+              </div>
             )}
             {Number(receiptOrder.service_charge) > 0 && (
               <div className="flex justify-between"><span>Service:</span><span>{Number(receiptOrder.service_charge).toFixed(2)}</span></div>
@@ -1906,7 +1884,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
               <div className="flex justify-between"><span>Tip Amount:</span><span>{Number(receiptOrder.tip_amount).toFixed(2)} Br</span></div>
             )}
             <div className="flex justify-between font-bold text-sm pt-1 border-t border-black">
-              <span>TOTAL PAID:</span><span>{(Number(receiptOrder.total_amount || 0) + Number(receiptOrder.tip_amount || 0)).toFixed(2)} Br</span>
+              <span>TOTAL PAID:</span><span>{Number(receiptOrder.total_amount || 0).toFixed(2)} Br</span>
             </div>
             <div className="flex justify-between pt-1"><span>Payment:</span><span className="uppercase">{receiptOrder.payment_method}</span></div>
             {receiptOrder.payment_reference && (
@@ -2574,32 +2552,19 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
   };
 
   const cartList = Object.values(cart);
-  const subtotal = cartList.reduce((sum, item) => sum + (Number(item.price) * item.quantity), 0);
-
-  const rawTaxRate = parseFloat(restaurant?.tax_rate) || 0;
-  const taxRateDecimal = rawTaxRate > 1 ? rawTaxRate / 100 : rawTaxRate;
-  const rawServiceRate = parseFloat(restaurant?.service_charge) || 0;
-  const serviceRateDecimal = rawServiceRate > 1 ? rawServiceRate / 100 : rawServiceRate;
-
-  const isServiceEnabled = Boolean(restaurant?.enable_service_charge || restaurant?.service_charge_enabled);
-  const isTaxEnabled = Boolean(restaurant?.enable_tax);
-  const taxMode = (restaurant?.tax_mode || restaurant?.vat_mode || 'inclusive').toLowerCase();
-  const isInclusive = taxMode === 'inclusive' || taxMode === 'price_includes_vat';
-
-  let serviceAmount = 0;
-  let taxAmount = 0;
-  let grandTotal = subtotal;
-
-  if (isServiceEnabled) {
-    serviceAmount = subtotal * serviceRateDecimal;
-    grandTotal += serviceAmount;
-  }
-
-  if (isTaxEnabled) {
-    const taxableAmount = subtotal + serviceAmount;
-    taxAmount = taxableAmount * taxRateDecimal;
-    grandTotal += taxAmount;
-  }
+  const directBilling = calculateOrderTotals({
+    items: cartList,
+    restaurant
+  });
+  const subtotal = directBilling.subtotal;
+  const serviceAmount = directBilling.serviceCharge;
+  const taxAmount = directBilling.vat;
+  const grandTotal = directBilling.grandTotal;
+  const rawTaxRate = Math.round(directBilling.taxRate * 100);
+  const rawServiceRate = Math.round(directBilling.serviceChargeRate * 100);
+  const isServiceEnabled = directBilling.isServiceEnabled;
+  const isTaxEnabled = directBilling.isTaxEnabled;
+  const isInclusive = directBilling.taxMode === 'inclusive';
 
   const handleRecordOrder = async () => {
     if (!restaurant?.id) {
@@ -2649,10 +2614,12 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
         cashier_name: paymentStatus === 'paid' ? (cashierStaff?.name || 'Cashier') : null,
         shift_id: paymentStatus === 'paid' ? (activeShift?.id || null) : null,
         notes: notes.trim() || null,
-        subtotal: subtotal,
-        tax_amount: taxAmount,
-        service_charge: serviceAmount,
-        total_amount: grandTotal,
+        subtotal: directBilling.subtotal,
+        tax_amount: directBilling.vat,
+        service_charge: directBilling.serviceCharge,
+        total_amount: directBilling.grandTotal,
+        total: directBilling.grandTotal,
+        tax_mode: directBilling.taxMode,
         items: cartList.map(i => ({ 
           id: i.id, 
           name: i.name_en || i.name_am, 

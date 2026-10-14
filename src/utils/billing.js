@@ -5,10 +5,20 @@
  * Uses half-up 2-decimal precision with Number.EPSILON to avoid floating-point representation drift:
  *   round2(n) = Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100
  *
- * Tax base standard:
- * Exclusive VAT applied to compounded taxable base:
- *   taxableBase = Subtotal + Service Charge
- *   VAT = round2(taxableBase * taxRateDecimal)
+ * Tax base & VAT standard:
+ * VAT is calculated directly on Subtotal (non-compounded on top of service charge):
+ *   serviceCharge = round2(subtotal * serviceRate)
+ * 
+ * When taxMode === 'inclusive' (Price Includes VAT):
+ *   vat = round2(subtotal - (subtotal / (1 + taxRate)))
+ *   basePayable = round2(subtotal + serviceCharge)   // VAT is NOT added a second time
+ * 
+ * When taxMode === 'exclusive' (Add at Checkout):
+ *   vat = round2(subtotal * taxRate)
+ *   basePayable = round2(subtotal + serviceCharge + vat)
+ * 
+ * Grand Total:
+ *   grandTotal = round2(basePayable + tip)
  */
 
 /**
@@ -128,8 +138,38 @@ export function resolveServiceRate(restaurant) {
 }
 
 /**
+ * Resolves tax mode ('inclusive' | 'exclusive') from restaurant settings or explicit override.
+ * Supports legacy and UI representations: 'inclusive', 'Price Includes VAT', 'exclusive', 'Add at Checkout'.
+ * Defaults to 'inclusive'.
+ * @param {Object} [restaurant]
+ * @param {string} [taxModeOverride]
+ * @returns {'inclusive'|'exclusive'}
+ */
+export function resolveTaxMode(restaurant, taxModeOverride) {
+  if (taxModeOverride !== undefined && taxModeOverride !== null && taxModeOverride !== '') {
+    const override = String(taxModeOverride).trim().toLowerCase();
+    if (override === 'exclusive' || override === 'add_at_checkout' || override === 'add at checkout') {
+      return 'exclusive';
+    }
+    return 'inclusive';
+  }
+  const rawMode =
+    restaurant?.tax_mode ??
+    restaurant?.vat_mode ??
+    restaurant?.settings?.tax_mode ??
+    restaurant?.dna_config?.tax_mode ??
+    'inclusive';
+  const mode = String(rawMode).trim().toLowerCase();
+  if (mode === 'exclusive' || mode === 'add_at_checkout' || mode === 'add at checkout') {
+    return 'exclusive';
+  }
+  return 'inclusive';
+}
+
+/**
  * Pure calculation function for single orders or item sets.
  * Does NOT silently substitute arbitrary tax or service rates.
+ * Direct VAT on subtotal (non-compounded on service charge).
  * 
  * @param {Object} params
  * @param {Array} [params.items=[]] - Line items in any supported format
@@ -138,8 +178,9 @@ export function resolveServiceRate(restaurant) {
  * @param {number|string} [params.tipAmount=0] - Tip amount
  * @param {boolean} [params.isServiceEnabled] - Optional toggle for service charge
  * @param {boolean} [params.isTaxEnabled] - Optional toggle for tax
+ * @param {string} [params.taxMode] - Optional tax mode override ('inclusive' | 'exclusive')
  * @param {Object} [params.restaurant] - Optional restaurant settings object
- * @returns {Object} { subtotal, serviceCharge, taxableBase, vat, tip, basePayable, grandTotal }
+ * @returns {Object} { subtotal, serviceCharge, taxableBase, vat, tip, basePayable, grandTotal, taxRate, serviceRate, serviceChargeRate, isTaxEnabled, isServiceEnabled, taxMode }
  */
 export function calculateOrderTotals({
   items = [],
@@ -148,6 +189,7 @@ export function calculateOrderTotals({
   tipAmount = 0,
   isServiceEnabled,
   isTaxEnabled,
+  taxMode,
   restaurant = null
 } = {}) {
   // 1. Calculate Subtotal from normalized line items
@@ -159,7 +201,7 @@ export function calculateOrderTotals({
   }, 0);
   const subtotal = round2(rawSubtotal);
 
-  // 2. Resolve Service Charge
+  // 2. Resolve Service Charge (calculated directly on subtotal)
   const serviceActive = isServiceEnabled !== undefined
     ? Boolean(isServiceEnabled)
     : (restaurant ? resolveServiceChargeEnabled(restaurant) : (serviceChargeRate !== undefined && serviceChargeRate !== null));
@@ -170,10 +212,10 @@ export function calculateOrderTotals({
 
   const serviceCharge = serviceActive ? round2(subtotal * effectiveServiceRate) : 0;
 
-  // 3. Taxable Base (Subtotal + Service Charge)
-  const taxableBase = round2(subtotal + serviceCharge);
+  // 3. Resolve Tax Mode and VAT (calculated directly on subtotal, non-compounded)
+  const resolvedTaxMode = resolveTaxMode(restaurant, taxMode);
+  const isInclusive = resolvedTaxMode === 'inclusive';
 
-  // 4. Resolve VAT
   const taxActive = isTaxEnabled !== undefined
     ? Boolean(isTaxEnabled)
     : (restaurant ? resolveTaxEnabled(restaurant) : (taxRate !== undefined && taxRate !== null));
@@ -182,22 +224,35 @@ export function calculateOrderTotals({
     ? normalizeRate(taxRate)
     : (restaurant ? resolveTaxRate(restaurant) : 0);
 
-  const vat = taxActive ? round2(taxableBase * effectiveTaxRate) : 0;
+  let vat = 0;
+  let basePayable = 0;
 
-  // 5. Clean Tip
+  if (taxActive && effectiveTaxRate > 0) {
+    if (isInclusive) {
+      // VAT is already included in item prices
+      vat = round2(subtotal - (subtotal / (1 + effectiveTaxRate)));
+      basePayable = round2(subtotal + serviceCharge);
+    } else {
+      // VAT is added on checkout
+      vat = round2(subtotal * effectiveTaxRate);
+      basePayable = round2(subtotal + serviceCharge + vat);
+    }
+  } else {
+    vat = 0;
+    basePayable = round2(subtotal + serviceCharge);
+  }
+
+  // 4. Clean Tip
   const rawTip = Number(tipAmount);
   const tip = Number.isFinite(rawTip) && rawTip > 0 ? round2(rawTip) : 0;
 
-  // 6. Base Payable (Amount due before tip)
-  const basePayable = round2(subtotal + serviceCharge + vat);
-
-  // 7. Grand Total (Amount due including tip)
+  // 5. Grand Total (Amount due including tip)
   const grandTotal = round2(basePayable + tip);
 
   return {
     subtotal,
     serviceCharge,
-    taxableBase,
+    taxableBase: subtotal,
     vat,
     tip,
     basePayable,
@@ -206,7 +261,8 @@ export function calculateOrderTotals({
     serviceRate: effectiveServiceRate,
     serviceChargeRate: effectiveServiceRate,
     isTaxEnabled: taxActive,
-    isServiceEnabled: serviceActive
+    isServiceEnabled: serviceActive,
+    taxMode: resolvedTaxMode
   };
 }
 
@@ -222,6 +278,7 @@ export function calculateOrderTotals({
  * @param {number|string} [params.tipAmount] - Explicit override tip (e.g. from session/payment)
  * @param {boolean} [params.isServiceEnabled]
  * @param {boolean} [params.isTaxEnabled]
+ * @param {string} [params.taxMode] - Optional tax mode override ('inclusive' | 'exclusive')
  * @param {Object} [params.restaurant]
  * @returns {Object} Consolidated totals
  */
@@ -232,6 +289,7 @@ export function calculateBatchTotals({
   tipAmount,
   isServiceEnabled,
   isTaxEnabled,
+  taxMode,
   restaurant = null
 } = {}) {
   const validOrders = (Array.isArray(orders) ? orders : []).filter(o => 
@@ -267,7 +325,7 @@ export function calculateBatchTotals({
     }, 0);
   }
 
-  // If items exist, calculate from items
+  // If items exist, calculate directly from combined line items
   if (allItems.length > 0) {
     return calculateOrderTotals({
       items: allItems,
@@ -276,6 +334,7 @@ export function calculateBatchTotals({
       tipAmount: resolvedTip,
       isServiceEnabled,
       isTaxEnabled,
+      taxMode,
       restaurant
     });
   }
@@ -291,7 +350,8 @@ export function calculateBatchTotals({
   const storedService = round2(validOrders.reduce((sum, o) => sum + Number(o.service_charge || o.serviceCharge || 0), 0));
   const serviceCharge = serviceActive ? (effServiceRate > 0 ? round2(subtotal * effServiceRate) : storedService) : 0;
 
-  const taxableBase = round2(subtotal + serviceCharge);
+  const resolvedTaxMode = resolveTaxMode(restaurant, taxMode);
+  const isInclusive = resolvedTaxMode === 'inclusive';
   const taxActive = isTaxEnabled !== undefined
     ? Boolean(isTaxEnabled)
     : (restaurant ? resolveTaxEnabled(restaurant) : (taxRate !== undefined && taxRate !== null));
@@ -299,16 +359,30 @@ export function calculateBatchTotals({
     ? normalizeRate(taxRate)
     : (restaurant ? resolveTaxRate(restaurant) : 0);
   const storedTax = round2(validOrders.reduce((sum, o) => sum + Number(o.tax_amount || o.tax || 0), 0));
-  const vat = taxActive ? (effTaxRate > 0 ? round2(taxableBase * effTaxRate) : storedTax) : 0;
+
+  let vat = 0;
+  let basePayable = 0;
+
+  if (taxActive && effTaxRate > 0) {
+    if (isInclusive) {
+      vat = round2(subtotal - (subtotal / (1 + effTaxRate)));
+      basePayable = round2(subtotal + serviceCharge);
+    } else {
+      vat = round2(subtotal * effTaxRate);
+      basePayable = round2(subtotal + serviceCharge + vat);
+    }
+  } else {
+    vat = storedTax;
+    basePayable = isInclusive ? round2(subtotal + serviceCharge) : round2(subtotal + serviceCharge + vat);
+  }
 
   const tip = round2(Math.max(0, resolvedTip));
-  const basePayable = round2(subtotal + serviceCharge + vat);
   const grandTotal = round2(basePayable + tip);
 
   return {
     subtotal,
     serviceCharge,
-    taxableBase,
+    taxableBase: subtotal,
     vat,
     tip,
     basePayable,
@@ -317,6 +391,7 @@ export function calculateBatchTotals({
     serviceRate: effServiceRate,
     serviceChargeRate: effServiceRate,
     isTaxEnabled: taxActive,
-    isServiceEnabled: serviceActive
+    isServiceEnabled: serviceActive,
+    taxMode: resolvedTaxMode
   };
 }

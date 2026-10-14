@@ -544,8 +544,8 @@ const ClassicMenu = (props) => {
                 )}
                 {cartBilling.vat > 0 && (
                   <div className="flex justify-between items-center text-xs font-semibold text-gray-500 mb-1.5">
-                    <span>{lang === 'am' ? `ተ.እ.ታ (${Math.round(cartBilling.taxRate * 100)}%)` : `VAT (${Math.round(cartBilling.taxRate * 100)}%)`}</span>
-                    <span className="font-mono">+{cartBilling.vat.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
+                    <span>{cartBilling.taxMode === 'inclusive' ? (lang === 'am' ? `ተ.እ.ታ (${Math.round(cartBilling.taxRate * 100)}% የተካተተ)` : `VAT (${Math.round(cartBilling.taxRate * 100)}% Included)`) : (lang === 'am' ? `ተ.እ.ታ (${Math.round(cartBilling.taxRate * 100)}%)` : `VAT (${Math.round(cartBilling.taxRate * 100)}%)`)}</span>
+                    <span className="font-mono">{cartBilling.taxMode === 'inclusive' ? '' : '+'}{cartBilling.vat.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
                   </div>
                 )}
                 <div className="flex justify-between items-center text-sm mb-3">
@@ -2016,8 +2016,8 @@ const BillTab = ({
 
             {tax > 0 && (
               <div className="flex justify-between text-xs font-medium text-slate-500 py-0.5">
-                <span>{lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}%)` : `VAT (${rawTaxRate}%)`}</span>
-                <span className="font-mono font-medium text-slate-800">+{tax.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
+                <span>{billing.taxMode === 'inclusive' ? (lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}% የተካተተ)` : `VAT (${rawTaxRate}% Included)`) : (lang === 'am' ? `ተ.እ.ታ (${rawTaxRate}%)` : `VAT (${rawTaxRate}%)`)}</span>
+                <span className="font-mono font-medium text-slate-800">{billing.taxMode === 'inclusive' ? '' : '+'}{tax.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
               </div>
             )}
 

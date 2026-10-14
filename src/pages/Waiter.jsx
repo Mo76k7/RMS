@@ -15,6 +15,7 @@ import { timeAgo } from '../utils/time';
 import { queueOfflineOrder, isNetworkError, syncPendingOrders } from '../utils/orderQueue';
 import { playAlertSound } from '../utils/audio';
 import { getBusinessDayRange } from '../utils/businessDay';
+import { calculateOrderTotals, calculateBatchTotals, round2 } from '../utils/billing';
 
 function getCallTypeLabel(type, lang) {
   const map = { help: { en: 'Need Help', am: 'እርዳታ ያስፈልጋል' }, bill: { en: 'Request Bill', am: 'ሂሳብ ይፈልጋል' }, water: { en: 'Need Water', am: 'ውሃ ይፈልጋል' }, more: { en: 'Order More', am: 'ተጨማሪ ማዘዝ' }, other: { en: 'Other', am: 'ሌላ' } };
@@ -505,25 +506,6 @@ export default function Waiter() {
         ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(o.payment_status)
       );
 
-      const round2 = (num) => Math.round((Number(num || 0) + Number.EPSILON) * 100) / 100;
-      const combinedSubtotal = round2(targetTableOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0));
-      const combinedService = round2(targetTableOrders.reduce((s, o) => s + Number(o.service_charge || 0), 0));
-      let combinedTax = round2(targetTableOrders.reduce((s, o) => s + Number(o.tax_amount || 0), 0));
-      const rawSum = round2(targetTableOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0));
-
-      if (combinedTax === 0 && combinedSubtotal > 0) {
-        if (rawSum > (combinedSubtotal + combinedService)) {
-          combinedTax = round2(rawSum - (combinedSubtotal + combinedService));
-        } else if (restaurant?.enable_tax !== false) {
-          const rawTax = parseFloat(restaurant?.tax_rate) || 26;
-          const taxRateDec = rawTax > 1 ? rawTax / 100 : rawTax;
-          if (taxRateDec > 0) combinedTax = round2((combinedSubtotal + combinedService) * taxRateDec);
-        }
-      }
-
-      const baseBillTotal = round2(combinedSubtotal + combinedService + combinedTax) || rawSum;
-      const finalPayableTotal = round2(baseBillTotal + numTip);
-
       const baseUpdatePayload = {
         payment_status: 'pending_verification',
         verification_status: 'pending',
@@ -538,23 +520,25 @@ export default function Waiter() {
         const primaryOrder = targetTableOrders[0];
         const restOrders = targetTableOrders.slice(1);
 
-        const primarySubtotal = Number(primaryOrder.subtotal || 0);
-        const primaryService = Number(primaryOrder.service_charge || 0);
-        const primaryTax = Number(primaryOrder.tax_amount || 0);
-        const primaryBase = (primarySubtotal + primaryService + primaryTax) > 0
-          ? (primarySubtotal + primaryService + primaryTax)
-          : Number(primaryOrder.total_amount || 0);
-
-        const updatedPrimaryTotal = round2(primaryBase + numTip);
+        const primaryBilling = calculateOrderTotals({
+          items: Array.isArray(primaryOrder.items) && primaryOrder.items.length > 0
+            ? primaryOrder.items
+            : [{ price: Number(primaryOrder.subtotal || 0), quantity: 1 }],
+          restaurant,
+          tipAmount: numTip
+        });
 
         await supabase
           .from('orders')
           .update({
             ...baseUpdatePayload,
-            tip_amount: numTip,
-            tip: numTip,
-            total_amount: updatedPrimaryTotal,
-            total: updatedPrimaryTotal
+            tip_amount: primaryBilling.tip,
+            tip: primaryBilling.tip,
+            tax_amount: primaryBilling.vat,
+            service_charge: primaryBilling.serviceCharge,
+            total_amount: primaryBilling.grandTotal,
+            total: primaryBilling.grandTotal,
+            tax_mode: primaryBilling.taxMode
           })
           .eq('id', primaryOrder.id)
           .eq('restaurant_id', restaurant.id);
@@ -835,29 +819,15 @@ export default function Waiter() {
                       });
                       return Object.entries(tableMap).map(([tableNo, tableOrders]) => {
                         const combinedItems = tableOrders.flatMap(o => o.items || []);
-                        const round2 = (num) => Math.round((Number(num || 0) + Number.EPSILON) * 100) / 100;
-                        const combinedSubtotal = round2(tableOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0));
-                        let combinedTax = round2(tableOrders.reduce((s, o) => s + Number(o.tax_amount || 0), 0));
-                        const combinedService = round2(tableOrders.reduce((s, o) => s + Number(o.service_charge || 0), 0));
-                        const rawSum = round2(tableOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0));
-                        const orderTip = round2(tableOrders.reduce((sum, o) => sum + (Number(o.tip_amount ?? o.tip ?? 0) || 0), 0));
-
-                        if (combinedTax === 0 && combinedSubtotal > 0) {
-                          if (rawSum > (combinedSubtotal + combinedService + orderTip)) {
-                            combinedTax = round2(rawSum - (combinedSubtotal + combinedService + orderTip));
-                          } else if (restaurant?.enable_tax !== false) {
-                            const rawTax = parseFloat(restaurant?.tax_rate) || 26;
-                            const taxRateDec = rawTax > 1 ? rawTax / 100 : rawTax;
-                            if (taxRateDec > 0) {
-                              combinedTax = round2((combinedSubtotal + combinedService) * taxRateDec);
-                            }
-                          }
-                        }
-
-                        const calculatedSubtotalWithTax = round2(combinedSubtotal + combinedTax + combinedService);
-                        const tableTotal = rawSum >= (calculatedSubtotalWithTax + (orderTip > 0 ? orderTip * 0.95 : 0))
-                          ? rawSum
-                          : round2(calculatedSubtotalWithTax + orderTip);
+                        const billing = calculateBatchTotals({
+                          orders: tableOrders,
+                          restaurant
+                        });
+                        const combinedSubtotal = billing.subtotal;
+                        const combinedTax = billing.vat;
+                        const combinedService = billing.serviceCharge;
+                        const orderTip = billing.tip;
+                        const tableTotal = billing.grandTotal;
 
                         let worstStatus = 'unpaid';
                         if (tableOrders.some(o => o.payment_status === 'rejected')) {
@@ -879,6 +849,8 @@ export default function Waiter() {
                           service_charge: combinedService,
                           tip_amount: orderTip,
                           total_amount: tableTotal,
+                          base_payable: billing.basePayable,
+                          tax_mode: billing.taxMode,
                           payment_status: worstStatus,
                           _roundCount: tableOrders.length,
                           _tableOrders: tableOrders,
@@ -975,18 +947,22 @@ export default function Waiter() {
               : [ord];
             const foundMethod = ord.payment_method || tableOrders.find(o => o.payment_method)?.payment_method;
 
-            const combinedSubtotal = tableOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0);
-            const combinedService = tableOrders.reduce((s, o) => s + Number(o.service_charge || 0), 0);
-            const combinedTax = tableOrders.reduce((s, o) => s + Number(o.tax_amount || 0), 0);
-            const combinedTotal = tableOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+            const modalBilling = calculateBatchTotals({
+              orders: tableOrders,
+              restaurant,
+              tipAmount
+            });
 
             return {
               ...ord,
               payment_method: foundMethod || ord.payment_method,
-              subtotal: combinedSubtotal > 0 ? combinedSubtotal : ord.subtotal,
-              service_charge: combinedService > 0 ? combinedService : ord.service_charge,
-              tax_amount: combinedTax > 0 ? combinedTax : ord.tax_amount,
-              total_amount: combinedTotal > 0 ? combinedTotal : ord.total_amount
+              subtotal: modalBilling.subtotal,
+              service_charge: modalBilling.serviceCharge,
+              tax_amount: modalBilling.vat,
+              tip_amount: modalBilling.tip,
+              total_amount: modalBilling.grandTotal,
+              base_payable: modalBilling.basePayable,
+              tax_mode: modalBilling.taxMode
             };
           })()}
           paymentMethod={paymentMethod}
@@ -1196,32 +1172,15 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
 
   const cartArray = Object.values(cart);
   const totalCount = cartArray.reduce((sum, item) => sum + item.quantity, 0);
-  const cartSubtotal = cartArray.reduce((sum, item) => sum + (item.price * item.quantity), 0);
 
-  const rawTaxRate = parseFloat(restaurant?.tax_rate) || 0;
-  const taxRateDecimal = rawTaxRate > 1 ? rawTaxRate / 100 : rawTaxRate;
-  const rawServiceRate = parseFloat(restaurant?.service_charge) || 0;
-  const serviceRateDecimal = rawServiceRate > 1 ? rawServiceRate / 100 : rawServiceRate;
-
-  const isServiceEnabled = Boolean(restaurant?.enable_service_charge || restaurant?.service_charge_enabled);
-  const isTaxEnabled = Boolean(restaurant?.enable_tax);
-  const taxMode = (restaurant?.tax_mode || restaurant?.vat_mode || 'inclusive').toLowerCase();
-  const isInclusive = taxMode === 'inclusive' || taxMode === 'price_includes_vat';
-
-  let serviceAmount = 0;
-  let taxAmount = 0;
-  let cartTotal = cartSubtotal;
-
-  if (isServiceEnabled) {
-    serviceAmount = cartSubtotal * serviceRateDecimal;
-    cartTotal += serviceAmount;
-  }
-
-  if (isTaxEnabled) {
-    const taxableAmount = cartSubtotal + serviceAmount;
-    taxAmount = taxableAmount * taxRateDecimal;
-    cartTotal += taxAmount;
-  }
+  const cartBilling = calculateOrderTotals({
+    items: cartArray,
+    restaurant
+  });
+  const cartSubtotal = cartBilling.subtotal;
+  const serviceAmount = cartBilling.serviceCharge;
+  const taxAmount = cartBilling.vat;
+  const cartTotal = cartBilling.grandTotal;
 
   const handleSendOrder = () => {
     if (!tableNo) return alert(lang === 'am' ? 'እባክዎ ጠረጴዛ ይምረጡ' : 'Select a table first');
@@ -1284,11 +1243,10 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
 
       const createdOrder = (Array.isArray(data) ? data[0] : data) || {};
       const finalOrderId = createdOrder.id || (typeof data === 'string' ? data : ('ord' + Date.now()));
-      const round2 = (num) => Math.round((Number(num || 0) + Number.EPSILON) * 100) / 100;
-      const dbSubtotal = round2(Number(createdOrder.subtotal) > 0 ? createdOrder.subtotal : cartSubtotal);
-      const dbService = round2(Number(createdOrder.service_charge) > 0 ? createdOrder.service_charge : serviceAmount);
-      const dbTax = round2(Number(createdOrder.tax_amount) > 0 ? createdOrder.tax_amount : taxAmount);
-      const dbTotal = round2(dbSubtotal + dbService + dbTax);
+      const dbSubtotal = cartBilling.subtotal;
+      const dbService = cartBilling.serviceCharge;
+      const dbTax = cartBilling.vat;
+      const dbTotal = cartBilling.grandTotal;
 
       try {
         await supabase
@@ -1299,7 +1257,7 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
             tax_amount: dbTax,
             total_amount: dbTotal,
             total: dbTotal,
-            tax_mode: 'exclusive'
+            tax_mode: cartBilling.taxMode
           })
           .eq('id', finalOrderId);
       } catch (syncErr) {
@@ -1873,10 +1831,9 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
   const subtotal = Number(order?.subtotal || 0);
   const serviceCharge = Number(order?.service_charge || 0);
   const taxAmount = Number(order?.tax_amount || 0);
-  const baseOrderTotal = (subtotal + serviceCharge + taxAmount) > 0
-    ? (subtotal + serviceCharge + taxAmount)
-    : Number(order?.total_amount || 0);
-  const grandTotal = baseOrderTotal + Number(tipAmount || 0);
+  const isInclusiveTax = order?.tax_mode === 'inclusive';
+  const baseOrderTotal = Number(order?.base_payable || (isInclusiveTax ? (subtotal + serviceCharge) : (subtotal + serviceCharge + taxAmount))) || Number(order?.total_amount || 0);
+  const grandTotal = Number(order?.total_amount || (baseOrderTotal + Number(tipAmount || 0)));
 
   const renderTipSelector = (isCompact = false) => (
     <div className={`space-y-2 ${isCompact ? 'p-3 bg-gray-50/80 rounded-2xl border border-gray-100 mb-1' : 'mt-4 pt-3 border-t border-gray-100'}`}>
@@ -2132,8 +2089,8 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
                 )}
                 {taxAmount > 0 && (
                   <div className="flex justify-between text-gray-500 font-medium">
-                    <span>{lang === 'am' ? 'ግብር / ተ.እ.ታ' : 'Tax / VAT'}:</span>
-                    <span className="font-mono">+{taxAmount.toFixed(2)} {currencySymbol}</span>
+                    <span>{isInclusiveTax ? (lang === 'am' ? 'ተ.እ.ታ (የተካተተ)' : 'VAT (Included)') : (lang === 'am' ? 'ግብር / ተ.እ.ታ' : 'Tax / VAT')}:</span>
+                    <span className="font-mono">{isInclusiveTax ? '' : '+'}{taxAmount.toFixed(2)} {currencySymbol}</span>
                   </div>
                 )}
                 {tipAmount > 0 && (
