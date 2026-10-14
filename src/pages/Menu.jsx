@@ -703,7 +703,14 @@ const App = () => {
         };
       });
 
-      setOrders(mappedOrders);
+      setOrders((prev) => {
+        const combined = [...(prev || []), ...mappedOrders];
+        const uniqueMap = new Map();
+        combined.forEach((o) => {
+          if (o && o.id) uniqueMap.set(o.id, o);
+        });
+        return Array.from(uniqueMap.values());
+      });
 
       const initialStatusMap = {};
       mappedOrders.forEach((o) => {
@@ -845,7 +852,11 @@ const App = () => {
             if (newOrder?.status !== 'cancelled' && newOrder?.status !== 'completed' && newOrder?.payment_status !== 'paid') {
               const formatted = formatOrder(newOrder);
               setOrders((prev) => {
-                if (prev.some((o) => o.id === formatted.id)) return prev;
+                const targetId = payload.new?.id || formatted.id;
+                const exists = prev.some((o) => o.id === targetId);
+                if (exists) {
+                  return prev.map((o) => (o.id === targetId ? formatted : o));
+                }
                 return [...prev, formatted];
               });
               setKitchenStatusMap((prev) => ({
@@ -908,7 +919,14 @@ const App = () => {
             }
 
             const formatted = formatOrder(updated);
-            setOrders((prev) => prev.map((o) => (o.id === updated.id ? formatted : o)));
+            setOrders((prev) => {
+              const targetId = payload.new?.id || formatted.id;
+              const exists = prev.some((o) => o.id === targetId);
+              if (exists) {
+                return prev.map((o) => (o.id === targetId ? formatted : o));
+              }
+              return [...prev, formatted];
+            });
 
             setKitchenStatusMap((prev) => ({
               ...prev,
@@ -1263,7 +1281,14 @@ const App = () => {
 
       recordSessionOrderIds(createdId);
 
-      setOrders((prev) => [newOrder, ...prev]);
+      setOrders((prev) => {
+        const combined = [newOrder, ...prev];
+        const uniqueMap = new Map();
+        combined.forEach((o) => {
+          if (o && o.id) uniqueMap.set(o.id, o);
+        });
+        return Array.from(uniqueMap.values());
+      });
       setKitchenStatusMap((prev) => ({ ...prev, [createdId]: 0 }));
       setCart([]);
       setIsSubmittingOrder(false);
@@ -1370,8 +1395,11 @@ const App = () => {
   );
 
   const getTotalDue = useCallback(() => {
+    const uniqueOrders = Array.from(
+      new Map((orders || []).filter(Boolean).map((o) => [o.id, o])).values()
+    );
     const billing = calculateBatchTotals({
-      orders,
+      orders: uniqueOrders,
       restaurant,
       tipAmount: Number(payment.tip || 0)
     });

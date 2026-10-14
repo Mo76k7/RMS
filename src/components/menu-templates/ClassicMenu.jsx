@@ -936,8 +936,11 @@ const ClassicMenu = (props) => {
                   const settledOrders = (receiptOrders?.length > 0 ? receiptOrders : orders).filter(o => 
                     Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
                   );
+                  const uniqueSettled = Array.from(
+                    new Map((settledOrders || []).map((o) => [o.id, o])).values()
+                  );
                   const billing = calculateBatchTotals({
-                    orders: settledOrders,
+                    orders: uniqueSettled,
                     restaurant,
                     tipAmount: Number(payment?.tip || 0)
                   });
@@ -982,8 +985,11 @@ const ClassicMenu = (props) => {
                   const settledOrders = (receiptOrders?.length > 0 ? receiptOrders : orders).filter(o => 
                     Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
                   );
+                  const uniqueSettled = Array.from(
+                    new Map((settledOrders || []).map((o) => [o.id, o])).values()
+                  );
                   const billing = calculateBatchTotals({
-                    orders: settledOrders,
+                    orders: uniqueSettled,
                     restaurant,
                     tipAmount: Number(payment?.tip || 0)
                   });
@@ -1490,16 +1496,19 @@ const MenuTab = ({
 // ORDERS TAB COMPONENT
 // ============================================================
 const OrdersTab = ({ t, lang, restaurant, tableNumber, orders, kitchenStatusMap, switchTab, handleCancelOrder }) => {
+  const uniqueOrders = Array.from(
+    new Map((orders || []).filter(Boolean).map((o) => [o.id, o])).values()
+  );
   return (
     <div className="max-w-md mx-auto px-4 pb-8 space-y-4 w-full">
-      {orders.length === 0 ? (
+      {uniqueOrders.length === 0 ? (
         <div className="text-center py-10 bg-white rounded-[28px] border border-[#E8DCD2] shadow-sm">
           <ChefHat className="w-12 h-12 text-gray-300 mx-auto mb-2" />
           <p className="text-xs font-bold text-gray-500">{t('noActiveOrders')}</p>
         </div>
       ) : (
         <div className="space-y-4">
-          {orders.map(order => (
+          {uniqueOrders.map(order => (
             <OrderCard key={order.id} order={order} kitchenStatusMap={kitchenStatusMap} lang={lang} handleCancelOrder={handleCancelOrder} restaurant={restaurant} />
           ))}
         </div>
@@ -1833,8 +1842,12 @@ const BillTab = ({
     );
   }
 
+  const uniqueActiveOrders = Array.from(
+    new Map((orders || []).filter(Boolean).map((o) => [o.id, o])).values()
+  );
+
   const billing = calculateBatchTotals({
-    orders: orders || [],
+    orders: uniqueActiveOrders,
     restaurant,
     tipAmount: Number(payment?.tip || 0)
   });
@@ -1847,7 +1860,7 @@ const BillTab = ({
   const totalDue = billing.grandTotal;
 
   const aggregatedItemsMap = {};
-  orders.forEach(order => {
+  uniqueActiveOrders.forEach(order => {
     (Array.isArray(order.items) ? order.items : []).forEach(item => {
       const key = `${item.id}-${JSON.stringify(item.options || {})}`;
       if (!aggregatedItemsMap[key]) {
@@ -1989,9 +2002,9 @@ const BillTab = ({
             ))}
           </div>
 
-          {orders.filter(o => o.status === 0).length > 0 && handleCancelOrder && (
+          {uniqueActiveOrders.filter(o => o.status === 0).length > 0 && handleCancelOrder && (
             <div className="pt-2 pb-1 space-y-1.5 border-t border-gray-100">
-              {orders.filter(o => o.status === 0).map(order => (
+              {uniqueActiveOrders.filter(o => o.status === 0).map(order => (
                 <div key={order.id} className="flex justify-between items-center">
                   <span className="text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md">
                     Order #{order.orderNumber} (Pending)

@@ -307,7 +307,17 @@ export function calculateBatchTotals({
   taxOnServiceCharge,
   restaurant = null
 } = {}) {
-  const validOrders = (Array.isArray(orders) ? orders : []).filter(o => 
+  const uniqueMap = new Map();
+  (orders || []).forEach((o) => {
+    if (o && o.id) {
+      uniqueMap.set(o.id, o);
+    } else if (o) {
+      uniqueMap.set(Symbol(), o);
+    }
+  });
+  const deduplicatedOrders = Array.from(uniqueMap.values());
+
+  const validOrders = deduplicatedOrders.filter(o => 
     o && 
     o.status !== 'cancelled' && 
     o.status !== 'void' &&

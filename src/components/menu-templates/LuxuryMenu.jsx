@@ -273,8 +273,11 @@ const LuxuryMenu = ({
   };
 
   // Aggregated Orders Breakdown
+  const uniqueActiveOrders = Array.from(
+    new Map((orders || []).filter(Boolean).map((o) => [o.id, o])).values()
+  );
   const aggregatedItemsMap = {};
-  orders.forEach((order) => {
+  uniqueActiveOrders.forEach((order) => {
     (Array.isArray(order.items) ? order.items : []).forEach((item) => {
       const key = `${item.id}-${JSON.stringify(item.options || {})}`;
       if (!aggregatedItemsMap[key]) {
@@ -310,7 +313,7 @@ const LuxuryMenu = ({
   const aggregatedItems = Object.values(aggregatedItemsMap);
 
   const billing = calculateBatchTotals({
-    orders: orders || [],
+    orders: uniqueActiveOrders,
     restaurant,
     tipAmount: Number(payment?.tip || 0)
   });
