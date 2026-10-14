@@ -1758,12 +1758,12 @@ function PaymentModal({ lang, restaurant, order, paymentMethod, setPaymentMethod
       let accountNo = '';
 
       if (norm === 'cbebirr' || norm === 'cbe') {
-        label = 'CBE Birr';
+        label = creds.cbe_title || 'CBE Birr';
         accountNo = creds.cbe_no || creds.cbe?.account_number || creds.cbebirr?.account_number || '';
         accountName = creds.cbe_name || accountName;
       }
       if (norm === 'telebirr') {
-        label = 'Telebirr';
+        label = creds.telebirr_title || 'Telebirr';
         accountNo = creds.telebirr_no || creds.telebirr?.account_number || creds.telebirr?.account || '';
         accountName = creds.telebirr_name || accountName;
       }

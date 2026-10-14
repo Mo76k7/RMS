@@ -603,7 +603,11 @@ const App = () => {
           return {
             id: pm,
             nameKey: pm,
-            label: pm === 'cbebirr' ? 'CBE Birr' : pm.charAt(0).toUpperCase() + pm.slice(1),
+            label: (normKey.includes('telebirr') && creds.telebirr_title) 
+              ? creds.telebirr_title 
+              : (normKey.includes('cbe') && creds.cbe_title) 
+                ? creds.cbe_title 
+                : (pm === 'cbebirr' ? 'CBE Birr' : pm.charAt(0).toUpperCase() + pm.slice(1)),
             accountName: accName,
             accountNumber: accNo,
             isCustom: false,

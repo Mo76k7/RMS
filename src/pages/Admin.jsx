@@ -4638,8 +4638,12 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
   const [credentials, setCredentials] = useState({
     telebirr_no: '',
     telebirr_name: '',
+    telebirr_title: 'Telebirr Business',
+    telebirr_hidden: false,
     cbe_no: '',
     cbe_name: '',
+    cbe_title: 'CBE Birr / Transfer',
+    cbe_hidden: false,
     chapa_key: '',
     chapa_name: ''
   });
@@ -4684,7 +4688,16 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
     setWaiterPaymentVerification(restaurant?.settings?.waiter_payment_verification || restaurant?.dna_config?.waiter_payment_verification || 'quick_settle');
 
     if (restaurant.payment_methods) setPaymentMethods(restaurant.payment_methods);
-    if (restaurant.payment_credentials) setCredentials(restaurant.payment_credentials);
+    if (restaurant.payment_credentials) {
+      setCredentials(prev => ({
+        ...prev,
+        ...restaurant.payment_credentials,
+        telebirr_title: restaurant.payment_credentials.telebirr_title || 'Telebirr Business',
+        cbe_title: restaurant.payment_credentials.cbe_title || 'CBE Birr / Transfer',
+        telebirr_hidden: Boolean(restaurant.payment_credentials.telebirr_hidden),
+        cbe_hidden: Boolean(restaurant.payment_credentials.cbe_hidden)
+      }));
+    }
     if (Array.isArray(restaurant.custom_payment_methods)) setCustomMethods(restaurant.custom_payment_methods);
   }, [restaurant]);
 
@@ -4897,6 +4910,92 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
     }
 
     showToast(lang === 'am' ? 'የክፍያ አማራጭ ተሰርዟል' : 'Custom tender deleted & saved');
+  };
+
+  // Delete / Hide Telebirr Default Tender
+  const handleDeleteTelebirr = async () => {
+    const updatedMethods = { ...paymentMethods, telebirr: false };
+    const updatedCreds = {
+      ...credentials,
+      telebirr_no: '',
+      telebirr_name: '',
+      telebirr_hidden: true
+    };
+    setPaymentMethods(updatedMethods);
+    setCredentials(updatedCreds);
+    if (restaurant?.id) {
+      await supabase
+        .from('restaurants')
+        .update({
+          payment_methods: updatedMethods,
+          payment_credentials: updatedCreds,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', restaurant.id);
+    }
+    showToast(lang === 'am' ? 'ቴሌብር ተሰርዟል' : 'Telebirr removed from tenders');
+  };
+
+  // Restore Telebirr Default Tender
+  const handleRestoreTelebirr = async () => {
+    const updatedMethods = { ...paymentMethods, telebirr: true };
+    const updatedCreds = { ...credentials, telebirr_hidden: false };
+    setPaymentMethods(updatedMethods);
+    setCredentials(updatedCreds);
+    if (restaurant?.id) {
+      await supabase
+        .from('restaurants')
+        .update({
+          payment_methods: updatedMethods,
+          payment_credentials: updatedCreds,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', restaurant.id);
+    }
+    showToast(lang === 'am' ? 'ቴሌብር ተመልሷል' : 'Telebirr restored');
+  };
+
+  // Delete / Hide CBE Birr Default Tender
+  const handleDeleteCbe = async () => {
+    const updatedMethods = { ...paymentMethods, cbebirr: false };
+    const updatedCreds = {
+      ...credentials,
+      cbe_no: '',
+      cbe_name: '',
+      cbe_hidden: true
+    };
+    setPaymentMethods(updatedMethods);
+    setCredentials(updatedCreds);
+    if (restaurant?.id) {
+      await supabase
+        .from('restaurants')
+        .update({
+          payment_methods: updatedMethods,
+          payment_credentials: updatedCreds,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', restaurant.id);
+    }
+    showToast(lang === 'am' ? 'ሲቢኢ ብር ተሰርዟል' : 'CBE Birr removed from tenders');
+  };
+
+  // Restore CBE Birr Default Tender
+  const handleRestoreCbe = async () => {
+    const updatedMethods = { ...paymentMethods, cbebirr: true };
+    const updatedCreds = { ...credentials, cbe_hidden: false };
+    setPaymentMethods(updatedMethods);
+    setCredentials(updatedCreds);
+    if (restaurant?.id) {
+      await supabase
+        .from('restaurants')
+        .update({
+          payment_methods: updatedMethods,
+          payment_credentials: updatedCreds,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', restaurant.id);
+    }
+    showToast(lang === 'am' ? 'ሲቢኢ ብር ተመልሷል' : 'CBE Birr restored');
   };
 
   // Save Settings
@@ -5303,87 +5402,158 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
           </button>
         </div>
 
+        {/* Restore Options for Hidden Default Tenders */}
+        {(credentials.telebirr_hidden || credentials.cbe_hidden) && (
+          <div className="flex flex-wrap items-center gap-2 p-2.5 bg-gray-50 border border-gray-100 rounded-2xl text-xs">
+            <span className="text-[11px] font-bold text-gray-500">
+              {lang === 'am' ? 'የተሰረዙ ነባር አማራጮች:' : 'Hidden default tenders:'}
+            </span>
+            {credentials.telebirr_hidden && (
+              <button
+                type="button"
+                onClick={handleRestoreTelebirr}
+                className="text-[11px] font-bold text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 px-2.5 py-1 rounded-lg border border-orange-200/80 transition flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+                <span>{lang === 'am' ? 'ቴሌብር መልስ' : 'Restore Telebirr'}</span>
+              </button>
+            )}
+            {credentials.cbe_hidden && (
+              <button
+                type="button"
+                onClick={handleRestoreCbe}
+                className="text-[11px] font-bold text-purple-600 hover:text-purple-700 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded-lg border border-purple-200/80 transition flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+                <span>{lang === 'am' ? 'ሲቢኢ ብር መልስ' : 'Restore CBE Birr'}</span>
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Telebirr Box */}
-        <div className="p-4 rounded-2xl border border-orange-200 bg-orange-50/20 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-orange-800 font-extrabold text-xs">
-              <Smartphone className="w-4 h-4 text-orange-600" />
-              <span>Telebirr Business</span>
+        {!credentials.telebirr_hidden && (
+          <div className="p-4 rounded-2xl border border-orange-200 bg-orange-50/20 space-y-3 transition-all">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-1">
+                <Smartphone className="w-4 h-4 text-orange-600 shrink-0" />
+                <input
+                  type="text"
+                  value={credentials.telebirr_title || 'Telebirr Business'}
+                  onChange={e => setCredentials(c => ({ ...c, telebirr_title: e.target.value }))}
+                  placeholder="Telebirr Business"
+                  className="bg-transparent font-extrabold text-xs text-orange-950 outline-none border-b border-transparent focus:border-orange-500 w-full max-w-[220px]"
+                />
+              </div>
+
+              <div className="flex items-center gap-3">
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input 
+                    type="checkbox" 
+                    checked={paymentMethods.telebirr} 
+                    onChange={e => setPaymentMethods(p => ({ ...p, telebirr: e.target.checked }))}
+                    className="sr-only peer"
+                  />
+                  <div className="w-9 h-5 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#ea580c]" />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={handleDeleteTelebirr}
+                  className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
+                  title="Delete Telebirr tender"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
             </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input 
-                type="checkbox" 
-                checked={paymentMethods.telebirr} 
-                onChange={e => setPaymentMethods(p => ({ ...p, telebirr: e.target.checked }))}
-                className="sr-only peer"
-              />
-              <div className="w-9 h-5 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#ea580c]" />
-            </label>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[10px] font-bold text-gray-500 uppercase">Merchant Number</label>
+                <input 
+                  type="text" 
+                  value={credentials.telebirr_no} 
+                  onChange={e => setCredentials(c => ({ ...c, telebirr_no: e.target.value }))}
+                  placeholder="0911234567" 
+                  className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-orange-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-gray-500 uppercase">Account Holder</label>
+                <input 
+                  type="text" 
+                  value={credentials.telebirr_name} 
+                  onChange={e => setCredentials(c => ({ ...c, telebirr_name: e.target.value }))}
+                  placeholder="ZOM Kitchen" 
+                  className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-orange-500"
+                />
+              </div>
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="block text-[10px] font-bold text-gray-500 uppercase">Merchant Number</label>
-              <input 
-                type="text" 
-                value={credentials.telebirr_no} 
-                onChange={e => setCredentials(c => ({ ...c, telebirr_no: e.target.value }))}
-                placeholder="0911234567" 
-                className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-orange-500"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-gray-500 uppercase">Account Holder</label>
-              <input 
-                type="text" 
-                value={credentials.telebirr_name} 
-                onChange={e => setCredentials(c => ({ ...c, telebirr_name: e.target.value }))}
-                placeholder="ZOM Kitchen" 
-                className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-orange-500"
-              />
-            </div>
-          </div>
-        </div>
+        )}
 
         {/* CBE Birr Box */}
-        <div className="p-4 rounded-2xl border border-purple-200 bg-purple-50/20 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-purple-900 font-extrabold text-xs">
-              <Building2 className="w-4 h-4 text-purple-700" />
-              <span>CBE Birr / Transfer</span>
+        {!credentials.cbe_hidden && (
+          <div className="p-4 rounded-2xl border border-purple-200 bg-purple-50/20 space-y-3 transition-all">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-1">
+                <Building2 className="w-4 h-4 text-purple-700 shrink-0" />
+                <input
+                  type="text"
+                  value={credentials.cbe_title || 'CBE Birr / Transfer'}
+                  onChange={e => setCredentials(c => ({ ...c, cbe_title: e.target.value }))}
+                  placeholder="CBE Birr / Transfer"
+                  className="bg-transparent font-extrabold text-xs text-purple-950 outline-none border-b border-transparent focus:border-purple-500 w-full max-w-[220px]"
+                />
+              </div>
+
+              <div className="flex items-center gap-3">
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input 
+                    type="checkbox" 
+                    checked={paymentMethods.cbebirr} 
+                    onChange={e => setPaymentMethods(p => ({ ...p, cbebirr: e.target.checked }))}
+                    className="sr-only peer"
+                  />
+                  <div className="w-9 h-5 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#ea580c]" />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={handleDeleteCbe}
+                  className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
+                  title="Delete CBE Birr tender"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
             </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input 
-                type="checkbox" 
-                checked={paymentMethods.cbebirr} 
-                onChange={e => setPaymentMethods(p => ({ ...p, cbebirr: e.target.checked }))}
-                className="sr-only peer"
-              />
-              <div className="w-9 h-5 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#ea580c]" />
-            </label>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[10px] font-bold text-gray-500 uppercase">Account Number</label>
+                <input 
+                  type="text" 
+                  value={credentials.cbe_no} 
+                  onChange={e => setCredentials(c => ({ ...c, cbe_no: e.target.value }))}
+                  placeholder="100019283746" 
+                  className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-purple-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-gray-500 uppercase">Account Name</label>
+                <input 
+                  type="text" 
+                  value={credentials.cbe_name} 
+                  onChange={e => setCredentials(c => ({ ...c, cbe_name: e.target.value }))}
+                  placeholder="ZOM Kitchen PLC" 
+                  className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-purple-500"
+                />
+              </div>
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="block text-[10px] font-bold text-gray-500 uppercase">Account Number</label>
-              <input 
-                type="text" 
-                value={credentials.cbe_no} 
-                onChange={e => setCredentials(c => ({ ...c, cbe_no: e.target.value }))}
-                placeholder="100019283746" 
-                className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-orange-500"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-gray-500 uppercase">Account Name</label>
-              <input 
-                type="text" 
-                value={credentials.cbe_name} 
-                onChange={e => setCredentials(c => ({ ...c, cbe_name: e.target.value }))}
-                placeholder="ZOM Kitchen PLC" 
-                className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-orange-500"
-              />
-            </div>
-          </div>
-        </div>
+        )}
 
         {/* Physical Cash Drawer Toggle */}
         <div className="p-3.5 bg-gray-50 border border-gray-200 rounded-2xl flex items-center justify-between">
