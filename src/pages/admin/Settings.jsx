@@ -97,6 +97,7 @@ function formatAuditDiff(oldVal, newVal) {
       tax_rate: 'Tax Rate',
       enable_tax: 'Tax Status',
       tax_mode: 'Tax Mode',
+      tax_on_service_charge: 'VAT on Service Charge',
       service_charge_enabled: 'Service Charge',
       enable_service_charge: 'Service Charge',
       service_charge_rate: 'Service Rate',

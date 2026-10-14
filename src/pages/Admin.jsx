@@ -4525,6 +4525,7 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
   const [taxMode, setTaxMode] = useState('inclusive'); // 'inclusive' | 'exclusive'
   const [enableService, setEnableService] = useState(false);
   const [serviceCharge, setServiceCharge] = useState('5');
+  const [taxOnServiceCharge, setTaxOnServiceCharge] = useState(false);
   const [currency, setCurrency] = useState('ETB');
   const [businessDayStart, setBusinessDayStart] = useState('04:00');
   const [customerPaymentVerification, setCustomerPaymentVerification] = useState('call_only');
@@ -4670,6 +4671,13 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
     );
     setEnableService(isServiceChargeOn);
     setServiceCharge((restaurant.service_charge_rate ?? restaurant.service_charge ?? restaurant?.settings?.service_charge_rate ?? '5').toString());
+    const isTaxOnService = Boolean(
+      restaurant?.tax_on_service_charge ??
+      restaurant?.settings?.tax_on_service_charge ??
+      restaurant?.dna_config?.tax_on_service_charge ??
+      false
+    );
+    setTaxOnServiceCharge(isTaxOnService);
     setCurrency(restaurant.currency || 'ETB');
     setBusinessDayStart(restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || restaurant?.business_day_start_time || '04:00');
     setCustomerPaymentVerification(restaurant?.settings?.customer_payment_verification || restaurant?.dna_config?.customer_payment_verification || 'call_only');
@@ -4688,7 +4696,8 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
     waiter_payment_verification: waiterPaymentVerification,
     service_charge_enabled: enableService,
     enable_service_charge: enableService,
-    service_charge_rate: parseFloat(serviceCharge) || 5
+    service_charge_rate: parseFloat(serviceCharge) || 5,
+    tax_on_service_charge: taxOnServiceCharge
   };
 
   const handleToggleServiceCharge = async (newVal) => {
@@ -4742,6 +4751,9 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
     }
     if (key === 'waiter_payment_verification') {
       setWaiterPaymentVerification(val);
+    }
+    if (key === 'tax_on_service_charge') {
+      setTaxOnServiceCharge(Boolean(val));
     }
     if (key === 'service_charge_enabled' || key === 'enable_service_charge') {
       return handleToggleServiceCharge(Boolean(val));
@@ -4905,6 +4917,11 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
       enable_tax: Boolean(restaurant.enable_tax),
       tax_rate: parseFloat(restaurant.tax_rate) || 0,
       tax_mode: restaurant.tax_mode || 'inclusive',
+      tax_on_service_charge: Boolean(
+        restaurant?.tax_on_service_charge ??
+        restaurant?.settings?.tax_on_service_charge ??
+        restaurant?.dna_config?.tax_on_service_charge
+      ),
       service_charge_enabled: Boolean(
         restaurant?.settings?.service_charge_enabled ?? 
         restaurant?.service_charge_enabled ?? 
@@ -4927,6 +4944,7 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
       enable_tax: Boolean(enableTax),
       tax_rate: newTaxRate,
       tax_mode: taxMode || 'inclusive',
+      tax_on_service_charge: Boolean(taxOnServiceCharge),
       service_charge_enabled: Boolean(enableService),
       service_charge_rate: newServiceRate,
       currency: currency.trim() || 'Br',
@@ -4957,6 +4975,7 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
       enable_tax: Boolean(enableTax),
       tax_rate: parseFloat(taxRate) || 0,
       tax_mode: taxMode || 'inclusive',
+      tax_on_service_charge: Boolean(taxOnServiceCharge),
       enable_service_charge: Boolean(enableService),
       service_charge_enabled: Boolean(enableService),
       enable_service: Boolean(enableService),
@@ -4973,7 +4992,14 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
         waiter_payment_verification: waiterPaymentVerification,
         service_charge_enabled: Boolean(enableService),
         service_charge_rate: parseFloat(serviceCharge) || 0,
-        enable_service_charge: Boolean(enableService)
+        enable_service_charge: Boolean(enableService),
+        tax_on_service_charge: Boolean(taxOnServiceCharge)
+      },
+      settings: {
+        ...(restaurant.settings || {}),
+        tax_on_service_charge: Boolean(taxOnServiceCharge),
+        service_charge_enabled: Boolean(enableService),
+        service_charge_rate: parseFloat(serviceCharge) || 0
       },
       updated_at: new Date().toISOString()
     };
@@ -5234,6 +5260,32 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
               <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#ea580c]" />
             </label>
           </div>
+
+          {/* Tax on Service Charge Toggle (Visible when both VAT and Service Charge are active) */}
+          {enableTax && enableService && (
+            <div className="p-3.5 bg-[#fcfaf8] border border-gray-100 rounded-2xl flex items-center justify-between transition-all">
+              <div className="pr-2 flex-1">
+                <span className="text-sm font-bold text-gray-900 block">
+                  {lang === 'am' ? 'በአገልግሎት ክፍያ ላይ ቫት ማስላት' : 'Apply VAT on Service Charge (Compounded)'}
+                </span>
+                <p className="text-[11px] text-gray-500 mt-0.5">
+                  {lang === 'am'
+                    ? 'በፊስካል ፕሪንተር ስታንዳርድ መሰረት ቫትን ከ (ድምር + የአገልግሎት ክፍያ) ላይ ያሰላል'
+                    : 'Calculate VAT on (Subtotal + Service Charge) per fiscal printer standard'}
+                </p>
+              </div>
+
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input 
+                  type="checkbox" 
+                  checked={taxOnServiceCharge} 
+                  onChange={e => setTaxOnServiceCharge(e.target.checked)} 
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#ea580c]" />
+              </label>
+            </div>
+          )}
         </div>
       </div>
 
