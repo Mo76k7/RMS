@@ -8,7 +8,7 @@ import {
   MenuSquare, Receipt, BellRing, CheckCircle, Plus, Minus, Search,
   Utensils, Lock, Image as ImageIcon, Check, SlidersHorizontal, ChevronRight, Clock, PlusCircle, MessageSquare,
   HelpCircle, Droplets, MoreHorizontal, ClipboardCheck, X, Camera, Copy, CheckSquare, Upload, ArrowLeft,
-  Banknote, Smartphone, Building2, CheckCheck, BellOff, HandCoins, FileImage, Volume2, VolumeX, AlertCircle
+  Banknote, Smartphone, Building2, CheckCheck, BellOff, HandCoins, FileImage, Volume2, VolumeX, AlertCircle, AlertTriangle
 } from 'lucide-react';
 import StaffPinAuth from '../components/StaffPinAuth';
 import { timeAgo } from '../utils/time';
@@ -62,6 +62,7 @@ export default function Waiter() {
   const [paymentProcessing, setPaymentProcessing] = useState(false);
   const [tipAmount, setTipAmount] = useState(0);
   const [successToast, setSuccessToast] = useState('');
+  const [rejectionToast, setRejectionToast] = useState('');
 
   // Confirmation Modals State
   const [confirmAction, setConfirmAction] = useState(null); // { type: 'serve' | 'pay' | 'call', payload: any }
@@ -110,7 +111,7 @@ export default function Waiter() {
         .from('orders')
         .select('*')
         .eq('restaurant_id', restaurant.id)
-        .or(`created_at.gte.${startIso},payment_status.in.(unpaid,requested,pending_verification)`)
+        .or(`created_at.gte.${startIso},payment_status.in.(unpaid,requested,rejected,pending_verification)`)
         .in('status', ['pending', 'in_prep', 'preparing', 'ready', 'served', 'completed'])
         .order('created_at', { ascending: false });
 
@@ -164,7 +165,7 @@ export default function Waiter() {
           const { startIso } = getBusinessDayRange(cutoff);
           
           const isOlder = payload.new?.created_at && new Date(payload.new.created_at) < new Date(startIso);
-          const isActivePayment = payload.new?.payment_status && ['unpaid', 'requested', 'pending_verification'].includes(payload.new.payment_status);
+          const isActivePayment = payload.new?.payment_status && ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(payload.new.payment_status);
           
           if (isOlder && !isActivePayment) return;
           if (payload.eventType === 'INSERT') {
@@ -198,6 +199,18 @@ export default function Waiter() {
                 // Alert when an order becomes 'ready'
                 if (payload.new?.status === 'ready') {
                   playReadyChime();
+                }
+                // Alert when an order payment is rejected
+                if (payload.new?.payment_status === 'rejected' && payload.old?.payment_status !== 'rejected') {
+                  const tableNum = payload.new.table_number;
+                  const msg = lang === 'am'
+                    ? `የጠረጴዛ ${tableNum} ክፍያ በካሸር ውድቅ ተደርጓል`
+                    : `Table ${tableNum} payment was rejected by Cashier`;
+                  setRejectionToast(msg);
+                  setTimeout(() => setRejectionToast(''), 6000);
+                  try {
+                    playAlertSound('ping');
+                  } catch (e) {}
                 }
               }
             }
@@ -704,7 +717,7 @@ export default function Waiter() {
 
   const activeBills = orders.filter(o => {
     if (billFilter === 'unpaid') {
-      return o.payment_status === 'unpaid' || o.payment_status === 'requested' || o.payment_status === 'pending_verification';
+      return o.payment_status === 'unpaid' || o.payment_status === 'requested' || o.payment_status === 'rejected' || o.payment_status === 'pending_verification';
     } else {
       const orderTime = new Date(o.created_at).getTime();
       return o.payment_status === 'paid' && (now - orderTime < ONE_DAY_MS);
@@ -929,7 +942,7 @@ export default function Waiter() {
       <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-border-tint pb-safe z-40 shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
         <div className="flex justify-around items-center p-2 w-full md:max-w-5xl lg:max-w-7xl mx-auto">
           <DockButton id="pos" icon={MenuSquare} label={lang === 'am' ? 'ፖስ' : 'POS'} active={activeTab === 'pos'} onClick={() => setActiveTab('pos')} />
-          <DockButton id="bills" icon={Receipt} label={lang === 'am' ? 'ሂሳብ' : 'Bills'} active={activeTab === 'bills'} onClick={() => setActiveTab('bills')} badge={orders.filter(o => o.payment_status === 'unpaid' || o.payment_status === 'requested' || o.payment_status === 'pending_verification').length} badgeColor="bg-brand-primary" />
+          <DockButton id="bills" icon={Receipt} label={lang === 'am' ? 'ሂሳብ' : 'Bills'} active={activeTab === 'bills'} onClick={() => setActiveTab('bills')} badge={orders.filter(o => o.payment_status === 'unpaid' || o.payment_status === 'requested' || o.payment_status === 'rejected' || o.payment_status === 'pending_verification').length} badgeColor="bg-brand-primary" />
           <DockButton id="ready" icon={CheckCircle} label={lang === 'am' ? 'ዝግጁ' : 'Ready'} active={activeTab === 'ready'} onClick={() => setActiveTab('ready')} badge={orders.filter(o => (o.status === 'ready' || (Array.isArray(o.items) && o.items.some(item => item.status === 'ready'))) && o.status !== 'served').length} badgeColor="bg-[#10B981]" />
           <DockButton id="calls" icon={BellRing} label={lang === 'am' ? 'ጥሪ' : 'Calls'} active={activeTab === 'calls'} onClick={() => setActiveTab('calls')} badge={pendingCalls.length} badgeColor="bg-red-500" />
         </div>
@@ -1095,6 +1108,13 @@ export default function Waiter() {
       {successToast && (
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[200] bg-[#10B981] text-white px-6 py-3 rounded-full font-bold shadow-lg animate-[toastIn_0.3s_ease-out]">
           {successToast}
+        </div>
+      )}
+
+      {rejectionToast && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[200] bg-red-600 text-white px-6 py-3.5 rounded-full font-bold shadow-2xl animate-[toastIn_0.3s_ease-out] flex items-center gap-2.5 border border-red-400">
+          <AlertTriangle className="w-5 h-5 shrink-0" />
+          <span>{rejectionToast}</span>
         </div>
       )}
 
@@ -1512,7 +1532,7 @@ function BillCard({ order, tableOrders, lang, restaurant, onAddMore, onHandleBil
     switch (status) {
       case 'requested': return <span className="bg-amber-100 text-amber-700 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider">{lang === 'am' ? 'ተጠይቋል' : 'REQUESTED'}</span>;
       case 'pending_verification': return <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase animate-pulse">{lang === 'am' ? 'በማረጋገጥ ላይ' : 'VERIFYING WITH CASHIER'}</span>;
-      case 'rejected': return <span className="bg-red-100 text-red-700 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider">{lang === 'am' ? 'ውድቅ ተደርጓል' : 'REJECTED'}</span>;
+      case 'rejected': return <span className="bg-red-500 text-white font-extrabold px-2.5 py-1 rounded-lg text-[10px] uppercase tracking-wider shadow-sm animate-pulse">{lang === 'am' ? 'ክፍያ ውድቅ ተደርጓል' : 'PAYMENT REJECTED'}</span>;
       case 'paid': return <span className="bg-green-100 text-green-700 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider">{lang === 'am' ? 'ተከፍሏል' : 'PAID'}</span>;
       default: return <span className="bg-gray-100 text-gray-700 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider">{lang === 'am' ? 'ያልተከፈለ' : 'UNPAID'}</span>;
     }
@@ -1520,7 +1540,7 @@ function BillCard({ order, tableOrders, lang, restaurant, onAddMore, onHandleBil
 
   return (
     <>
-      <div className="bg-white p-5 rounded-[24px] shadow-sm border border-border-tint transition hover:shadow-md">
+      <div className={`bg-white p-5 rounded-[24px] shadow-sm border transition hover:shadow-md ${order.payment_status === 'rejected' ? 'border-red-400 ring-2 ring-red-100 shadow-[0_4px_20px_rgba(239,68,68,0.12)]' : 'border-border-tint'}`}>
         <div className="flex justify-between items-center mb-4">
           <div className="flex items-center gap-2">
             <h3 className="font-extrabold text-xl text-text-dark">{lang === 'am' ? 'ጠረጴዛ' : 'Table'} {order.table_number}</h3>
@@ -1573,10 +1593,14 @@ function BillCard({ order, tableOrders, lang, restaurant, onAddMore, onHandleBil
                 <button 
                   type="button"
                   onClick={() => onHandleBill(order.id)} 
-                  className="py-3 bg-brand-primary text-white font-bold rounded-xl hover:bg-orange-700 transition flex items-center justify-center gap-2 text-sm shadow-sm"
+                  className={`py-3 ${order.payment_status === 'rejected' ? 'bg-red-600 hover:bg-red-700' : 'bg-brand-primary hover:bg-orange-700'} text-white font-bold rounded-xl transition flex items-center justify-center gap-2 text-sm shadow-sm`}
                 >
                   <Banknote className="w-4 h-4"/>
-                  <span>{lang === 'am' ? 'ሂሳብ ዝጋ' : 'Settle Bill'}</span>
+                  <span>
+                    {order.payment_status === 'rejected'
+                      ? (lang === 'am' ? 'እንደገና ይክፈሉ (ውድቅ የተደረገ)' : 'Retry Settlement (Rejected)')
+                      : (lang === 'am' ? 'ሂሳብ ዝጋ' : 'Settle Bill')}
+                  </span>
                 </button>
               )}
             </div>

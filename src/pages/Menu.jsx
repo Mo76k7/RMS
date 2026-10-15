@@ -473,7 +473,7 @@ const App = () => {
     if (storedTable && urlTable && storedTable !== urlTable) {
       // Check if user has active orders at current storedTable
       const hasActiveUnpaidOrders = orders.some(
-        (o) => o.payment_status === 'unpaid' || o.payment_status === 'requested' || o.payment_status === 'pending_verification'
+        (o) => o.payment_status === 'unpaid' || o.payment_status === 'requested' || o.payment_status === 'pending_verification' || o.payment_status === 'rejected'
       );
       if (hasActiveUnpaidOrders) {
         setSwitchTablePrompt({ currentTable: storedTable, attemptedTable: urlTable });
@@ -645,7 +645,7 @@ const App = () => {
       .eq('restaurant_id', restaurant.id)
       .eq('table_number', String(tableNumber))
       .not('status', 'in', '("cancelled","completed")')
-      .in('payment_status', ['unpaid', 'requested', 'pending_verification'])
+      .in('payment_status', ['unpaid', 'requested', 'rejected', 'pending_verification'])
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -721,6 +721,15 @@ const App = () => {
         initialStatusMap[o.id] = o.status;
       });
       setKitchenStatusMap(initialStatusMap);
+
+      const rejectedOrder = validData.find(o => o.payment_status === 'rejected');
+      if (rejectedOrder) {
+        setPayment(prev => ({
+          ...prev,
+          status: 'rejected',
+          rejectionReason: rejectedOrder.rejection_reason || ''
+        }));
+      }
     }
 
     // Check for pending bill call within the last 15 minutes (ignoring stale historical calls)
@@ -1742,6 +1751,49 @@ const App = () => {
     setPaymentVerificationType('');
   }, []);
 
+  const handleClearPaymentRejection = useCallback(async () => {
+    setPayment((prev) => ({
+      ...prev,
+      status: 'unpaid',
+      reference: '',
+      rejectionReason: '',
+      uploadedReceiptName: null,
+    }));
+    setShowPaymentVerification(false);
+    setPaymentVerificationType('');
+    setBillCallSent(false);
+    setHasActiveBillCall(false);
+    setWaiterPaymentNotified(false);
+
+    setOrders((prev) =>
+      prev.map((o) =>
+        (o.payment_status === 'rejected' || o.paymentStatus === 'rejected')
+          ? { ...o, payment_status: 'unpaid', paymentStatus: 'unpaid', rejection_reason: null }
+          : o
+      )
+    );
+
+    if (restaurant?.id && tableNumber) {
+      try {
+        await supabase
+          .from('orders')
+          .update({
+            payment_status: 'unpaid',
+            receipt_url: null,
+            rejection_reason: null,
+            updated_at: new Date().toISOString()
+          })
+          .eq('restaurant_id', restaurant.id)
+          .eq('table_number', String(tableNumber))
+          .eq('payment_status', 'rejected');
+      } catch (err) {
+        console.warn('Error resetting rejected orders in DB:', err);
+      }
+    }
+
+    setActiveTab('bill');
+  }, [restaurant?.id, tableNumber]);
+
   const openReceiptModal = useCallback(async () => {
     if (payment.status !== 'paid') {
       showToast('Payment not confirmed yet', 'warning');
@@ -2097,6 +2149,8 @@ const App = () => {
     showPaymentVerification,
     setShowPaymentVerification,
     closePaymentVerification,
+    handleClearPaymentRejection,
+    onRetryPayment: handleClearPaymentRejection,
     paymentVerificationType,
     showReceiptModal,
     setShowReceiptModal,

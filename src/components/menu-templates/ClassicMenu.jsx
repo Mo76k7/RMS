@@ -48,6 +48,8 @@ import {
   ChevronLeft,
   ChevronRight,
   AlertCircle,
+  AlertTriangle,
+  RefreshCw,
 } from 'lucide-react';
 
 const getPaymentIcon = (id) => {
@@ -108,6 +110,7 @@ const ClassicMenu = (props) => {
     setWaiterPaymentNotified,
     showPaymentVerification = false,
     closePaymentVerification,
+    handleClearPaymentRejection,
     paymentVerificationType = '',
     showReceiptModal = false,
     receiptOrders = [],
@@ -280,6 +283,7 @@ const ClassicMenu = (props) => {
               handleCancelOrder={handleCancelOrder}
               showToast={showToast}
               brand={brandColors}
+              handleClearPaymentRejection={handleClearPaymentRejection}
             />
           )}
         </div>
@@ -846,19 +850,29 @@ const ClassicMenu = (props) => {
                     <button
                       type="button"
                       onClick={() => {
-                        closePaymentVerification?.();
-                        setPayment?.(prev => ({
-                          ...prev,
-                          status: 'unpaid',
-                          reference: '',
-                          rejectionReason: '',
-                          uploadedReceiptName: null,
-                        }));
-                        setWaiterPaymentNotified?.(false);
+                        if (handleClearPaymentRejection) {
+                          handleClearPaymentRejection();
+                        } else {
+                          closePaymentVerification?.();
+                          setPayment?.(prev => ({
+                            ...prev,
+                            status: 'unpaid',
+                            reference: '',
+                            rejectionReason: '',
+                            uploadedReceiptName: null,
+                          }));
+                          setWaiterPaymentNotified?.(false);
+                        }
+                        switchTab?.('bill');
+                        setTimeout(() => {
+                          const el = document.getElementById('payment-selection-section');
+                          if (el) el.scrollIntoView({ behavior: 'smooth' });
+                        }, 100);
                       }}
                       className="w-full bg-rose-600 hover:bg-rose-700 active:scale-95 text-white px-6 py-3.5 rounded-2xl text-xs font-black uppercase tracking-wider shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
-                      <span>{lang === 'am' ? 'እንደገና ሞክር' : 'Try Again'}</span>
+                      <RefreshCw className="w-4 h-4" />
+                      <span>{lang === 'am' ? 'እንደገና ይክፈሉ' : 'Try Payment Again'}</span>
                     </button>
                   </div>
                 </>
@@ -1638,17 +1652,25 @@ const BillTab = ({
   getTotalDue,
   paymentMethods,
   handleCancelOrder,
-  showToast
+  showToast,
+  handleClearPaymentRejection
 }) => {
   const [receiptFile, setReceiptFile] = useState(null);
   const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
   const [isSubmittedSuccess, setIsSubmittedSuccess] = useState(false);
 
+  const isPaymentRejected = Boolean(
+    payment?.status === 'rejected' ||
+    orders?.some(o => o.payment_status === 'rejected' || o.paymentStatus === 'rejected')
+  );
+
   const isDigital = Boolean(payment?.method && payment.method.toLowerCase() !== 'cash');
   const isPendingVerification = Boolean(
-    isSubmittedSuccess || 
-    payment?.status === 'pending_verification' || 
-    orders?.some(o => o.payment_status === 'pending_verification' || o.paymentStatus === 'pending_verification')
+    !isPaymentRejected && (
+      isSubmittedSuccess || 
+      payment?.status === 'pending_verification' || 
+      orders?.some(o => o.payment_status === 'pending_verification' || o.paymentStatus === 'pending_verification')
+    )
   );
 
   const handleDigitalReceiptSubmit = async () => {
@@ -1928,6 +1950,48 @@ const BillTab = ({
       </div>
 
       <div className="max-w-md mx-auto px-4 -mt-4 space-y-4 w-full relative z-10">
+        {/* Rejection Alert Banner if Payment Rejected */}
+        {isPaymentRejected && (
+          <div className="bg-red-50 rounded-3xl p-6 shadow-sm border border-red-200 flex flex-col items-center text-center my-4 animate-in fade-in duration-200">
+            <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center text-red-600 mb-3 shadow-xs">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <h3 className="text-base font-black text-red-700">
+              {lang === 'am' ? 'ክፍያ በካሸር ውድቅ ተደርጓል' : 'Payment Rejected by Cashier'}
+            </h3>
+            <p className="text-xs text-red-600/90 mt-1.5 max-w-[280px] leading-relaxed font-medium">
+              {payment?.rejectionReason
+                ? (lang === 'am' ? `ምክንያት፡ ${payment.rejectionReason}። እባክዎ እንደገና ይሞክሩ ወይም በጥሬ ገንዘብ ይክፈሉ።` : `Reason: ${payment.rejectionReason}. Please check your transfer details and try again, or pay with cash.`)
+                : (lang === 'am' ? 'ክፍያዎ ሊረጋገጥ አልቻለም። እባክዎ የዝውውር ዝርዝሮችዎን ያረጋግጡ እና እንደገና ይሞክሩ ወይም በጥሬ ገንዘብ ይክፈሉ።' : 'Your payment could not be verified. Please check your transfer details and try again, or pay with cash.')}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setReceiptFile(null);
+                setIsSubmittedSuccess(false);
+                if (handleClearPaymentRejection) {
+                  handleClearPaymentRejection();
+                } else {
+                  setPayment?.(prev => ({
+                    ...prev,
+                    status: 'unpaid',
+                    reference: '',
+                    rejectionReason: '',
+                    uploadedReceiptName: null,
+                  }));
+                  setWaiterPaymentNotified?.(false);
+                }
+                const el = document.getElementById('payment-selection-section');
+                if (el) el.scrollIntoView({ behavior: 'smooth' });
+              }}
+              className="mt-4 bg-red-600 hover:bg-red-700 active:scale-95 text-white px-6 py-3 rounded-full text-xs font-black uppercase tracking-wider shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>{lang === 'am' ? 'እንደገና ይክፈሉ' : 'Try Payment Again'}</span>
+            </button>
+          </div>
+        )}
+
         {/* Instant Success Banner if Waiter Notified */}
         {waiterPaymentNotified && (
           <div className="bg-white rounded-3xl p-6 shadow-sm border border-emerald-100 flex flex-col items-center text-center my-4 animate-in fade-in duration-200">
@@ -2057,8 +2121,8 @@ const BillTab = ({
           </div>
         </div>
 
-        {/* 2. OPTIONAL TIPPING & PAYMENT METHODS — only when waiter is NOT yet notified and payment NOT pending */}
-        {!waiterPaymentNotified && !isPendingVerification && (
+        {/* 2. OPTIONAL TIPPING & PAYMENT METHODS — only when waiter is NOT yet notified, payment NOT pending, and payment NOT rejected */}
+        {!waiterPaymentNotified && !isPendingVerification && !isPaymentRejected && (
           <>
             {/* 2. OPTIONAL TIPPING SECTION */}
             <div 
@@ -2122,6 +2186,7 @@ const BillTab = ({
 
             {/* 3. PAYMENT METHODS BREAKDOWN */}
             <div 
+              id="payment-selection-section"
               className="bg-white rounded-2xl border p-4 shadow-sm space-y-4"
               style={{ borderColor: brandColors.border || '#E5E7EB' }}
             >
@@ -2296,8 +2361,8 @@ const BillTab = ({
         )}
       </div>
 
-      {/* 4. Sticky Footer Action — only when waiter is NOT yet notified and payment NOT pending */}
-      {!waiterPaymentNotified && !isPendingVerification && (
+      {/* 4. Sticky Footer Action — only when waiter is NOT yet notified, payment NOT pending, and payment NOT rejected */}
+      {!waiterPaymentNotified && !isPendingVerification && !isPaymentRejected && (
         <div 
           className="fixed bottom-0 left-0 right-0 md:bottom-4 md:left-1/2 md:-translate-x-1/2 w-full md:max-w-md bg-white border-t p-4 drop-shadow-[0_-4px_10px_rgba(0,0,0,0.06)] z-20 rounded-t-3xl md:rounded-2xl"
           style={{ borderColor: brandColors.border || '#E5E7EB' }}

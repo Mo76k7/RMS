@@ -36,6 +36,7 @@ const LuxuryMenu = ({
   setWaiterPaymentNotified,
   showPaymentVerification = false,
   closePaymentVerification,
+  handleClearPaymentRejection,
   paymentVerificationType = '',
   showReceiptModal = false,
   receiptOrders = [],
@@ -61,11 +62,18 @@ const LuxuryMenu = ({
   const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
   const [isSubmittedSuccess, setIsSubmittedSuccess] = useState(false);
 
+  const isPaymentRejected = Boolean(
+    payment?.status === 'rejected' ||
+    orders?.some(o => o.payment_status === 'rejected' || o.paymentStatus === 'rejected')
+  );
+
   const isDigital = Boolean(payment?.method && payment.method.toLowerCase() !== 'cash');
   const isPendingVerification = Boolean(
-    isSubmittedSuccess || 
-    payment?.status === 'pending_verification' || 
-    orders?.some(o => o.payment_status === 'pending_verification' || o.paymentStatus === 'pending_verification')
+    !isPaymentRejected && (
+      isSubmittedSuccess || 
+      payment?.status === 'pending_verification' || 
+      orders?.some(o => o.payment_status === 'pending_verification' || o.paymentStatus === 'pending_verification')
+    )
   );
 
   const handleDigitalReceiptSubmit = async () => {
@@ -540,6 +548,48 @@ const LuxuryMenu = ({
             </header>
 
             <main className="flex-1 overflow-y-auto px-5 pt-5 pb-36 no-scrollbar space-y-5">
+              {/* Payment Rejected Notification Banner */}
+              {isPaymentRejected && (
+                <div className="bg-red-950/40 border border-red-500/40 rounded-2xl p-5 text-center shadow-lg relative mt-6 mb-2 animate-in fade-in slide-in-from-top-4">
+                  <div className="absolute -top-6 left-1/2 -translate-x-1/2 w-12 h-12 bg-[#140508] text-red-500 rounded-full flex items-center justify-center shadow-sm border border-red-500/40">
+                    <i className="fa-solid fa-triangle-exclamation text-xl"></i>
+                  </div>
+                  <h3 className="font-bold text-red-400 text-base mt-4 font-serif">
+                    {lang === 'am' ? 'ክፍያ በካሸር ውድቅ ተደርጓል' : 'Payment Rejected by Cashier'}
+                  </h3>
+                  <p className="text-[11px] text-white/70 mt-1.5 leading-relaxed font-medium">
+                    {payment?.rejectionReason
+                      ? (lang === 'am' ? `ምክንያት፡ ${payment.rejectionReason}። እባክዎ እንደገና ይሞክሩ ወይም በጥሬ ገንዘብ ይክፈሉ።` : `Reason: ${payment.rejectionReason}. Please check your transfer details and try again, or pay with cash.`)
+                      : (lang === 'am' ? 'ክፍያዎ ሊረጋገጥ አልቻለም። እባክዎ የዝውውር ዝርዝሮችዎን ያረጋግጡ እና እንደገና ይሞክሩ ወይም በጥሬ ገንዘብ ይክፈሉ።' : 'Your payment could not be verified. Please check your transfer details and try again, or pay with cash.')}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReceiptFile(null);
+                      setIsSubmittedSuccess(false);
+                      if (handleClearPaymentRejection) {
+                        handleClearPaymentRejection();
+                      } else {
+                        setPayment?.(prev => ({
+                          ...prev,
+                          status: 'unpaid',
+                          reference: '',
+                          rejectionReason: '',
+                          uploadedReceiptName: null,
+                        }));
+                        setWaiterPaymentNotified?.(false);
+                      }
+                      const el = document.getElementById('luxury-payment-selection-section');
+                      if (el) el.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                    className="mt-4 bg-red-600 hover:bg-red-700 active:scale-95 text-white px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider shadow-md transition-all cursor-pointer inline-flex items-center gap-2"
+                  >
+                    <i className="fa-solid fa-rotate-right text-xs"></i>
+                    <span>{lang === 'am' ? 'እንደገና ይክፈሉ' : 'Try Payment Again'}</span>
+                  </button>
+                </div>
+              )}
+
               {/* Waiter Notified Notification Badge */}
               {waiterPaymentNotified && (
                 <div className="bg-white/[0.05] border border-[#D4AF37]/30 rounded-2xl p-5 text-center shadow-lg relative mt-6 mb-2 animate-in fade-in slide-in-from-top-4">
@@ -637,8 +687,8 @@ const LuxuryMenu = ({
               </div>
 
               {/* Payment Method Selector Grid */}
-              {orders.length > 0 && !waiterPaymentNotified && !isPendingVerification && (
-                <div>
+              {orders.length > 0 && !waiterPaymentNotified && !isPendingVerification && !isPaymentRejected && (
+                <div id="luxury-payment-selection-section">
                   <h3 className="text-[11px] font-bold text-white/50 uppercase tracking-wider mb-3">
                     {lang === 'am' ? 'የክፍያ ዘዴ ይምረጡ' : 'Select Payment Method'}
                   </h3>
@@ -759,8 +809,8 @@ const LuxuryMenu = ({
               )}
             </main>
 
-            {/* Fixed Footer Payment Call — only when waiter is NOT yet notified and payment NOT pending */}
-            {!waiterPaymentNotified && !isPendingVerification && (
+            {/* Fixed Footer Payment Call — only when waiter is NOT yet notified, payment NOT pending, and payment NOT rejected */}
+            {!waiterPaymentNotified && !isPendingVerification && !isPaymentRejected && (
               <div className="absolute bottom-[72px] inset-x-0 p-4 bg-gradient-to-t from-[#140508] via-[#140508] to-transparent shrink-0">
                 {isDigital ? (
                   <button
@@ -1230,19 +1280,28 @@ const LuxuryMenu = ({
                     <button
                       type="button"
                       onClick={() => {
-                        closePaymentVerification?.();
-                        setPayment?.(prev => ({
-                          ...prev,
-                          status: 'unpaid',
-                          reference: '',
-                          rejectionReason: '',
-                          uploadedReceiptName: null,
-                        }));
-                        setWaiterPaymentNotified?.(false);
+                        if (handleClearPaymentRejection) {
+                          handleClearPaymentRejection();
+                        } else {
+                          closePaymentVerification?.();
+                          setPayment?.(prev => ({
+                            ...prev,
+                            status: 'unpaid',
+                            reference: '',
+                            rejectionReason: '',
+                            uploadedReceiptName: null,
+                          }));
+                          setWaiterPaymentNotified?.(false);
+                        }
+                        switchTab?.('bill');
+                        setTimeout(() => {
+                          const el = document.getElementById('luxury-payment-selection-section');
+                          if (el) el.scrollIntoView({ behavior: 'smooth' });
+                        }, 100);
                       }}
                       className="w-full bg-rose-600 hover:bg-rose-700 active:scale-95 text-white px-6 py-3.5 rounded-2xl text-xs font-black uppercase tracking-wider shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
-                      <span>{lang === 'am' ? 'እንደገና ሞክር' : 'Try Again'}</span>
+                      <span>{lang === 'am' ? 'እንደገና ይክፈሉ' : 'Try Payment Again'}</span>
                     </button>
                   </div>
                 </>

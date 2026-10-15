@@ -288,7 +288,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         const validOrders = data.filter(o => 
           Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0
         );
-        setUnpaidOrders(validOrders.filter(o => o.payment_status === 'unpaid' || o.payment_status === 'requested'));
+        setUnpaidOrders(validOrders.filter(o => o.payment_status === 'unpaid' || o.payment_status === 'requested' || o.payment_status === 'rejected'));
         setVerifyOrders(validOrders.filter(o => o.payment_status === 'pending_verification' || o.payment_status === 'verifying'));
         
         const storageKey = restaurant?.id ? `cashier_cleared_history_before_${restaurant.id}` : null;
@@ -543,10 +543,10 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     setIsSettling(true);
 
     try {
-      const { error } = await supabase
+      let { error } = await supabase
         .from('orders')
         .update({
-          payment_status: 'unpaid',
+          payment_status: 'rejected',
           receipt_url: null,
           rejection_reason: reason || 'Receipt verification failed',
           updated_at: new Date().toISOString()
@@ -554,7 +554,21 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         .eq('id', orderId)
         .eq('restaurant_id', restaurant.id);
 
-      if (error) throw error;
+      if (error) {
+        console.warn('Could not set payment_status to rejected, falling back with note', error);
+        const fallback = await supabase
+          .from('orders')
+          .update({
+            payment_status: 'unpaid',
+            receipt_url: null,
+            rejection_reason: reason || 'Receipt verification failed',
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', orderId)
+          .eq('restaurant_id', restaurant.id);
+        if (fallback.error) throw fallback.error;
+      }
+
       setVerifyOrders(prev => prev.filter(o => o.id !== orderId));
     } catch (err) {
       console.error('Error rejecting receipt:', err);
@@ -622,18 +636,34 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
 
     try {
       const updatePayload = {
-        payment_status: 'unpaid',
+        payment_status: 'rejected',
         receipt_url: null,
         rejection_reason: reason || 'Receipt verification failed',
         updated_at: new Date().toISOString()
       };
 
-      const { error } = await supabase
+      let { error } = await supabase
         .from('orders')
         .update(updatePayload)
         .eq('restaurant_id', restaurant.id)
         .eq('table_number', String(tableNo))
         .in('payment_status', ['pending_verification', 'verifying', 'unpaid', 'requested']);
+
+      if (error) {
+        console.warn('Could not set payment_status to rejected, falling back with note', error);
+        const fallback = await supabase
+          .from('orders')
+          .update({
+            payment_status: 'unpaid',
+            receipt_url: null,
+            rejection_reason: reason || 'Receipt verification failed',
+            updated_at: new Date().toISOString()
+          })
+          .eq('restaurant_id', restaurant.id)
+          .eq('table_number', String(tableNo))
+          .in('payment_status', ['pending_verification', 'verifying', 'unpaid', 'requested']);
+        if (fallback.error) error = fallback.error;
+      }
 
       if (!error) {
         setVerifyOrders(prev => prev.filter(o => String(o.table_number) !== String(tableNo)));
@@ -783,7 +813,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       total_amount: billing.grandTotal,
       base_payable: billing.basePayable,
       tax_mode: billing.taxMode,
-      payment_status: rows.some(o => o.payment_status === 'requested') ? 'requested' : 'unpaid',
+      payment_status: rows.some(o => o.payment_status === 'rejected') ? 'rejected' : rows.some(o => o.payment_status === 'requested') ? 'requested' : 'unpaid',
       roundCount: rows.length,
       latestAt: rows[0]?.created_at,
     };
@@ -1169,7 +1199,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
             {tableGroups.length === 0 ? getEmptyState(lang === 'am' ? 'ምንም ያልተከፈለ ሂሳብ የለም' : 'No unpaid orders found', Receipt) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {tableGroups.map(group => (
-                  <div key={group.tableNo} className={`bg-white p-5 rounded-[24px] shadow-sm border flex flex-col ${group.payment_status === 'requested' ? 'border-amber-300 shadow-[0_4px_20px_rgba(245,158,11,0.15)]' : 'border-border-tint'}`}>
+                  <div key={group.tableNo} className={`bg-white p-5 rounded-[24px] shadow-sm border flex flex-col ${group.payment_status === 'rejected' ? 'border-red-400 shadow-[0_4px_20px_rgba(239,68,68,0.15)] ring-1 ring-red-200' : group.payment_status === 'requested' ? 'border-amber-300 shadow-[0_4px_20px_rgba(245,158,11,0.15)]' : 'border-border-tint'}`}>
                     <div className="flex justify-between items-center mb-4">
                       <div className="flex items-center gap-2">
                         <h3 className="font-extrabold text-xl text-text-dark">{lang === 'am' ? 'ጠረጴዛ' : 'Table'} {group.tableNo}</h3>
@@ -1180,6 +1210,9 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                         )}
                       </div>
                       <div className="flex items-center gap-2 text-sm text-text-muted font-bold">
+                        {group.payment_status === 'rejected' && (
+                          <span className="bg-red-100 text-red-700 px-2 py-0.5 rounded-lg text-xs font-bold uppercase animate-pulse">{lang === 'am' ? 'ውድቅ የተደረገ' : 'Rejected'}</span>
+                        )}
                         {group.payment_status === 'requested' && (
                           <span className="bg-amber-100 text-amber-700 px-2 py-0.5 rounded-lg text-xs uppercase animate-pulse">{lang === 'am' ? 'የተጠየቀ' : 'Requested'}</span>
                         )}
