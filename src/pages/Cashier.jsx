@@ -83,6 +83,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     if (restaurant?.id) {
       try {
         localStorage.setItem(`cashier_cleared_history_before_${restaurant.id}`, nowIso);
+        localStorage.removeItem(`cashier_verified_history_${restaurant.id}`);
+        localStorage.removeItem(`verified_history_${restaurant.id}`);
       } catch (e) {
         console.warn('Could not save cleared history timestamp to localStorage', e);
       }
@@ -291,23 +293,40 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         setUnpaidOrders(validOrders.filter(o => o.payment_status === 'unpaid' || o.payment_status === 'requested' || o.payment_status === 'rejected'));
         setVerifyOrders(validOrders.filter(o => o.payment_status === 'pending_verification' || o.payment_status === 'verifying'));
         
+        const paidOrders = validOrders.filter(o => o.payment_status === 'paid');
         const storageKey = restaurant?.id ? `cashier_cleared_history_before_${restaurant.id}` : null;
-        const savedClearedBefore = storageKey ? localStorage.getItem(storageKey) : null;
-        const verifiedHistory = validOrders.filter(o => 
-          o.payment_status === 'paid' && 
-          (o.verification_status === 'verified' || o.receipt_url || o.payment_reference) &&
-          (!savedClearedBefore || new Date(o.settled_at || o.created_at) > new Date(savedClearedBefore))
-        ).sort((a, b) => new Date(b.settled_at || 0) - new Date(a.settled_at || 0));
-        setVerifiedHistoryOrders(verifiedHistory);
+        
+        if (paidOrders.length === 0) {
+          if (restaurant?.id) {
+            try {
+              localStorage.removeItem(`cashier_cleared_history_before_${restaurant.id}`);
+              localStorage.removeItem(`cashier_verified_history_${restaurant.id}`);
+              localStorage.removeItem(`verified_history_${restaurant.id}`);
+            } catch (_) {}
+          }
+          setClearedHistoryBefore(null);
+          setVerifiedHistoryOrders([]);
+          setSettledOrders([]);
+        } else {
+          const cutoff = restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || "04:00";
+          const { startIso } = getBusinessDayRange(cutoff);
+          const savedClearedBefore = storageKey ? localStorage.getItem(storageKey) : null;
 
-        const cutoff = restaurant?.settings?.business_day_start_time || restaurant?.dna_config?.business_day_start_time || "04:00";
-        const { startIso } = getBusinessDayRange(cutoff);
-        const settled = validOrders.filter(o => 
-          o.payment_status === 'paid' && 
-          o.settled_at && 
-          new Date(o.settled_at) >= new Date(startIso)
-        );
-        setSettledOrders(settled);
+          const verifiedHistory = paidOrders.filter(o => {
+            const orderDate = o.updated_at || o.created_at;
+            const isToday = orderDate && new Date(orderDate) >= new Date(startIso);
+            const isNotCleared = !savedClearedBefore || (orderDate && new Date(orderDate) > new Date(savedClearedBefore));
+            const isVerified = Boolean(o.verification_status === 'verified' || o.receipt_url || o.payment_reference);
+            return isToday && isNotCleared && isVerified;
+          }).sort((a, b) => new Date(b.updated_at || b.created_at || 0) - new Date(a.updated_at || a.created_at || 0));
+          setVerifiedHistoryOrders(verifiedHistory);
+
+          const settled = paidOrders.filter(o => {
+            const orderDate = o.updated_at || o.created_at;
+            return orderDate && new Date(orderDate) >= new Date(startIso);
+          });
+          setSettledOrders(settled);
+        }
       }
     };
     
@@ -889,10 +908,11 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
 
   const verifiedHistoryMap = {};
   verifiedHistoryOrders.forEach(o => {
-    if (clearedHistoryBefore && new Date(o.settled_at || o.created_at) <= new Date(clearedHistoryBefore)) {
+    const orderDate = o.updated_at || o.created_at;
+    if (clearedHistoryBefore && orderDate && new Date(orderDate) <= new Date(clearedHistoryBefore)) {
       return;
     }
-    const timeKey = o.settled_at ? new Date(o.settled_at).toISOString().slice(0, 16) : 'unknown';
+    const timeKey = orderDate ? new Date(orderDate).toISOString().slice(0, 16) : 'unknown';
     const key = `${o.table_number}_${timeKey}`;
     if (!verifiedHistoryMap[key]) verifiedHistoryMap[key] = [];
     verifiedHistoryMap[key].push(o);
@@ -908,7 +928,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     const receipt_url = rows.find(o => o.receipt_url)?.receipt_url || null;
     const collected_by_waiter = rows[0]?.collected_by_waiter || rows[0]?.waiter_name || null;
     const cashier_name = rows[0]?.cashier_name || null;
-    const settled_at = rows[0]?.settled_at;
+    const settled_at = rows[0]?.updated_at || rows[0]?.created_at;
 
     return {
       id: key,
@@ -934,7 +954,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     if (settledViewMode === 'all') return true;
     if (activeShift?.id && o.shift_id === activeShift.id) return true;
     if (activeShift?.opened_at) {
-      return new Date(o.settled_at || o.created_at) >= new Date(activeShift.opened_at);
+      const orderDate = o.updated_at || o.created_at;
+      return orderDate && new Date(orderDate) >= new Date(activeShift.opened_at);
     }
     return true;
   });
@@ -991,27 +1012,27 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   return (
     <div className={`min-h-screen bg-[#FFF5EC] flex flex-col font-sans pb-24 ${embedded ? 'bg-transparent min-h-0 pb-6' : ''}`}>
       {!embedded && (
-        <header className="bg-white border-b border-border-tint sticky top-0 z-30 shadow-sm">
-          <div className="p-4 flex items-center justify-between w-full md:max-w-5xl lg:max-w-7xl mx-auto">
-            <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-brand-primary rounded-full flex items-center justify-center text-white shadow-sm">
-              <Calculator className="w-5 h-5" />
+        <header className="bg-white border-b border-border-tint sticky top-0 z-30 shadow-sm w-full max-w-full overflow-x-hidden">
+          <div className="w-full max-w-full overflow-x-hidden flex-wrap gap-2 px-3 py-2.5 flex items-center justify-between md:max-w-5xl lg:max-w-7xl mx-auto">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 bg-brand-primary rounded-full flex items-center justify-center text-white shadow-sm shrink-0">
+              <Calculator className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <h1 className="text-lg font-extrabold text-text-dark leading-tight">{lang === 'am' ? 'ገንዘብ ተቀባይ' : 'Cashier Terminal'}</h1>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <div className="w-1.5 h-1.5 rounded-full bg-[#10B981]"></div>
-                <span className="text-xs font-bold text-text-muted">{lang === 'am' ? 'ሰራተኛ' : 'Staff'}: {staff.name}</span>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-extrabold text-text-dark leading-tight truncate">{lang === 'am' ? 'ገንዘብ ተቀባይ' : 'Cashier Terminal'}</h1>
+              <div className="flex items-center gap-1.5 mt-0.5 truncate">
+                <div className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0"></div>
+                <span className="text-[11px] sm:text-xs font-bold text-text-muted truncate">{lang === 'am' ? 'ሰራተኛ' : 'Staff'}: {staff.name}</span>
               </div>
             </div>
           </div>
-          <div className="flex gap-2 items-center">
+          <div className="flex gap-1.5 sm:gap-2 items-center flex-wrap shrink-0">
             {/* Shift Session Quick Toggle */}
             {activeShift ? (
               <button
                 type="button"
                 onClick={() => setShowEndShiftModal(true)}
-                className="px-3 h-10 bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100 rounded-xl font-bold text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer"
+                className="p-2 sm:px-3 sm:py-2.5 h-9 sm:h-10 bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100 rounded-xl font-bold text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer"
                 title={lang === 'am' ? 'የፈረቃ ክፍለ ጊዜ ጨርስ' : 'Active shift · Click to end shift'}
               >
                 <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
@@ -1023,7 +1044,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
               <button
                 type="button"
                 onClick={() => setShowOpenShiftModal(true)}
-                className="px-3 h-10 bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 rounded-xl font-bold text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer"
+                className="p-2 sm:px-3 sm:py-2.5 h-9 sm:h-10 bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 rounded-xl font-bold text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer"
                 title={lang === 'am' ? 'ፈረቃ ክፈት' : 'Open new cashier shift'}
               >
                 <div className="w-2 h-2 rounded-full bg-rose-500"></div>
@@ -1035,7 +1056,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
             <button
               type="button"
               onClick={toggleAutoPrint}
-              className={`px-3 h-10 border rounded-xl font-bold text-xs transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`p-2 sm:px-3 sm:py-2.5 h-9 sm:h-10 border rounded-xl font-bold text-xs transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer ${
                 autoPrint 
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100' 
                   : 'bg-gray-50 text-gray-500 border-border-tint hover:bg-gray-100'
@@ -1053,18 +1074,18 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
               type="button"
               onClick={toggleSound}
               title={soundEnabled ? "Mute notification sounds" : "Enable notification sounds"}
-              className="p-2 rounded-xl border border-gray-200 hover:bg-gray-100 dark:border-neutral-700 dark:hover:bg-neutral-800 transition-colors flex items-center justify-center w-10 h-10"
+              className="p-2 sm:p-2.5 rounded-xl border border-gray-200 hover:bg-gray-100 dark:border-neutral-700 dark:hover:bg-neutral-800 transition-colors flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 shrink-0"
             >
               {soundEnabled ? (
-                <Volume2 className="w-5 h-5 text-emerald-600"/>
+                <Volume2 className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600"/>
               ) : (
-                <VolumeX className="w-5 h-5 text-gray-400"/>
+                <VolumeX className="w-4 h-4 sm:w-5 sm:h-5 text-gray-400"/>
               )}
             </button>
-            <button onClick={() => setLang(lang === 'en' ? 'am' : 'en')} className="px-3 h-10 bg-white border border-border-tint text-text-dark hover:bg-gray-50 rounded-xl font-bold text-sm transition shadow-sm flex items-center justify-center">
+            <button onClick={() => setLang(lang === 'en' ? 'am' : 'en')} className="p-2 sm:px-3 sm:py-2.5 h-9 sm:h-10 bg-white border border-border-tint text-text-dark hover:bg-gray-50 rounded-xl font-bold text-xs sm:text-sm transition shadow-sm flex items-center justify-center shrink-0">
               {lang === 'en' ? 'አማ' : 'EN'}
             </button>
-            <button onClick={() => { sessionStorage.removeItem('current_cashier_staff'); setStaff(null); }} className="w-10 h-10 bg-white border border-border-tint text-text-dark hover:bg-red-50 hover:text-red-600 hover:border-red-200 rounded-xl transition shadow-sm flex items-center justify-center">
+            <button onClick={() => { sessionStorage.removeItem('current_cashier_staff'); setStaff(null); }} className="w-9 h-9 sm:w-10 sm:h-10 p-2 sm:p-2.5 bg-white border border-border-tint text-text-dark hover:bg-red-50 hover:text-red-600 hover:border-red-200 rounded-xl transition shadow-sm flex items-center justify-center shrink-0">
               <Lock className="w-4 h-4" />
             </button>
           </div>
@@ -2714,7 +2735,7 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
               className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-brand-primary"
             />
           </div>
-          <div className="flex gap-2 overflow-x-auto w-full sm:w-auto scrollbar-hide">
+          <div className="flex gap-2 overflow-x-auto w-full sm:w-auto scrollbar-hide [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
             <button
               type="button"
               onClick={() => setSelectedCat('all')}
@@ -2747,7 +2768,7 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
               <div key={item.id} className="bg-white p-3.5 rounded-2xl border border-border-tint shadow-sm flex flex-col justify-between hover:border-orange-200 transition">
                 <div>
                   <h4 className="font-bold text-xs text-gray-900 line-clamp-1">{itemName}</h4>
-                  <p className="font-extrabold text-xs text-brand-primary mt-1">{item.price} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</p>
+                  <p className="font-extrabold text-xs text-brand-primary mt-1">{Number(item.price).toLocaleString()} Br</p>
                 </div>
                 <div className="mt-4 flex justify-between items-center">
                   <span className="text-[10px] font-bold text-gray-400">{qty > 0 ? `${qty} in cart` : ''}</span>

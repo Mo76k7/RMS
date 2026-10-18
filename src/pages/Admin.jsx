@@ -941,6 +941,16 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
       setAvgOrderValue(0);
       setTipPool(0);
 
+      // Clear cashier local storage cache for this restaurant if reset
+      if (typeof window !== 'undefined' && targetId) {
+        try {
+          localStorage.removeItem(`cashier_cleared_history_before_${targetId}`);
+          localStorage.removeItem(`active_shift_${targetId}`);
+          localStorage.removeItem(`cashier_verified_history_${targetId}`);
+          localStorage.removeItem(`verified_history_${targetId}`);
+        } catch (_) {}
+      }
+
       // 4. Re-fetch fresh dashboard metrics for the active timeframe
       if (typeof fetchDashboardData === 'function') {
         await fetchDashboardData();
