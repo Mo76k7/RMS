@@ -8,9 +8,10 @@ import {
   Landmark, Lock, Receipt, Smartphone, Check, 
   Plus, Minus, MessageSquare, PlusCircle, ZoomIn, Copy,
   Upload, Utensils, CheckCircle, Volume2, VolumeX,
-  AlertTriangle, DollarSign, Key, RefreshCw, Trash2
+  AlertTriangle, DollarSign, Key, RefreshCw, Trash2, Monitor
 } from 'lucide-react';
 import StaffPinAuth from '../components/StaffPinAuth';
+import CashierDesktopView from '../components/cashier/CashierDesktopView';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { timeAgo } from '../utils/time';
 import { playAlertSound } from '../utils/audio';
@@ -53,6 +54,21 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   }, [initialStaff]);
   
   const [activeTab, setActiveTab] = useState('orders');
+  const [layoutMode, setLayoutMode] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('rms_cashier_layout');
+      if (saved === 'desktop' || saved === 'mobile') return saved;
+      return window.innerWidth >= 1024 ? 'desktop' : 'mobile';
+    }
+    return 'mobile';
+  });
+
+  const toggleLayoutMode = (mode) => {
+    setLayoutMode(mode);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('rms_cashier_layout', mode);
+    }
+  };
   
   const [unpaidOrders, setUnpaidOrders] = useState([]);
   const [verifyOrders, setVerifyOrders] = useState([]);
@@ -1010,7 +1026,47 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   }
 
   return (
-    <div className={`min-h-screen bg-[#FFF5EC] flex flex-col font-sans pb-24 ${embedded ? 'bg-transparent min-h-0 pb-6' : ''}`}>
+    <div className={layoutMode === 'desktop' && !embedded ? 'min-h-screen bg-slate-100 flex flex-col font-sans' : `min-h-screen bg-[#FFF5EC] flex flex-col font-sans pb-24 ${embedded ? 'bg-transparent min-h-0 pb-6' : ''}`}>
+      {layoutMode === 'desktop' && !embedded ? (
+        <CashierDesktopView
+          restaurant={restaurant}
+          staff={staff}
+          lang={lang}
+          setLang={setLang}
+          soundEnabled={soundEnabled}
+          toggleSound={toggleSound}
+          autoPrint={autoPrint}
+          toggleAutoPrint={toggleAutoPrint}
+          activeShift={activeShift}
+          onOpenShift={() => setShowOpenShiftModal(true)}
+          onEndShift={() => setShowEndShiftModal(true)}
+          onShowShiftSummary={() => setShowShiftModal(true)}
+          onLock={() => { sessionStorage.removeItem('current_cashier_staff'); setStaff(null); }}
+          onSwitchLayout={toggleLayoutMode}
+          tableGroups={tableGroups}
+          verifyTableGroups={verifyTableGroups}
+          settledOrders={settledOrders}
+          currentShiftOrders={currentShiftOrders}
+          verifiedHistoryGroups={verifiedHistoryGroups}
+          shiftTotal={shiftTotal}
+          shiftCashTotal={shiftCashTotal}
+          shiftTelebirrTotal={shiftTelebirrTotal}
+          shiftCbeTotal={shiftCbeTotal}
+          customTenderBreakdown={customTenderBreakdown}
+          shiftStartingFloat={shiftStartingFloat}
+          shiftExpectedCash={shiftExpectedCash}
+          settledViewMode={settledViewMode}
+          setSettledViewMode={setSettledViewMode}
+          onSettleTable={handleSettleTable}
+          onVerifyTable={handleVerifyTable}
+          onPrintReceipt={handlePrint}
+          onPrintZReport={handlePrintZReport}
+          onVoidOrder={handleVoidOrderClick}
+          onClearHistory={() => setShowClearConfirmModal(true)}
+          lastClosedShift={lastClosedShift}
+        />
+      ) : (
+        <>
       {!embedded && (
         <header className="bg-white border-b border-border-tint sticky top-0 z-30 shadow-sm w-full max-w-full overflow-x-hidden">
           <div className="w-full max-w-full overflow-x-hidden flex-wrap gap-2 px-3 py-2.5 flex items-center justify-between md:max-w-5xl lg:max-w-7xl mx-auto">
@@ -1027,6 +1083,17 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
             </div>
           </div>
           <div className="flex gap-1.5 sm:gap-2 items-center flex-wrap shrink-0">
+            {/* Layout Switcher to Desktop */}
+            <button
+              type="button"
+              onClick={() => toggleLayoutMode('desktop')}
+              className="p-2 sm:px-3 sm:py-2.5 h-9 sm:h-10 bg-slate-900 text-white hover:bg-slate-800 rounded-xl font-bold text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer shrink-0"
+              title="Switch to Desktop 3-Column POS Workspace"
+            >
+              <Monitor className="w-4 h-4 text-orange-400" />
+              <span className="hidden sm:inline">Desktop POS</span>
+            </button>
+
             {/* Shift Session Quick Toggle */}
             {activeShift ? (
               <button
@@ -1882,6 +1949,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         </div>
       </div>
     )}
+        </>
+      )}
 
       {/* ── Image Expand Modal ── */}
       {expandedImage && (
