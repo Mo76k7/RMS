@@ -55,18 +55,15 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   
   const [activeTab, setActiveTab] = useState('orders');
   const [layoutMode, setLayoutMode] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('rms_cashier_layout');
-      if (saved === 'desktop' || saved === 'mobile') return saved;
-      return window.innerWidth >= 1024 ? 'desktop' : 'mobile';
-    }
-    return 'mobile';
+    const saved = typeof window !== 'undefined' ? localStorage.getItem('rms_cashier_layout') : null;
+    if (saved === 'desktop' || saved === 'mobile') return saved;
+    return typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'desktop' : 'mobile';
   });
-
   const toggleLayoutMode = (mode) => {
-    setLayoutMode(mode);
+    const nextMode = mode || (layoutMode === 'desktop' ? 'mobile' : 'desktop');
+    setLayoutMode(nextMode);
     if (typeof window !== 'undefined') {
-      localStorage.setItem('rms_cashier_layout', mode);
+      localStorage.setItem('rms_cashier_layout', nextMode);
     }
   };
   
@@ -1083,15 +1080,14 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
             </div>
           </div>
           <div className="flex gap-1.5 sm:gap-2 items-center flex-wrap shrink-0">
-            {/* Layout Switcher to Desktop */}
+            {/* High-visibility Desktop/Mobile Layout Switcher */}
             <button
               type="button"
-              onClick={() => toggleLayoutMode('desktop')}
-              className="p-2 sm:px-3 sm:py-2.5 h-9 sm:h-10 bg-slate-900 text-white hover:bg-slate-800 rounded-xl font-bold text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer shrink-0"
-              title="Switch to Desktop 3-Column POS Workspace"
+              onClick={() => toggleLayoutMode(layoutMode === 'desktop' ? 'mobile' : 'desktop')}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-all shrink-0 cursor-pointer shadow-sm"
+              title="Switch between Desktop and Mobile POS View"
             >
-              <Monitor className="w-4 h-4 text-orange-400" />
-              <span className="hidden sm:inline">Desktop POS</span>
+              <span>{layoutMode === 'desktop' ? '📱 Mobile View' : '🖥️ Desktop View'}</span>
             </button>
 
             {/* Shift Session Quick Toggle */}
