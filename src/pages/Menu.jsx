@@ -1596,11 +1596,11 @@ const App = () => {
       return;
     }
 
-    if (!proofReceiptFile) {
+    if (!proofReceiptFile && !proofRefCode.trim()) {
       showToast?.(
         lang === 'am'
-          ? 'እባክዎ የደረሰኝ ስክሪንሾት ይስቀሉ'
-          : 'Please upload receipt screenshot',
+          ? 'እባክዎ የማጣቀሻ ቁጥር ያስገቡ ወይም ደረሰኝ ይስቀሉ'
+          : 'Please enter transaction reference or upload receipt screenshot',
         'warning'
       );
       return;
@@ -2426,8 +2426,7 @@ function ReceiptProofDrawer({
         {/* Receipt Screenshot Upload */}
         <div className="space-y-1.5">
           <label className="block text-xs font-bold text-gray-800">
-            {lang === 'am' ? 'የደረሰኝ ስክሪንሾት (አስገዳጅ)' : 'Upload Screenshot / Payment Receipt (Required)'}
-            <span className="text-orange-600 ml-1">*</span>
+            {lang === 'am' ? 'የደረሰኝ ስክሪንሾት (አማራጭ)' : 'Upload Screenshot / Payment Receipt (Optional)'}
           </label>
           
           {proofReceiptPreview ? (
@@ -2489,7 +2488,7 @@ function ReceiptProofDrawer({
           <button
             type="button"
             onClick={onSubmit}
-            disabled={isSubmitting || !proofReceiptFile}
+            disabled={isSubmitting || (!proofReceiptFile && !proofRefCode.trim())}
             className="flex-1 py-3.5 bg-[#144734] hover:bg-[#0f3728] disabled:opacity-60 text-white font-bold rounded-2xl text-xs uppercase tracking-wider shadow-md active:scale-95 transition flex items-center justify-center gap-2"
           >
             {isSubmitting ? (

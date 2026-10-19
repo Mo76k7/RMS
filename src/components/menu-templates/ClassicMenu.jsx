@@ -146,7 +146,7 @@ const ClassicMenu = (props) => {
 
   const getMenuItemById = (id) => menuItems?.find((item) => item.id === id);
 
-  const cartCount = cart.reduce((sum, line) => sum + line.quantity, 0);
+  const cartCount = cart.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
   const cartBilling = calculateOrderTotals({ items: cart, restaurant });
   const cartTotal = cartBilling.grandTotal;
   const isCartOpen = showCartModal;
@@ -1092,8 +1092,30 @@ const MenuTab = ({
   const layoutStyle = restaurant?.menu_layout_style || 'row';
 
   const filteredItems = getFilteredMenuItems();
-  const cartItemCount = cart.reduce((sum, line) => sum + (line.quantity || 1), 0);
+  const cartItemCount = cart.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
   const handleOpenCart = openCartModal || (() => setIsCartOpen?.(true));
+
+  const isThemeDescription = (text) => {
+    if (!text || typeof text !== 'string') return false;
+    const lower = text.toLowerCase().trim();
+    return CURATED_TEMPLATES.some(
+      (t) => (t.description && t.description.toLowerCase().trim() === lower) ||
+             (t.tagline && t.tagline.toLowerCase().trim() === lower)
+    ) || lower.includes('surfaces with') || lower.includes('tones') || lower.includes('highlights') || lower.includes('accents');
+  };
+
+  const customerSubtitle = (() => {
+    if (restaurant?.description && !isThemeDescription(restaurant.description)) {
+      return restaurant.description;
+    }
+    if (restaurant?.address && !isThemeDescription(restaurant.address)) {
+      return restaurant.address;
+    }
+    if (restaurant?.tagline && !isThemeDescription(restaurant.tagline)) {
+      return restaurant.tagline;
+    }
+    return null;
+  })();
 
   const [showCallModal, setShowCallModal] = useState(false);
   const [isCallingWaiter, setIsCallingWaiter] = useState(false);
@@ -1175,9 +1197,11 @@ const MenuTab = ({
                 Table {tableNumber || '01'}
               </span>
             </div>
-            <p className="text-[11px] font-medium text-gray-400 -mt-0.5 tracking-tight truncate">
-              {restaurant?.tagline || (lang === 'am' ? 'ትኩስ • የሀገር ቤት • እውነተኛ' : 'Fresh • Local • Authentic')}
-            </p>
+            {customerSubtitle && (
+              <p className="text-[11px] font-medium text-gray-400 -mt-0.5 tracking-tight truncate">
+                {customerSubtitle}
+              </p>
+            )}
           </div>
         </div>
 
@@ -1213,7 +1237,7 @@ const MenuTab = ({
             </svg>
             {cartItemCount > 0 && (
               <span
-                className="absolute top-0.5 right-0.5 w-[18px] h-[18px] text-white font-bold text-[10.5px] rounded-full flex items-center justify-center shadow-xs"
+                className="absolute top-0.5 right-0.5 min-w-[18px] h-[18px] px-1 text-white font-bold text-[10.5px] rounded-full flex items-center justify-center shadow-xs"
                 style={{ backgroundColor: brand.primary }}
               >
                 {cartItemCount}
@@ -1266,7 +1290,7 @@ const MenuTab = ({
       </div>
 
       {/* 3. DISH ITEMS CONTAINER */}
-      <div className="mb-28">
+      <div className="pb-36">
         {filteredItems.length === 0 ? (
           <div className="py-16 text-center text-gray-400 text-xs">
             {lang === 'am' ? 'በዚህ ክፍል ውስጥ ምንም ምግብ አልተገኘም።' : 'No dishes available in this section.'}
@@ -1656,8 +1680,11 @@ const BillTab = ({
   handleClearPaymentRejection
 }) => {
   const [receiptFile, setReceiptFile] = useState(null);
+  const [digitalTxRef, setDigitalTxRef] = useState('');
   const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
   const [isSubmittedSuccess, setIsSubmittedSuccess] = useState(false);
+  const [showCustomTipInput, setShowCustomTipInput] = useState(false);
+  const [customTipValue, setCustomTipValue] = useState('');
 
   const isPaymentRejected = Boolean(
     payment?.status === 'rejected' ||
@@ -1674,34 +1701,38 @@ const BillTab = ({
   );
 
   const handleDigitalReceiptSubmit = async () => {
-    if (!receiptFile || !payment?.method) return;
+    if ((!receiptFile && !digitalTxRef.trim()) || !payment?.method) return;
     setIsUploadingReceipt(true);
     try {
-      const fileExt = receiptFile.name?.split('.').pop() || 'png';
-      const cleanFileName = `${restaurant?.id || 'rest'}-${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${fileExt}`;
+      let publicUrl = null;
+      if (receiptFile) {
+        const fileExt = receiptFile.name?.split('.').pop() || 'png';
+        const cleanFileName = `${restaurant?.id || 'rest'}-${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${fileExt}`;
 
-      let targetBucket = 'receipts';
-      let uploadResult = await supabase.storage
-        .from('receipts')
-        .upload(cleanFileName, receiptFile, { cacheControl: '3600', upsert: false });
-
-      if (uploadResult.error) {
-        console.warn('Upload to bucket "receipts" failed, attempting "payment-receipts":', uploadResult.error);
-        const fallback = await supabase.storage
-          .from('payment-receipts')
+        let targetBucket = 'receipts';
+        let uploadResult = await supabase.storage
+          .from('receipts')
           .upload(cleanFileName, receiptFile, { cacheControl: '3600', upsert: false });
-        if (fallback.error) {
-          throw uploadResult.error;
+
+        if (uploadResult.error) {
+          console.warn('Upload to bucket "receipts" failed, attempting "payment-receipts":', uploadResult.error);
+          const fallback = await supabase.storage
+            .from('payment-receipts')
+            .upload(cleanFileName, receiptFile, { cacheControl: '3600', upsert: false });
+          if (fallback.error) {
+            throw uploadResult.error;
+          }
+          targetBucket = 'payment-receipts';
+          uploadResult = fallback;
         }
-        targetBucket = 'payment-receipts';
-        uploadResult = fallback;
+
+        const { data: publicUrlData } = supabase.storage
+          .from(targetBucket)
+          .getPublicUrl(cleanFileName);
+
+        publicUrl = publicUrlData?.publicUrl || '';
       }
 
-      const { data: publicUrlData } = supabase.storage
-        .from(targetBucket)
-        .getPublicUrl(cleanFileName);
-
-      const publicUrl = publicUrlData?.publicUrl || '';
       const selectedMethod = payment.method;
 
       const validOrders = (orders || []).filter(o => 
@@ -1709,6 +1740,16 @@ const BillTab = ({
       );
       const activeOrderIds = validOrders.length > 0 ? validOrders.map(o => o.id) : (orders || []).map((o) => o.id).filter(Boolean);
       const tipAmount = Number(payment?.tip || 0);
+
+      const updatePayload = {
+        payment_status: 'pending_verification',
+        payment_method: selectedMethod,
+        payment_reference: digitalTxRef.trim() || null,
+        receipt_url: publicUrl,
+        tip_amount: tipAmount,
+        tip: tipAmount,
+        updated_at: new Date().toISOString()
+      };
 
       if (validOrders.length > 0) {
         const firstOrder = validOrders[0];
@@ -1723,13 +1764,8 @@ const BillTab = ({
         const { error: updateErr } = await supabase
           .from('orders')
           .update({
-            payment_status: 'pending_verification',
-            payment_method: selectedMethod,
-            receipt_url: publicUrl,
-            tip_amount: tipAmount,
-            tip: tipAmount,
+            ...updatePayload,
             total_amount: firstBase + tipAmount,
-            updated_at: new Date().toISOString()
           })
           .eq('id', firstOrder.id);
 
@@ -1741,6 +1777,7 @@ const BillTab = ({
             .update({
               payment_status: 'pending_verification',
               payment_method: selectedMethod,
+              payment_reference: digitalTxRef.trim() || null,
               receipt_url: publicUrl,
               tip_amount: 0,
               tip: 0,
@@ -1752,14 +1789,7 @@ const BillTab = ({
       } else if (activeOrderIds.length > 0) {
         const { error: updateErr } = await supabase
           .from('orders')
-          .update({
-            payment_status: 'pending_verification',
-            payment_method: selectedMethod,
-            receipt_url: publicUrl,
-            tip_amount: tipAmount,
-            tip: tipAmount,
-            updated_at: new Date().toISOString()
-          })
+          .update(updatePayload)
           .in('id', activeOrderIds);
 
         if (updateErr) {
@@ -1770,13 +1800,16 @@ const BillTab = ({
 
       if (restaurant?.id && tableNumber) {
         try {
+          const notesText = digitalTxRef.trim()
+            ? `Customer submitted payment via ${selectedMethod} (Ref: ${digitalTxRef.trim()})`
+            : `Customer submitted payment receipt via ${selectedMethod}`;
           await supabase.from('table_calls').insert({
             restaurant_id: restaurant.id,
             table_number: String(tableNumber),
             call_type: 'bill',
             type: 'payment_ready',
             status: 'pending',
-            notes: `Customer submitted payment receipt via ${selectedMethod}`,
+            notes: notesText,
             created_at: new Date().toISOString(),
           });
         } catch (callErr) {
@@ -1790,19 +1823,20 @@ const BillTab = ({
           ...prev,
           status: 'pending_verification',
           receipt_url: publicUrl,
+          reference: digitalTxRef.trim() || prev.reference,
           method: selectedMethod
         }));
       }
 
       showToast?.(
         lang === 'am' 
-          ? 'ደረሰኝ ተልኳል! ገንዘብ ተቀባዩ እያረጋገጠ ነው...' 
-          : 'Receipt submitted! Cashier is verifying your payment...',
+          ? 'ክፍያ ተልኳል! ገንዘብ ተቀባዩ እያረጋገጠ ነው...' 
+          : 'Payment submitted! Cashier is verifying your payment...',
         'success'
       );
     } catch (err) {
-      console.error('Failed to upload receipt:', err);
-      showToast?.(err.message || (lang === 'am' ? 'ደረሰኝ መላክ አልተቻለም' : 'Failed to submit receipt'), 'error');
+      console.error('Failed to submit receipt:', err);
+      showToast?.(err.message || (lang === 'am' ? 'ክፍያ መላክ አልተቻለም' : 'Failed to submit payment'), 'error');
     } finally {
       setIsUploadingReceipt(false);
     }
@@ -1880,6 +1914,7 @@ const BillTab = ({
   const rawServiceRate = Math.round(billing.serviceChargeRate * 100);
   const rawTaxRate = Math.round(billing.taxRate * 100);
   const totalDue = billing.grandTotal;
+  const tipSuggestions = (billing.basePayable >= 1000) ? [50, 100, 200] : [20, 50, 100];
 
   const aggregatedItemsMap = {};
   uniqueActiveOrders.forEach(order => {
@@ -2140,13 +2175,17 @@ const BillTab = ({
               </div>
 
               <div className="grid grid-cols-4 gap-2">
-                {[20, 50, 100].map(amount => {
-                  const isSelected = payment.tip === amount;
+                {tipSuggestions.map(amount => {
+                  const isSelected = payment.tip === amount && !showCustomTipInput;
                   return (
                     <button
                       key={amount}
                       type="button"
-                      onClick={() => setBillTip?.(amount)}
+                      onClick={() => {
+                        setShowCustomTipInput(false);
+                        setCustomTipValue('');
+                        setBillTip?.(amount);
+                      }}
                       className="font-bold rounded-xl py-2 text-[11px] transition-all border active:scale-95 cursor-pointer"
                       style={isSelected ? {
                         backgroundColor: primaryColor,
@@ -2164,9 +2203,13 @@ const BillTab = ({
                 })}
                 <button
                   type="button"
-                  onClick={() => setBillTip?.(0)}
+                  onClick={() => {
+                    setShowCustomTipInput(false);
+                    setCustomTipValue('');
+                    setBillTip?.(0);
+                  }}
                   className="font-bold rounded-xl py-2 text-[11px] transition-all border active:scale-95 cursor-pointer"
-                  style={(!payment.tip || payment.tip === 0) ? {
+                  style={((!payment.tip || payment.tip === 0) && !showCustomTipInput) ? {
                     backgroundColor: primaryColor,
                     color: '#FFFFFF',
                     borderColor: primaryColor
@@ -2178,6 +2221,54 @@ const BillTab = ({
                 >
                   {lang === 'am' ? 'ጉርሻ የለም' : 'No Tip'}
                 </button>
+              </div>
+
+              {/* Custom Tip Input */}
+              <div className="pt-1">
+                {!showCustomTipInput ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowCustomTipInput(true);
+                      setCustomTipValue(payment.tip && !tipSuggestions.includes(payment.tip) ? String(payment.tip) : '');
+                    }}
+                    className="w-full text-center py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                  >
+                    {lang === 'am' ? '+ የተለየ የጉርሻ መጠን አስገባ' : '+ Custom Tip Amount'}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        placeholder={lang === 'am' ? 'የጉርሻ መጠን በብር...' : 'Tip amount in Birr...'}
+                        value={customTipValue}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setCustomTipValue(val);
+                          const parsed = parseFloat(val);
+                          setBillTip?.(Number.isFinite(parsed) && parsed >= 0 ? parsed : 0);
+                        }}
+                        className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
+                        autoFocus
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">Br</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowCustomTipInput(false);
+                        setCustomTipValue('');
+                        setBillTip?.(0);
+                      }}
+                      className="px-2.5 py-2 text-xs font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      {lang === 'am' ? 'ሰርዝ' : 'Cancel'}
+                    </button>
+                  </div>
+                )}
               </div>
               <p className="text-[11px] text-gray-500 text-center mt-1">
                 {lang === 'am' ? 'ጉርሻው ሙሉ በሙሉ ለአስተናጋጆች ይደርሳል' : '100% of tips go directly to the service team'}
@@ -2341,9 +2432,25 @@ const BillTab = ({
                     );
                   })()}
 
+                  {/* Digital Transaction Reference / Note */}
+                  <div className="my-3 space-y-1.5">
+                    <label className="block text-xs font-semibold text-stone-700">
+                      {lang === 'am' ? 'የማጣቀሻ ቁጥር / የግብይት መለያ (አማራጭ)' : 'Transaction Reference / SMS Code (Optional)'}
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={lang === 'am' ? 'ለምሳሌ፡ FT24... ወይም የቴሌብር መለያ' : 'e.g. FT24... or Telebirr Tx ID'}
+                      value={digitalTxRef}
+                      onChange={(e) => setDigitalTxRef(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-xs font-semibold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white"
+                    />
+                  </div>
+
                   {/* Digital Receipt Upload Dropzone */}
                   <div className="my-3 p-3.5 border-2 border-dashed border-orange-300 rounded-xl bg-orange-50/50 flex flex-col items-center justify-center gap-2">
-                    <span className="text-xs font-semibold text-stone-700">Attach Payment Screenshot / Receipt (Required)</span>
+                    <span className="text-xs font-semibold text-stone-700">
+                      {lang === 'am' ? 'የክፍያ ደረሰኝ ስክሪንሾት (አማራጭ)' : 'Payment Screenshot / Receipt (Optional)'}
+                    </span>
                     <input 
                       type="file" 
                       accept="image/*" 
@@ -2371,7 +2478,7 @@ const BillTab = ({
             <button
               type="button"
               onClick={handleDigitalReceiptSubmit}
-              disabled={!receiptFile || isUploadingReceipt}
+              disabled={(!receiptFile && !digitalTxRef.trim()) || isUploadingReceipt}
               className="w-full py-4 text-white font-semibold text-base rounded-2xl shadow-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-orange-500 hover:bg-orange-600"
             >
               {isUploadingReceipt ? (
@@ -2382,7 +2489,13 @@ const BillTab = ({
               ) : (
                 <>
                   <Upload className="w-5 h-5" />
-                  <span>{receiptFile ? "Submit Receipt for Verification" : "Upload Receipt to Complete"}</span>
+                  <span>
+                    {receiptFile 
+                      ? (lang === 'am' ? 'ደረሰኝ ለክትትል ላክ' : 'Submit Receipt for Verification') 
+                      : (digitalTxRef.trim() 
+                          ? (lang === 'am' ? 'የክፍያ ማረጋገጫ ላክ' : 'Submit Payment for Verification') 
+                          : (lang === 'am' ? 'ደረሰኝ ስቀል ወይም ማጣቀሻ ቁጥር አስገባ' : 'Upload Receipt to Complete'))}
+                  </span>
                 </>
               )}
             </button>

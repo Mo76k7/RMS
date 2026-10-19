@@ -59,6 +59,7 @@ const LuxuryMenu = ({
   const [selectedAddons, setSelectedAddons] = useState([]);
   const [showCallWaiterModal, setShowCallWaiterModal] = useState(false);
   const [receiptFile, setReceiptFile] = useState(null);
+  const [digitalTxRef, setDigitalTxRef] = useState('');
   const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
   const [isSubmittedSuccess, setIsSubmittedSuccess] = useState(false);
 
@@ -77,34 +78,38 @@ const LuxuryMenu = ({
   );
 
   const handleDigitalReceiptSubmit = async () => {
-    if (!receiptFile || !payment?.method) return;
+    if ((!receiptFile && !digitalTxRef.trim()) || !payment?.method) return;
     setIsUploadingReceipt(true);
     try {
-      const fileExt = receiptFile.name?.split('.').pop() || 'png';
-      const cleanFileName = `${restaurant?.id || 'rest'}-${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${fileExt}`;
+      let publicUrl = null;
+      if (receiptFile) {
+        const fileExt = receiptFile.name?.split('.').pop() || 'png';
+        const cleanFileName = `${restaurant?.id || 'rest'}-${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${fileExt}`;
 
-      let targetBucket = 'receipts';
-      let uploadResult = await supabase.storage
-        .from('receipts')
-        .upload(cleanFileName, receiptFile, { cacheControl: '3600', upsert: false });
-
-      if (uploadResult.error) {
-        console.warn('Upload to bucket "receipts" failed, attempting "payment-receipts":', uploadResult.error);
-        const fallback = await supabase.storage
-          .from('payment-receipts')
+        let targetBucket = 'receipts';
+        let uploadResult = await supabase.storage
+          .from('receipts')
           .upload(cleanFileName, receiptFile, { cacheControl: '3600', upsert: false });
-        if (fallback.error) {
-          throw uploadResult.error;
+
+        if (uploadResult.error) {
+          console.warn('Upload to bucket "receipts" failed, attempting "payment-receipts":', uploadResult.error);
+          const fallback = await supabase.storage
+            .from('payment-receipts')
+            .upload(cleanFileName, receiptFile, { cacheControl: '3600', upsert: false });
+          if (fallback.error) {
+            throw uploadResult.error;
+          }
+          targetBucket = 'payment-receipts';
+          uploadResult = fallback;
         }
-        targetBucket = 'payment-receipts';
-        uploadResult = fallback;
+
+        const { data: publicUrlData } = supabase.storage
+          .from(targetBucket)
+          .getPublicUrl(cleanFileName);
+
+        publicUrl = publicUrlData?.publicUrl || '';
       }
 
-      const { data: publicUrlData } = supabase.storage
-        .from(targetBucket)
-        .getPublicUrl(cleanFileName);
-
-      const publicUrl = publicUrlData?.publicUrl || '';
       const selectedMethod = payment.method;
 
       const validOrders = (orders || []).filter(o => 
@@ -127,6 +132,7 @@ const LuxuryMenu = ({
           .update({
             payment_status: 'pending_verification',
             payment_method: selectedMethod,
+            payment_reference: digitalTxRef.trim() || null,
             receipt_url: publicUrl,
             tip_amount: primaryBilling.tip,
             tip: primaryBilling.tip,
@@ -145,6 +151,7 @@ const LuxuryMenu = ({
             .update({
               payment_status: 'pending_verification',
               payment_method: selectedMethod,
+              payment_reference: digitalTxRef.trim() || null,
               receipt_url: publicUrl,
               tip_amount: 0,
               tip: 0,
@@ -159,6 +166,7 @@ const LuxuryMenu = ({
           .update({
             payment_status: 'pending_verification',
             payment_method: selectedMethod,
+            payment_reference: digitalTxRef.trim() || null,
             receipt_url: publicUrl,
             tip_amount: tipAmount,
             tip: tipAmount,
@@ -174,13 +182,16 @@ const LuxuryMenu = ({
 
       if (restaurant?.id && tableNumber) {
         try {
+          const notesText = digitalTxRef.trim()
+            ? `Customer submitted payment via ${selectedMethod} (Ref: ${digitalTxRef.trim()})`
+            : `Customer submitted payment receipt via ${selectedMethod}`;
           await supabase.from('table_calls').insert({
             restaurant_id: restaurant.id,
             table_number: String(tableNumber),
             call_type: 'bill',
             type: 'payment_ready',
             status: 'pending',
-            notes: `Customer submitted payment receipt via ${selectedMethod}`,
+            notes: notesText,
             created_at: new Date().toISOString(),
           });
         } catch (callErr) {
@@ -194,14 +205,15 @@ const LuxuryMenu = ({
           ...prev,
           status: 'pending_verification',
           receipt_url: publicUrl,
+          reference: digitalTxRef.trim() || prev.reference,
           method: selectedMethod
         }));
       }
 
       showToast?.(
         lang === 'am' 
-          ? 'ደረሰኝ ተልኳል! ገንዘብ ተቀባዩ እያረጋገጠ ነው...' 
-          : 'Receipt submitted! Cashier is verifying your payment...',
+          ? 'ክፍያ ተልኳል! ገንዘብ ተቀባዩ እያረጋገጠ ነው...' 
+          : 'Payment submitted! Cashier is verifying your payment...',
         'success'
       );
     } catch (err) {
@@ -790,10 +802,28 @@ const LuxuryMenu = ({
                     </div>
                   )}
 
+                  {/* Digital Transaction Reference / Note */}
+                  {payment?.method && payment.method.toLowerCase() !== 'cash' && (
+                    <div className="my-3 space-y-1.5">
+                      <label className="block text-xs font-semibold text-white/80">
+                        {lang === 'am' ? 'የማጣቀሻ ቁጥር / የግብይት መለያ (አማራጭ)' : 'Transaction Reference / SMS Code (Optional)'}
+                      </label>
+                      <input
+                        type="text"
+                        placeholder={lang === 'am' ? 'ለምሳሌ፡ FT24... ወይም የቴሌብር መለያ' : 'e.g. FT24... or Telebirr Tx ID'}
+                        value={digitalTxRef}
+                        onChange={(e) => setDigitalTxRef(e.target.value)}
+                        className="w-full px-3.5 py-2.5 text-xs font-semibold rounded-xl border border-white/20 bg-white/5 text-white placeholder-white/30 focus:outline-none focus:border-[#D4AF37]"
+                      />
+                    </div>
+                  )}
+
                   {/* Digital Receipt Upload Dropzone */}
                   {payment?.method && payment.method.toLowerCase() !== 'cash' && (
                     <div className="my-3 p-3.5 border-2 border-dashed border-orange-300 rounded-xl bg-orange-50/10 flex flex-col items-center justify-center gap-2">
-                      <span className="text-xs font-semibold text-white/80">Attach Payment Screenshot / Receipt (Required)</span>
+                      <span className="text-xs font-semibold text-white/80">
+                        {lang === 'am' ? 'የክፍያ ደረሰኝ ስክሪንሾት (አማራጭ)' : 'Payment Screenshot / Receipt (Optional)'}
+                      </span>
                       <input 
                         type="file" 
                         accept="image/*" 
@@ -816,13 +846,17 @@ const LuxuryMenu = ({
                   <button
                     type="button"
                     onClick={handleDigitalReceiptSubmit}
-                    disabled={!receiptFile || isUploadingReceipt}
+                    disabled={(!receiptFile && !digitalTxRef.trim()) || isUploadingReceipt}
                     className="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold text-sm py-3.5 rounded-xl shadow-lg transition-all active:scale-[0.98] flex justify-center items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-serif tracking-wide"
                   >
                     <i className={isUploadingReceipt ? "fa-solid fa-spinner fa-spin" : "fa-solid fa-upload"}></i>{' '}
                     {isUploadingReceipt
                       ? 'Submitting Receipt...'
-                      : (receiptFile ? "Submit Receipt for Verification" : "Upload Receipt to Complete")}
+                      : (receiptFile 
+                          ? (lang === 'am' ? 'ደረሰኝ ለክትትል ላክ' : 'Submit Receipt for Verification') 
+                          : (digitalTxRef.trim() 
+                              ? (lang === 'am' ? 'የክፍያ ማረጋገጫ ላክ' : 'Submit Payment for Verification') 
+                              : (lang === 'am' ? 'ደረሰኝ ስቀል ወይም ማጣቀሻ ቁጥር አስገባ' : 'Upload Receipt to Complete')))}
                   </button>
                 ) : (
                   <button
