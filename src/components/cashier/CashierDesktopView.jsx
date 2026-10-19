@@ -147,6 +147,34 @@ export default function CashierDesktopView({
   }, [tableGroups, selectedTable]);
 
   const activeGroup = selectedVerifyGroup || selectedUnpaidGroup;
+  const isTable = activeCheckMode === 'table';
+  const isPendingVerification = Boolean(isTable && selectedVerifyGroup);
+
+  // Calculate Active Table totals via billing.js
+  const activeTableBilling = useMemo(() => {
+    if (!activeGroup) return null;
+    const ordersList = activeGroup.rows || activeGroup.orders || (activeGroup.syntheticOrder ? [activeGroup.syntheticOrder] : null);
+    if (ordersList && ordersList.length > 0) {
+      return calculateBatchTotals({
+        orders: ordersList,
+        restaurant
+      });
+    }
+    if (activeGroup.items && activeGroup.items.length > 0) {
+      return calculateOrderTotals({
+        items: activeGroup.items,
+        restaurant
+      });
+    }
+    return {
+      subtotal: Number(activeGroup.subtotal || 0),
+      serviceCharge: Number(activeGroup.service_charge || 0),
+      vat: Number(activeGroup.tax_amount || 0),
+      tip: Number(activeGroup.tip_amount || 0),
+      grandTotal: Number(activeGroup.total_amount || 0),
+      basePayable: Number(activeGroup.base_payable || activeGroup.total_amount || 0)
+    };
+  }, [activeGroup, restaurant]);
 
   // Calculate Direct Cart totals via billing.js
   const directCartList = useMemo(() => Object.values(directCart), [directCart]);
@@ -157,9 +185,24 @@ export default function CashierDesktopView({
     });
   }, [directCartList, restaurant]);
 
+  const currentBilling = useMemo(() => {
+    if (isTable) {
+      return activeTableBilling || {
+        subtotal: 0,
+        serviceCharge: 0,
+        vat: 0,
+        tip: 0,
+        grandTotal: 0
+      };
+    }
+    return directBilling;
+  }, [isTable, activeTableBilling, directBilling]);
+
   // Filtered menu items
   const filteredMenuItems = useMemo(() => {
     return menuItems.filter(item => {
+      // Filter out test/corrupt items with price > 100,000 ETB
+      if (Number(item.price) > 100000) return false;
       const matchesCat = selectedCat === 'all' || item.category_id === selectedCat;
       const q = menuSearch.trim().toLowerCase();
       const matchesSearch = !q ||
@@ -264,25 +307,25 @@ export default function CashierDesktopView({
       {/* ── Top Command Bar ── */}
       <header className="bg-slate-900 border-b border-slate-800 text-white px-5 py-2.5 flex items-center justify-between shrink-0 shadow-md">
         {/* Left: Brand Badge & Info */}
-        <div className="flex items-center gap-3.5 min-w-0">
+        <div className="flex items-center gap-3.5 min-w-fit shrink-0">
           <div className="w-10 h-10 bg-brand-primary rounded-xl flex items-center justify-center text-white font-black shadow-inner shrink-0">
             <Calculator className="w-5 h-5 text-white" />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-fit">
             <div className="flex items-center gap-2">
-              <span className="font-extrabold text-sm tracking-tight text-white truncate">
+              <span className="font-extrabold text-sm tracking-tight text-white whitespace-nowrap">
                 {restaurant?.name || 'RMS POS'}
               </span>
-              <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider">
+              <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
                 Desktop POS
               </span>
             </div>
-            <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
-              <span className="truncate">
+            <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5 whitespace-nowrap">
+              <span>
                 {new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
               </span>
               <span>•</span>
-              <span className="flex items-center gap-1 text-slate-300 font-semibold truncate">
+              <span className="flex items-center gap-1 text-slate-300 font-semibold">
                 <User className="w-3.5 h-3.5 text-slate-400" />
                 {staff?.name || 'Cashier'}
               </span>
@@ -291,11 +334,11 @@ export default function CashierDesktopView({
         </div>
 
         {/* Center: Workspace Mode Pills */}
-        <div className="flex items-center bg-slate-800/80 p-1 rounded-xl border border-slate-700/60 shadow-inner">
+        <div className="flex items-center bg-slate-800/80 p-1 rounded-xl border border-slate-700/60 shadow-inner shrink-0">
           <button
             type="button"
             onClick={() => setViewTab('pos')}
-            className={`px-4 py-2 rounded-lg text-xs font-black transition flex items-center gap-2 cursor-pointer ${
+            className={`py-1.5 px-3 rounded-lg text-xs font-black transition flex items-center gap-2 cursor-pointer whitespace-nowrap ${
               viewTab === 'pos'
                 ? 'bg-brand-primary text-white shadow-sm'
                 : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
@@ -315,7 +358,7 @@ export default function CashierDesktopView({
           <button
             type="button"
             onClick={() => setViewTab('settled')}
-            className={`px-4 py-2 rounded-lg text-xs font-black transition flex items-center gap-2 cursor-pointer ${
+            className={`py-1.5 px-3 rounded-lg text-xs font-black transition flex items-center gap-2 cursor-pointer whitespace-nowrap ${
               viewTab === 'settled'
                 ? 'bg-brand-primary text-white shadow-sm'
                 : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
@@ -743,27 +786,32 @@ export default function CashierDesktopView({
             </div>
 
             {/* Bill Overview: Scrollable Itemized List */}
-            <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
+            <div className="flex-1 min-h-[140px] overflow-y-auto p-4 flex flex-col gap-3">
               {activeCheckMode === 'table' ? (
                 activeGroup ? (
                   <>
-                    <div className="flex items-center justify-between text-xs text-slate-500 pb-2 border-b border-slate-100">
+                    <div className="flex items-center justify-between text-xs text-slate-500 pb-2 border-b border-slate-100 shrink-0">
                       <span className="font-bold">Table #{activeGroup.tableNo} Check</span>
-                      <span>{activeGroup.roundCount} round(s)</span>
+                      <span>{activeGroup.roundCount || 1} round(s)</span>
                     </div>
 
                     <div className="flex flex-col gap-1.5 flex-1">
-                      {activeGroup.items.map((it, idx) => (
-                        <div key={idx} className="flex items-center justify-between text-xs py-1 border-b border-slate-50">
-                          <span className="font-medium text-slate-800">
-                            <strong className="text-slate-900 mr-1.5">{it.quantity || 1}x</strong>
-                            {it.name || it.name_en || it.name_am}
-                          </span>
-                          <span className="font-bold text-slate-700">
-                            {Number(it.total || (it.price * (it.quantity || 1))).toFixed(2)} Br
-                          </span>
-                        </div>
-                      ))}
+                      {activeGroup.items.map((it, idx) => {
+                        const itemQty = Number(it.quantity ?? it.qty ?? 1);
+                        const itemPrice = Number(it.price ?? it.unit_price ?? it.item_price ?? 0);
+                        const itemTotal = Number(it.total ?? it.total_price ?? (itemPrice * itemQty));
+                        return (
+                          <div key={idx} className="flex items-center justify-between text-xs py-1 border-b border-slate-50">
+                            <span className="font-medium text-slate-800 truncate pr-2">
+                              <strong className="text-slate-900 mr-1.5">{itemQty}x</strong>
+                              {it.name || it.name_en || it.name_am || 'Dish'}
+                            </span>
+                            <span className="font-bold text-slate-700 shrink-0">
+                              {itemTotal.toFixed(2)} Br
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </>
                 ) : (
@@ -841,148 +889,194 @@ export default function CashierDesktopView({
               )}
             </div>
 
-            {/* Financial Breakdown (billing.js powered) */}
-            <div className="bg-slate-50 p-4 border-t border-slate-200 flex flex-col gap-1.5 shrink-0">
-              {(() => {
-                const isTable = activeCheckMode === 'table';
-                const subtotal = isTable ? (activeGroup?.subtotal || 0) : directBilling.subtotal;
-                const service = isTable ? (activeGroup?.service_charge || 0) : directBilling.serviceCharge;
-                const vat = isTable ? (activeGroup?.tax_amount || 0) : directBilling.vat;
-                const totalDue = isTable ? (activeGroup?.total_amount || 0) : directBilling.grandTotal;
-
-                return (
-                  <>
-                    <div className="flex justify-between text-xs text-slate-500">
-                      <span>Subtotal:</span>
-                      <span className="font-semibold text-slate-700">{subtotal.toFixed(2)} Br</span>
-                    </div>
-
-                    {Number(service) > 0 && (
-                      <div className="flex justify-between text-xs text-slate-500">
-                        <span>Service Charge:</span>
-                        <span className="font-semibold text-slate-700">{Number(service).toFixed(2)} Br</span>
-                      </div>
-                    )}
-
-                    {Number(vat) > 0 && (
-                      <div className="flex justify-between text-xs text-slate-500">
-                        <span>VAT / Tax:</span>
-                        <span className="font-semibold text-slate-700">{Number(vat).toFixed(2)} Br</span>
-                      </div>
-                    )}
-
-                    {/* Highlighted Total Due Box */}
-                    <div className="flex items-center justify-between p-2.5 mt-1 bg-white border border-slate-200 rounded-xl shadow-2xs">
-                      <div>
-                        <span className="text-[10px] uppercase font-black tracking-wider text-slate-400 block">Total Due</span>
-                        <span className="text-xl font-black text-brand-primary">{Number(totalDue).toFixed(2)} Br</span>
-                      </div>
-                      <span className="text-xs font-bold text-slate-500 uppercase">
-                        {selectedTender}
-                      </span>
-                    </div>
-                  </>
-                );
-              })()}
-
-              {/* Tender Selector */}
-              <div className="grid grid-cols-3 gap-1.5 mt-2">
-                {[
-                  { id: 'cash', label: 'Cash', icon: Banknote },
-                  { id: 'telebirr', label: 'Telebirr', icon: Smartphone },
-                  { id: 'cbe', label: 'CBE / Bank', icon: Landmark }
-                ].map(tender => {
-                  const Icon = tender.icon;
-                  const isChosen = selectedTender === tender.id;
-                  return (
-                    <button
-                      key={tender.id}
-                      type="button"
-                      onClick={() => setSelectedTender(tender.id)}
-                      className={`py-2 px-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer border ${
-                        isChosen
-                          ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                      <span>{tender.label}</span>
-                    </button>
-                  );
-                })}
+            {/* Financial Breakdown (billing.js powered) & Actions */}
+            <div className="bg-slate-50 p-4 border-t border-slate-200 flex flex-col gap-2 shrink-0">
+              <div className="flex justify-between text-xs text-slate-500">
+                <span>Subtotal:</span>
+                <span className="font-semibold text-slate-700">{currentBilling.subtotal.toFixed(2)} Br</span>
               </div>
 
-              {/* Settlement Primary Button */}
-              {(() => {
-                const isTable = activeCheckMode === 'table';
-                const totalDue = isTable ? (activeGroup?.total_amount || 0) : directBilling.grandTotal;
-                const disabled = isTable ? (!activeGroup || totalDue <= 0) : (directCartList.length === 0);
+              {Number(currentBilling.serviceCharge) > 0 && (
+                <div className="flex justify-between text-xs text-slate-500">
+                  <span>Service Charge:</span>
+                  <span className="font-semibold text-slate-700">{Number(currentBilling.serviceCharge).toFixed(2)} Br</span>
+                </div>
+              )}
 
-                return (
+              {Number(currentBilling.vat) > 0 && (
+                <div className="flex justify-between text-xs text-slate-500">
+                  <span>VAT / Tax:</span>
+                  <span className="font-semibold text-slate-700">{Number(currentBilling.vat).toFixed(2)} Br</span>
+                </div>
+              )}
+
+              {Number(currentBilling.tip) > 0 && (
+                <div className="flex justify-between text-xs text-slate-500">
+                  <span>Tip:</span>
+                  <span className="font-semibold text-slate-700">{Number(currentBilling.tip).toFixed(2)} Br</span>
+                </div>
+              )}
+
+              {/* Highlighted Total Due Box */}
+              <div className="flex items-center justify-between p-2.5 bg-white border border-slate-200 rounded-xl shadow-2xs">
+                <div>
+                  <span className="text-[10px] uppercase font-black tracking-wider text-slate-400 block">Total Due</span>
+                  <span className="text-xl font-black text-brand-primary">{Number(currentBilling.grandTotal).toFixed(2)} Br</span>
+                </div>
+                {isPendingVerification ? (
+                  <span className="text-[11px] font-black text-amber-700 uppercase bg-amber-100/90 px-2.5 py-1 rounded-md border border-amber-300">
+                    Submitted via {(selectedVerifyGroup.payment_method || 'DIGITAL').toUpperCase()}
+                  </span>
+                ) : (
+                  <span className="text-xs font-bold text-slate-500 uppercase">
+                    {selectedTender}
+                  </span>
+                )}
+              </div>
+
+              {/* PENDING VERIFICATION Inspector Mode */}
+              {isPendingVerification ? (
+                <>
+                  {/* Receipt Proof Attached Card */}
+                  <div className="p-3 bg-amber-50/90 rounded-xl border border-amber-200 flex flex-col gap-2 shadow-2xs">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-extrabold text-amber-950 flex items-center gap-1.5">
+                        <ShieldCheck className="w-4 h-4 text-amber-600" />
+                        Receipt Proof Attached
+                      </span>
+                      <span className="text-[10px] font-black text-amber-800 uppercase bg-amber-100 px-2 py-0.5 rounded-md border border-amber-300">
+                        {selectedVerifyGroup.payment_method}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      {activeReceiptUrl ? (
+                        <div
+                          onClick={() => setExpandedImage(activeReceiptUrl)}
+                          className="w-16 h-16 rounded-xl overflow-hidden border-2 border-amber-400 bg-white cursor-pointer relative group shrink-0 shadow-xs"
+                          title="Click to view full receipt"
+                        >
+                          <img src={activeReceiptUrl} alt="Receipt" className="w-full h-full object-cover" />
+                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-white font-bold text-[10px] gap-1">
+                            <Eye className="w-4 h-4" />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="w-16 h-16 rounded-xl bg-amber-100/60 border border-amber-200 flex flex-col items-center justify-center text-amber-600 shrink-0">
+                          <FileText className="w-5 h-5 mb-0.5" />
+                          <span className="text-[9px] font-bold">No Image</span>
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1 text-xs space-y-0.5">
+                        <p className="font-bold text-slate-900 truncate">
+                          Ref: <span className="font-mono text-amber-900 font-black">{selectedVerifyGroup.payment_reference || 'N/A'}</span>
+                        </p>
+                        {selectedVerifyGroup.collected_by_waiter && (
+                          <p className="text-[11px] text-slate-600 truncate">
+                            Submitted by: <strong className="text-slate-800">{selectedVerifyGroup.collected_by_waiter}</strong>
+                          </p>
+                        )}
+                        <p className="text-[11px] text-slate-600">
+                          Amount: <strong className="text-emerald-700">{Number(currentBilling.grandTotal).toFixed(2)} Br</strong>
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          {formatElapsed(selectedVerifyGroup.latestAt)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Verification Action Buttons */}
+                  <div className="grid grid-cols-2 gap-2 mt-1">
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={async () => {
+                        setIsSubmitting(true);
+                        try {
+                          await onVerifyTable(selectedVerifyGroup.tableNo, false, selectedVerifyGroup.syntheticOrder);
+                        } finally {
+                          setIsSubmitting(false);
+                        }
+                      }}
+                      className="py-3 px-3 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 font-black text-xs rounded-xl transition shadow-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
+                    >
+                      <X className="w-4 h-4 stroke-[3]" />
+                      <span>Reject Payment</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={async () => {
+                        setIsSubmitting(true);
+                        try {
+                          await onVerifyTable(selectedVerifyGroup.tableNo, true, selectedVerifyGroup.syntheticOrder);
+                        } finally {
+                          setIsSubmitting(false);
+                        }
+                      }}
+                      className="py-3 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs rounded-xl transition shadow-md flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
+                    >
+                      {isSubmitting ? (
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <>
+                          <Check className="w-4 h-4 stroke-[3]" />
+                          <span>Approve & Verify ({Number(currentBilling.grandTotal).toFixed(2)} Br)</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                /* UNPAID Settlement Mode */
+                <>
+                  {/* Tender Selector */}
+                  <div className="grid grid-cols-3 gap-1.5 mt-1">
+                    {[
+                      { id: 'cash', label: 'Cash', icon: Banknote },
+                      { id: 'telebirr', label: 'Telebirr', icon: Smartphone },
+                      { id: 'cbe', label: 'CBE / Bank', icon: Landmark }
+                    ].map(tender => {
+                      const Icon = tender.icon;
+                      const isChosen = selectedTender === tender.id;
+                      return (
+                        <button
+                          key={tender.id}
+                          type="button"
+                          onClick={() => setSelectedTender(tender.id)}
+                          className={`py-2 px-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer border ${
+                            isChosen
+                              ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                          <span>{tender.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Settlement Primary Button */}
                   <button
                     type="button"
                     onClick={handleSettleActiveCheck}
-                    disabled={disabled || isSubmitting}
-                    className="w-full mt-2 py-3 bg-brand-primary hover:bg-orange-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-sm rounded-xl transition shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                    disabled={(isTable ? (!activeGroup || currentBilling.grandTotal <= 0) : (directCartList.length === 0)) || isSubmitting}
+                    className="w-full mt-1 py-3 bg-brand-primary hover:bg-orange-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-sm rounded-xl transition shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
                   >
                     {isSubmitting ? (
                       <RefreshCw className="w-4 h-4 animate-spin" />
                     ) : (
                       <>
                         <Check className="w-4 h-4 stroke-[3]" />
-                        <span>Settle Bill ({Number(totalDue).toFixed(2)} Br)</span>
+                        <span>Settle Bill ({Number(currentBilling.grandTotal).toFixed(2)} Br)</span>
                       </>
                     )}
                   </button>
-                );
-              })()}
-
-              {/* Receipt Verification Preview at Bottom of Drawer (when applicable) */}
-              {activeCheckMode === 'table' && selectedVerifyGroup && (
-                <div className="mt-3 p-3 bg-amber-50/80 rounded-xl border border-amber-200 flex flex-col gap-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-extrabold text-amber-900 flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
-                      Receipt Proof Attached
-                    </span>
-                    <span className="text-[10px] font-bold text-amber-700 uppercase">
-                      {selectedVerifyGroup.payment_method}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    {activeReceiptUrl ? (
-                      <div
-                        onClick={() => setExpandedImage(activeReceiptUrl)}
-                        className="w-14 h-14 rounded-lg overflow-hidden border border-amber-300 bg-white cursor-pointer relative group shrink-0"
-                        title="Click to view full receipt"
-                      >
-                        <img src={activeReceiptUrl} alt="Receipt" className="w-full h-full object-cover" />
-                        <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-white">
-                          <Eye className="w-4 h-4" />
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="w-14 h-14 rounded-lg bg-amber-100/60 border border-amber-200 flex items-center justify-center text-amber-500 shrink-0">
-                        <FileText className="w-5 h-5" />
-                      </div>
-                    )}
-
-                    <div className="min-w-0 flex-1 text-xs">
-                      <p className="font-bold text-slate-800 truncate">
-                        Ref: <span className="font-mono text-amber-900">{selectedVerifyGroup.payment_reference || 'N/A'}</span>
-                      </p>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
-                        Amount: <strong>{Number(selectedVerifyGroup.total_amount).toFixed(2)} Br</strong>
-                      </p>
-                      <p className="text-[10px] text-slate-400 mt-0.5">
-                        {formatElapsed(selectedVerifyGroup.latestAt)}
-                      </p>
-                    </div>
-                  </div>
-                </div>
+                </>
               )}
-
             </div>
           </div>
 
