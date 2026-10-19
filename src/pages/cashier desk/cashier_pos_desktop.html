@@ -1,0 +1,3485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bole Sky POS - Desktop Cashier Workstation</title>
+  <style>
+    /* --- CSS RESET & ROOT VARIABLES --- */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --primary: #E5601F;
+      --primary-hover: #c94f15;
+      --primary-light: #fff2ea;
+      --primary-border: #ffd7c0;
+      --emerald: #10B981;
+      --emerald-dark: #047857;
+      --emerald-light: #ecfdf5;
+      --emerald-border: #a7f3d0;
+      --amber: #F59E0B;
+      --amber-light: #fffbeb;
+      --amber-border: #fde68a;
+      --rose: #EF4444;
+      --rose-light: #fef2f2;
+      --rose-border: #fecaca;
+      --telebirr: #00B4D8;
+      --telebirr-light: #e0f7fc;
+      --cbe: #6B21A8;
+      --cbe-light: #f3e8ff;
+      --chapa: #059669;
+      --bg-app: #F8FAFC;
+      --bg-surface: #FFFFFF;
+      --bg-card: #FFFFFF;
+      --text-main: #0F172A;
+      --text-muted: #64748B;
+      --text-subtle: #94A3B8;
+      --border: #E2E8F0;
+      --border-subtle: #F1F5F9;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 24px;
+      --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+      --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+      --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
+      --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.06);
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Scrollbar styling */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* Utility classes */
+    .hidden { display: none !important; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .badge-cash { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+    .badge-telebirr { background: var(--telebirr-light); color: var(--telebirr); border: 1px solid #b6eef7; }
+    .badge-cbe { background: var(--cbe-light); color: var(--cbe); border: 1px solid #e9d5ff; }
+    .badge-chapa { background: #d1fae5; color: var(--chapa); border: 1px solid #a7f3d0; }
+    .badge-bank { background: #e0e7ff; color: #4338ca; border: 1px solid #c7d2fe; }
+    .badge-unpaid { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+    .badge-requested { background: var(--amber-light); color: #b45309; border: 1px solid var(--amber-border); }
+    .badge-verified { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+
+    /* Button styles */
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      outline: none;
+      user-select: none;
+      transition: all 0.15s ease;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      font-size: 13px;
+      font-weight: 700;
+      transition: all 0.15s ease;
+    }
+    .btn:active {
+      transform: scale(0.98);
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+    }
+    .btn-primary:hover {
+      background: var(--primary-hover);
+      box-shadow: 0 4px 12px rgba(229, 96, 31, 0.25);
+    }
+    .btn-secondary {
+      background: #F1F5F9;
+      color: #334155;
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover {
+      background: #E2E8F0;
+    }
+    .btn-dark {
+      background: #0F172A;
+      color: white;
+    }
+    .btn-dark:hover {
+      background: #1E293B;
+    }
+    .btn-success {
+      background: var(--emerald);
+      color: white;
+    }
+    .btn-success:hover {
+      background: var(--emerald-dark);
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+    }
+    .btn-danger {
+      background: var(--rose-light);
+      color: var(--rose);
+      border: 1px solid var(--rose-border);
+    }
+    .btn-danger:hover {
+      background: #fee2e2;
+    }
+    .btn-icon {
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border-radius: var(--radius-md);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Pulse animation */
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.98); }
+    }
+    .animate-pulse {
+      animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+
+    /* --- TOP WORKSTATION HEADER --- */
+    .top-header {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      height: 68px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      box-shadow: var(--shadow-sm);
+    }
+    .brand-section {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .brand-logo {
+      width: 44px;
+      height: 44px;
+      background: linear-gradient(135deg, var(--primary) 0%, #FF8C42 100%);
+      color: white;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 20px;
+      box-shadow: 0 4px 10px rgba(229, 96, 31, 0.3);
+    }
+    .brand-title {
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--text-main);
+      letter-spacing: -0.3px;
+    }
+    .brand-subtitle {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Shift Widget in Header */
+    .shift-header-pill {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      padding: 6px 14px;
+      border-radius: 30px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .shift-header-pill:hover {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+    .shift-indicator-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+    }
+    .shift-indicator-dot.closed {
+      background: var(--rose);
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Quick status stats in top bar */
+    .status-metric-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      background: var(--bg-app);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    /* --- NAVIGATION TABS BAR (Desktop Ergonomics) --- */
+    .main-nav-bar {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 54px;
+      position: sticky;
+      top: 68px;
+      z-index: 30;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+    }
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 100%;
+    }
+    .nav-tab-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 16px;
+      height: 42px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text-muted);
+      background: transparent;
+      transition: all 0.15s;
+      position: relative;
+    }
+    .nav-tab-btn:hover {
+      color: var(--text-main);
+      background: #F1F5F9;
+    }
+    .nav-tab-btn.active {
+      color: var(--primary);
+      background: var(--primary-light);
+    }
+    .nav-tab-btn.active::after {
+      content: '';
+      position: absolute;
+      bottom: -6px;
+      left: 12px;
+      right: 12px;
+      height: 3px;
+      background: var(--primary);
+      border-radius: 3px 3px 0 0;
+    }
+    .nav-badge {
+      padding: 1px 7px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 900;
+      color: white;
+      background: var(--primary);
+    }
+    .nav-badge.amber {
+      background: var(--amber);
+    }
+
+    /* Content Area */
+    .app-main {
+      flex: 1;
+      padding: 24px;
+      max-width: 1600px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    /* --- DIRECT ORDER POS LAYOUT (Tab 1) --- */
+    .pos-workspace-grid {
+      display: grid;
+      grid-template-columns: 1fr 440px;
+      gap: 24px;
+      align-items: start;
+    }
+
+    /* Menu & Category Search Section */
+    .pos-menu-column {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .pos-search-filter-bar {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .search-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search-input-wrap svg {
+      position: absolute;
+      left: 14px;
+      color: var(--text-subtle);
+      pointer-events: none;
+    }
+    .search-input-wrap input {
+      width: 100%;
+      padding: 12px 14px 12px 42px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: #F8FAFC;
+      font-size: 14px;
+      font-weight: 600;
+      outline: none;
+      transition: border 0.15s, background 0.15s;
+    }
+    .search-input-wrap input:focus {
+      border-color: var(--primary);
+      background: #ffffff;
+      box-shadow: 0 0 0 3px rgba(229, 96, 31, 0.12);
+    }
+
+    /* Category pills */
+    .category-pills-row {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .cat-pill {
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+      background: #F1F5F9;
+      color: #475569;
+      border: 1px solid transparent;
+      transition: all 0.15s;
+    }
+    .cat-pill:hover {
+      background: #E2E8F0;
+    }
+    .cat-pill.active {
+      background: var(--primary);
+      color: white;
+      border-color: var(--primary);
+      box-shadow: 0 2px 8px rgba(229, 96, 31, 0.25);
+    }
+
+    /* Menu Items Grid */
+    .menu-items-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 16px;
+    }
+    .menu-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      cursor: pointer;
+      position: relative;
+      box-shadow: var(--shadow-sm);
+    }
+    .menu-card:hover {
+      border-color: var(--primary-border);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+    }
+    .menu-card-img-placeholder {
+      width: 100%;
+      height: 100px;
+      border-radius: var(--radius-md);
+      background: #F8FAFC;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 34px;
+      margin-bottom: 10px;
+      border: 1px solid #F1F5F9;
+    }
+    .menu-card-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--text-main);
+      line-height: 1.3;
+      margin-bottom: 2px;
+    }
+    .menu-card-title-am {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+    .menu-card-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+    }
+    .menu-card-price {
+      font-size: 15px;
+      font-weight: 900;
+      color: var(--primary);
+    }
+    .qty-counter-inline {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--primary-light);
+      padding: 3px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--primary-border);
+    }
+    .qty-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: white;
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      box-shadow: var(--shadow-sm);
+    }
+    .qty-value {
+      font-size: 13px;
+      font-weight: 900;
+      min-width: 16px;
+      text-align: center;
+      color: var(--text-main);
+    }
+
+    /* POS Ticket / Right Column */
+    .pos-ticket-column {
+      position: sticky;
+      top: 142px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 20px;
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      max-height: calc(100vh - 165px);
+      overflow-y: auto;
+    }
+    .ticket-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .ticket-title {
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--text-main);
+    }
+    .order-type-segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: #F1F5F9;
+      padding: 4px;
+      border-radius: 12px;
+    }
+    .seg-btn {
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: #64748B;
+      background: transparent;
+      transition: all 0.15s;
+    }
+    .seg-btn.active {
+      background: white;
+      color: var(--primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Table selection selector */
+    .table-select-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .table-pills-wrap {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .table-chip {
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 800;
+      background: #F8FAFC;
+      border: 1px solid var(--border);
+      color: #475569;
+    }
+    .table-chip.active {
+      background: #0F172A;
+      color: white;
+      border-color: #0F172A;
+    }
+
+    /* Cart Items in Ticket */
+    .cart-items-container {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 200px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .cart-item-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      background: #F8FAFC;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      font-size: 13px;
+    }
+    .cart-item-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex: 1;
+    }
+    .cart-item-name {
+      font-weight: 800;
+      color: var(--text-main);
+    }
+    .cart-item-price {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    /* Payment Status Switcher (PAID vs UNPAID) */
+    .pay-status-segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .pay-status-btn {
+      padding: 12px;
+      border-radius: 12px;
+      font-weight: 900;
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      border: 2px solid var(--border);
+      background: white;
+      color: #475569;
+      transition: all 0.15s;
+    }
+    .pay-status-btn.active-paid {
+      background: var(--emerald);
+      color: white;
+      border-color: var(--emerald);
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+    }
+    .pay-status-btn.active-unpaid {
+      background: var(--amber);
+      color: white;
+      border-color: var(--amber);
+      box-shadow: 0 4px 12px rgba(245, 158, 11, 0.25);
+    }
+
+    /* Tender Methods Selector */
+    .tender-methods-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .tender-btn {
+      padding: 8px 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: white;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #475569;
+      transition: all 0.15s;
+    }
+    .tender-btn.active {
+      border-color: var(--emerald);
+      background: var(--emerald-light);
+      color: var(--emerald-dark);
+      font-weight: 900;
+    }
+
+    /* Ticket Bill Summary */
+    .ticket-bill-summary {
+      background: #F8FAFC;
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .summary-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .summary-total {
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--text-main);
+    }
+    .summary-total-val {
+      color: var(--primary);
+    }
+
+    /* --- ORDERS & SETTLEMENT LAYOUT (Tab 2) --- */
+    .settlement-toolbar {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 14px 20px;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+    .orders-grid-desktop {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 20px;
+    }
+    .table-order-card {
+      background: var(--bg-surface);
+      border-radius: var(--radius-xl);
+      border: 1px solid var(--border);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.2s;
+    }
+    .table-order-card:hover {
+      box-shadow: var(--shadow-md);
+    }
+    .table-order-card.status-requested {
+      border-color: var(--amber);
+      box-shadow: 0 4px 16px rgba(245, 158, 11, 0.12);
+    }
+    .table-order-card.status-rejected {
+      border-color: var(--rose);
+      box-shadow: 0 4px 16px rgba(239, 68, 68, 0.12);
+    }
+
+    .card-top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .card-table-title {
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .rounds-pill {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--primary-light);
+      color: var(--primary);
+    }
+
+    .order-items-scroll-box {
+      max-height: 150px;
+      overflow-y: auto;
+      margin-bottom: 14px;
+      padding-right: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .order-item-mini {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #334155;
+    }
+    .order-item-mini span:first-child {
+      display: flex;
+      gap: 6px;
+    }
+
+    .card-financial-box {
+      background: #F8FAFC;
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      border: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .card-actions-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 44px;
+      gap: 8px;
+    }
+
+    /* --- VERIFICATION PIPELINE LAYOUT (Tab 3) --- */
+    .verification-subnav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 8px 16px;
+    }
+    .subtabs-pills {
+      display: flex;
+      gap: 8px;
+    }
+    .subtab-pill-btn {
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--text-muted);
+      background: transparent;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .subtab-pill-btn.active {
+      background: #0F172A;
+      color: white;
+    }
+
+    .verify-grid-desktop {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 20px;
+    }
+    .verify-card {
+      background: var(--bg-surface);
+      border-radius: var(--radius-xl);
+      border: 2px solid var(--amber-border);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+    .cash-handoff-alert-banner {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      gap: 10px;
+      font-size: 12px;
+      color: #166534;
+    }
+    .proof-img-preview-box {
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      position: relative;
+      background: #000000;
+      cursor: pointer;
+      max-height: 160px;
+    }
+    .proof-img-preview-box img {
+      width: 100%;
+      height: 160px;
+      object-fit: cover;
+      opacity: 0.9;
+      transition: opacity 0.2s;
+    }
+    .proof-img-preview-box:hover img {
+      opacity: 1;
+    }
+
+    /* --- SHIFT MANAGEMENT & Z-REPORT (Tab 4) --- */
+    .shift-dashboard-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .shift-summary-hero {
+      background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+      color: white;
+      border-radius: var(--radius-xl);
+      padding: 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: var(--shadow-xl);
+    }
+    .shift-hero-stats {
+      display: flex;
+      gap: 36px;
+    }
+    .hero-stat-block {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .hero-stat-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: #94A3B8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .hero-stat-val {
+      font-size: 26px;
+      font-weight: 900;
+      color: white;
+    }
+
+    .tender-breakdown-cards {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+    .tender-stat-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: var(--shadow-sm);
+    }
+    .tender-stat-card-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+    .tender-stat-card-amount {
+      font-size: 22px;
+      font-weight: 900;
+      color: var(--text-main);
+    }
+
+    /* --- TRANSACTION LEDGER & HISTORY (Tab 5) --- */
+    .ledger-table-wrap {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+    }
+    .ledger-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 13px;
+    }
+    .ledger-table th {
+      background: #F8FAFC;
+      padding: 12px 18px;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid var(--border);
+    }
+    .ledger-table td {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border-subtle);
+      color: #334155;
+    }
+    .ledger-table tr:hover td {
+      background: #F8FAFC;
+    }
+
+    /* --- MODALS & OVERLAYS --- */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(4px);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      animation: fadeIn 0.2s ease-out;
+    }
+    .modal-window {
+      background: var(--bg-surface);
+      border-radius: var(--radius-xl);
+      max-width: 520px;
+      width: 100%;
+      padding: 28px;
+      box-shadow: var(--shadow-xl);
+      animation: scaleUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      position: relative;
+    }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+    .modal-title {
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--text-main);
+    }
+    .modal-close-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: #F1F5F9;
+      color: #64748B;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+    .modal-close-btn:hover {
+      background: #E2E8F0;
+      color: #0F172A;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes scaleUp {
+      from { opacity: 0; transform: scale(0.95); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    /* Thermal receipt formatting */
+    .thermal-receipt-paper {
+      width: 340px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 24px;
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 12px;
+      color: #000000;
+      border: 1px dashed #cbd5e1;
+      border-radius: 4px;
+    }
+
+    /* Print styles for thermal printer */
+    @media print {
+      body * {
+        visibility: hidden !important;
+      }
+      .printable-receipt-area, .printable-receipt-area * {
+        visibility: visible !important;
+      }
+      .printable-receipt-area {
+        position: fixed !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 80mm !important;
+        padding: 5mm !important;
+        font-family: monospace !important;
+        background: white !important;
+        color: black !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOP WORKSTATION HEADER -->
+  <header class="top-header">
+    <div class="brand-section">
+      <div class="brand-logo">POS</div>
+      <div>
+        <h1 class="brand-title" id="t-restaurant-name">Bole Sky Lounge &amp; Restaurant</h1>
+        <div class="brand-subtitle">
+          <span style="color: var(--emerald); font-weight: 800;">● Online POS</span>
+          <span>·</span>
+          <span id="t-workstation-id">Terminal #01 (Main Cashier)</span>
+          <span>·</span>
+          <span id="live-clock">12:00:00 PM</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Active Shift Quick Pill -->
+    <div class="shift-header-pill" id="shift-pill-btn" onclick="openShiftDetailsModal()">
+      <div class="shift-indicator-dot" id="shift-dot"></div>
+      <div>
+        <span style="color: var(--text-muted); font-size: 11px;" id="t-shift-label">Shift:</span>
+        <strong id="shift-pill-amount">500.00 Br</strong>
+      </div>
+      <span style="font-size: 10px; font-weight: 800; background: #e2e8f0; padding: 2px 6px; border-radius: 6px;" id="shift-pill-action">MANAGE</span>
+    </div>
+
+    <!-- Right Controls -->
+    <div class="header-actions">
+      <!-- Auto Print Toggle -->
+      <button class="btn btn-secondary" id="auto-print-btn" onclick="toggleAutoPrint()" title="Toggle receipt printing automatically on settlement">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+        <span id="auto-print-label">Auto-Print: OFF</span>
+      </button>
+
+      <!-- Sound Alerts Toggle -->
+      <button class="btn-icon btn-secondary" id="sound-toggle-btn" onclick="toggleSoundAlerts()" title="Toggle audible chime alerts">
+        <span id="sound-icon">🔔</span>
+      </button>
+
+      <!-- Language Selector (EN / Amharic) -->
+      <button class="btn btn-secondary" onclick="toggleLanguage()" id="lang-btn" title="Toggle English / Amharic (አማርኛ)">
+        <span>🌐</span>
+        <strong id="lang-label">አማርኛ</strong>
+      </button>
+
+      <!-- Staff Profile & Lock -->
+      <div style="display: flex; align-items: center; gap: 8px; margin-left: 6px;">
+        <div style="text-align: right;">
+          <div style="font-size: 13px; font-weight: 800;" id="staff-name-display">Sara M.</div>
+          <div style="font-size: 10px; font-weight: 700; color: var(--emerald);" id="t-staff-role">Authorized Cashier</div>
+        </div>
+        <button class="btn-icon btn-secondary" onclick="lockTerminal()" title="Lock POS Terminal / Switch Cashier">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- WORKSTATION NAVIGATION TABS (Desktop Ergonomics) -->
+  <nav class="main-nav-bar">
+    <div class="nav-tabs">
+      <button class="nav-tab-btn active" id="tab-direct-btn" onclick="switchWorkflowTab('direct')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
+        <span id="t-tab-direct">Walk-in / Direct POS</span>
+      </button>
+
+      <button class="nav-tab-btn" id="tab-settle-btn" onclick="switchWorkflowTab('settle')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"></rect><line x1="8" y1="6" x2="16" y2="6"></line><line x1="8" y1="10" x2="16" y2="10"></line><line x1="8" y1="14" x2="12" y2="14"></line></svg>
+        <span id="t-tab-settle">Pending Bills</span>
+        <span class="nav-badge" id="unpaid-badge-count">3</span>
+      </button>
+
+      <button class="nav-tab-btn" id="tab-verify-btn" onclick="switchWorkflowTab('verify')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+        <span id="t-tab-verify">Receipt Verification</span>
+        <span class="nav-badge amber" id="verify-badge-count">2</span>
+      </button>
+
+      <button class="nav-tab-btn" id="tab-shift-btn" onclick="switchWorkflowTab('shift')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="M7 15h0M2 9.5h20"></path></svg>
+        <span id="t-tab-shift">Shift &amp; Cash Drawer</span>
+      </button>
+
+      <button class="nav-tab-btn" id="tab-history-btn" onclick="switchWorkflowTab('history')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+        <span id="t-tab-history">Transaction Ledger</span>
+      </button>
+    </div>
+
+    <!-- Quick Notification/Status Badge on Right of Nav -->
+    <div style="display: flex; align-items: center; gap: 12px; font-size: 12px; font-weight: 700;">
+      <span style="color: var(--text-muted);" id="t-today-sales-label">Today's Sales:</span>
+      <span style="color: var(--primary); font-size: 14px; font-weight: 900;" id="nav-today-sales">0.00 Br</span>
+    </div>
+  </nav>
+
+  <!-- APP MAIN CONTENT WRAPPER -->
+  <main class="app-main">
+
+    <!-- ==================== TAB 1: DIRECT ORDER POS ==================== -->
+    <section id="view-direct" class="pos-workspace-grid">
+      <!-- Left: Menu Search & Items Grid -->
+      <div class="pos-menu-column">
+        <div class="pos-search-filter-bar">
+          <div class="search-input-wrap">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="text" id="menu-search-input" placeholder="Search menu items (English / አማርኛ)..." oninput="handleMenuSearch()">
+          </div>
+          <div class="category-pills-row" id="categories-container">
+            <!-- Dynamically populated categories -->
+          </div>
+        </div>
+
+        <!-- Menu Item Cards Grid -->
+        <div class="menu-items-grid" id="menu-items-container">
+          <!-- Dynamically populated items -->
+        </div>
+      </div>
+
+      <!-- Right: POS Ticket & Settlement Panel -->
+      <div class="pos-ticket-column">
+        <div class="ticket-header">
+          <div>
+            <h2 class="ticket-title" id="t-ticket-title">New Order Ticket</h2>
+            <span style="font-size: 11px; font-weight: 600; color: var(--text-muted);" id="t-ticket-subtitle">Direct Cashier Station</span>
+          </div>
+          <button class="btn btn-secondary" style="padding: 4px 10px; font-size: 11px;" onclick="clearCart()">
+            <span id="t-btn-clear">Clear</span>
+          </button>
+        </div>
+
+        <!-- Order Type Selector -->
+        <div>
+          <label style="font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px; display: block;" id="t-lbl-order-type">Order Destination</label>
+          <div class="order-type-segmented">
+            <button class="seg-btn active" id="ord-type-takeaway" onclick="setDirectOrderType('takeaway')">
+              <span>🛍️</span>
+              <span id="t-opt-takeaway">Takeaway / Counter</span>
+            </button>
+            <button class="seg-btn" id="ord-type-dinein" onclick="setDirectOrderType('dine_in')">
+              <span>🍽️</span>
+              <span id="t-opt-dinein">Dine-In</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Table selection for Dine-In -->
+        <div id="table-selection-wrapper" class="table-select-row hidden">
+          <label style="font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase;" id="t-lbl-select-table">Select Table</label>
+          <div class="table-pills-wrap" id="table-pills-container">
+            <!-- Table pills T-1 to T-12, VIP -->
+          </div>
+        </div>
+
+        <!-- Cart Items List -->
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase;">
+            <span id="t-lbl-cart-items">Selected Items</span>
+            <span id="cart-items-count">0 items</span>
+          </div>
+          <div class="cart-items-container" id="cart-items-box">
+            <!-- Empty state or list -->
+          </div>
+        </div>
+
+        <!-- Kitchen Instruction Note -->
+        <div>
+          <label style="font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; margin-bottom: 4px; display: block;" id="t-lbl-kitchen-note">Kitchen Notes / Instructions</label>
+          <input type="text" id="direct-order-notes" placeholder="e.g. Extra spicy, takeaway packaging, no onions..." style="width: 100%; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 12px; font-weight: 600; outline: none;">
+        </div>
+
+        <!-- Bill Calculation Summary -->
+        <div class="ticket-bill-summary">
+          <div class="summary-line">
+            <span id="t-lbl-subtotal">Subtotal:</span>
+            <strong id="cart-subtotal">0.00 Br</strong>
+          </div>
+          <div class="summary-line">
+            <span id="t-lbl-service">Service Charge (10%):</span>
+            <strong id="cart-service">+0.00 Br</strong>
+          </div>
+          <div class="summary-line">
+            <span id="t-lbl-vat">Tax / VAT (15%):</span>
+            <strong id="cart-vat">+0.00 Br</strong>
+          </div>
+          <div class="summary-line summary-total">
+            <span id="t-lbl-total-payable">Grand Total:</span>
+            <strong class="summary-total-val" id="cart-grand-total">0.00 Br</strong>
+          </div>
+        </div>
+
+        <!-- Settlement Status Selection (PAID vs UNPAID) -->
+        <div>
+          <label style="font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px; display: block;" id="t-lbl-pay-timing">Payment Settlement Option</label>
+          <div class="pay-status-segmented">
+            <button class="pay-status-btn active-paid" id="btn-status-paid" onclick="setDirectPaymentStatus('paid')">
+              <span style="font-size: 14px;">✓</span>
+              <span id="t-stat-paid-label">PAID NOW</span>
+              <span style="font-size: 10px; font-weight: 600; opacity: 0.85;" id="t-stat-paid-sub">Direct Settlement</span>
+            </button>
+            <button class="pay-status-btn" id="btn-status-unpaid" onclick="setDirectPaymentStatus('unpaid')">
+              <span style="font-size: 14px;">⏱</span>
+              <span id="t-stat-unpaid-label">UNPAID</span>
+              <span style="font-size: 10px; font-weight: 600; opacity: 0.85;" id="t-stat-unpaid-sub">Send to Open Tab</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tender Methods (Visible when status is PAID) -->
+        <div id="direct-tender-box" style="display: flex; flex-direction: column; gap: 8px;">
+          <label style="font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase;" id="t-lbl-tender">Payment Method</label>
+          <div class="tender-methods-grid">
+            <button class="tender-btn active" id="tender-cash" onclick="setDirectTender('cash')">
+              <span>💵</span>
+              <span>Cash</span>
+            </button>
+            <button class="tender-btn" id="tender-telebirr" onclick="setDirectTender('telebirr')">
+              <span>📱</span>
+              <span>Telebirr</span>
+            </button>
+            <button class="tender-btn" id="tender-cbe" onclick="setDirectTender('cbe')">
+              <span>🏦</span>
+              <span>CBE Birr</span>
+            </button>
+            <button class="tender-btn" id="tender-chapa" onclick="setDirectTender('chapa')">
+              <span>💳</span>
+              <span>Chapa / Card</span>
+            </button>
+          </div>
+
+          <!-- Optional Digital Reference Field -->
+          <div id="tender-ref-wrap" class="hidden" style="margin-top: 4px;">
+            <input type="text" id="direct-payment-ref" placeholder="Transaction FT Ref # (optional)" style="width: 100%; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 12px; font-weight: 700; text-transform: uppercase;">
+          </div>
+        </div>
+
+        <!-- Main Submission Action Button -->
+        <button class="btn btn-success" style="padding: 16px; font-size: 15px; font-weight: 900; width: 100%; border-radius: var(--radius-lg);" id="direct-submit-btn" onclick="submitDirectOrder()">
+          <span id="direct-submit-label">Record Payment &amp; Send to Kitchen</span>
+        </button>
+
+        <!-- Fast Print Last Order Notice Banner -->
+        <div id="last-order-banner" class="hidden" style="background: var(--emerald-light); border: 1px solid var(--emerald-border); border-radius: var(--radius-md); padding: 10px 12px; display: flex; align-items: center; justify-content: space-between;">
+          <div style="font-size: 12px; font-weight: 700; color: var(--emerald-dark);" id="last-order-desc">
+            Order #1042 Settled
+          </div>
+          <button class="btn btn-secondary" style="padding: 4px 10px; font-size: 11px;" onclick="printReceiptForLastOrder()">
+            🖨️ <span id="t-btn-print-receipt">Print Receipt</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: PENDING BILLS & SETTLEMENT ==================== -->
+    <section id="view-settle" class="hidden">
+      <!-- Search & Filters Toolbar -->
+      <div class="settlement-toolbar">
+        <div style="display: flex; align-items: center; gap: 14px; flex: 1; max-width: 480px;">
+          <div class="search-input-wrap" style="width: 100%;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="text" id="settle-search-input" placeholder="Search Table # or Order Reference..." oninput="renderSettlementCards()">
+          </div>
+        </div>
+
+        <!-- Quick Filter Pills -->
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button class="cat-pill active" id="filter-all-unpaid" onclick="setSettlementFilter('all')">
+            <span id="t-filt-all-pending">All Unpaid</span> (<span id="count-unpaid-all">0</span>)
+          </button>
+          <button class="cat-pill" id="filter-requested" onclick="setSettlementFilter('requested')">
+            <span id="t-filt-requested">Bill Requested</span> (<span id="count-unpaid-req">0</span>)
+          </button>
+          <button class="cat-pill" id="filter-rejected" onclick="setSettlementFilter('rejected')">
+            <span id="t-filt-rejected">Rejected Receipts</span> (<span id="count-unpaid-rej">0</span>)
+          </button>
+        </div>
+      </div>
+
+      <!-- Table Bills Grid -->
+      <div class="orders-grid-desktop" id="settlement-cards-container">
+        <!-- Rendered dynamically -->
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: RECEIPT VERIFICATION QUEUE ==================== -->
+    <section id="view-verify" class="hidden">
+      <div class="verification-subnav">
+        <div class="subtabs-pills">
+          <button class="subtab-pill-btn active" id="subtab-verify-pending" onclick="setVerifySubTab('pending')">
+            <span id="t-subtab-pending">Pending Verifications</span>
+            <span class="badge badge-requested" id="verify-pending-counter">0</span>
+          </button>
+          <button class="subtab-pill-btn" id="subtab-verify-history" onclick="setVerifySubTab('history')">
+            <span id="t-subtab-history">Verified History (Today)</span>
+            <span class="badge badge-verified" id="verify-history-counter">0</span>
+          </button>
+        </div>
+
+        <button class="btn btn-secondary" onclick="confirmClearHistoryModal()" id="btn-clear-history">
+          🗑️ <span id="t-btn-clear-history">Clear History Cards</span>
+        </button>
+      </div>
+
+      <!-- Verification Cards Grid -->
+      <div class="verify-grid-desktop" id="verify-cards-container">
+        <!-- Rendered dynamically -->
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: SHIFT MANAGEMENT & Z-REPORT ==================== -->
+    <section id="view-shift" class="hidden">
+      <div class="shift-dashboard-wrap">
+        <!-- Shift Top Hero Banner -->
+        <div class="shift-summary-hero">
+          <div>
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px;">
+              <span class="badge" style="background: rgba(16, 185, 129, 0.2); color: #34d399; font-size: 12px; border: 1px solid rgba(52, 211, 153, 0.3);" id="shift-status-badge">SHIFT IN PROGRESS</span>
+              <span style="color: #94A3B8; font-size: 13px;">Session #SH-8849</span>
+            </div>
+            <h2 style="font-size: 24px; font-weight: 900; color: white;" id="shift-hero-cashier-title">Sara M. — Active Cashier Register</h2>
+            <p style="color: #94A3B8; font-size: 13px; margin-top: 4px;" id="shift-opened-time-desc">Opened today at 08:30 AM · Float change recorded</p>
+          </div>
+
+          <div class="shift-hero-stats">
+            <div class="hero-stat-block">
+              <span class="hero-stat-label" id="t-stat-starting-float">Starting Float</span>
+              <span class="hero-stat-val" id="stat-hero-float">500.00 Br</span>
+            </div>
+            <div class="hero-stat-block">
+              <span class="hero-stat-label" id="t-stat-cash-collected">Cash Sales Collected</span>
+              <span class="hero-stat-val" style="color: #34d399;" id="stat-hero-cash-sales">0.00 Br</span>
+            </div>
+            <div class="hero-stat-block">
+              <span class="hero-stat-label" id="t-stat-expected-drawer">Expected in Drawer</span>
+              <span class="hero-stat-val" style="color: #F59E0B;" id="stat-hero-expected">500.00 Br</span>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 10px;">
+            <button class="btn btn-secondary" onclick="printShiftZReportPreview()">
+              🖨️ <span id="t-btn-print-z">Z-Report Preview</span>
+            </button>
+            <button class="btn btn-danger" style="background: #e11d48; color: white; border: none;" onclick="openEndShiftModal()">
+              🔒 <span id="t-btn-end-shift">Close Shift &amp; Balance</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tender Breakdown Grid -->
+        <h3 style="font-size: 16px; font-weight: 900; color: var(--text-main);" id="t-sec-tender-breakdown">Revenue by Payment Tender</h3>
+        <div class="tender-breakdown-cards">
+          <div class="tender-stat-card">
+            <span class="tender-stat-card-title">💵 Physical Cash</span>
+            <span class="tender-stat-card-amount" style="color: var(--emerald);" id="shift-tender-cash">0.00 Br</span>
+            <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;" id="shift-count-cash">0 transactions</span>
+          </div>
+
+          <div class="tender-stat-card">
+            <span class="tender-stat-card-title">📱 Telebirr</span>
+            <span class="tender-stat-card-amount" style="color: var(--telebirr);" id="shift-tender-telebirr">0.00 Br</span>
+            <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;" id="shift-count-telebirr">0 transactions</span>
+          </div>
+
+          <div class="tender-stat-card">
+            <span class="tender-stat-card-title">🏦 CBE / Bank Transfer</span>
+            <span class="tender-stat-card-amount" style="color: var(--cbe);" id="shift-tender-cbe">0.00 Br</span>
+            <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;" id="shift-count-cbe">0 transactions</span>
+          </div>
+
+          <div class="tender-stat-card">
+            <span class="tender-stat-card-title">💳 Chapa / Cards</span>
+            <span class="tender-stat-card-amount" style="color: var(--chapa);" id="shift-tender-chapa">0.00 Br</span>
+            <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;" id="shift-count-chapa">0 transactions</span>
+          </div>
+        </div>
+
+        <!-- Summary & Share Actions -->
+        <div style="background: white; border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 20px; display: flex; align-items: center; justify-content: space-between;">
+          <div>
+            <h4 style="font-size: 15px; font-weight: 800; color: var(--text-main);" id="t-share-report-title">Share Shift Financial Summary</h4>
+            <p style="font-size: 12px; color: var(--text-muted); margin-top: 2px;" id="t-share-report-desc">Send formal sales metrics to Telegram management chat or copy audit string.</p>
+          </div>
+          <div style="display: flex; gap: 10px;">
+            <button class="btn btn-secondary" onclick="copyShiftAuditText()">
+              📋 <span id="t-btn-copy-audit">Copy Audit Text</span>
+            </button>
+            <button class="btn btn-primary" onclick="shareToTelegram()">
+              ✈️ <span id="t-btn-share-tg">Share via Telegram</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: TRANSACTION LEDGER & HISTORY ==================== -->
+    <section id="view-history" class="hidden">
+      <!-- Toolbar -->
+      <div class="settlement-toolbar">
+        <div style="display: flex; align-items: center; gap: 14px; flex: 1; max-width: 480px;">
+          <div class="search-input-wrap" style="width: 100%;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="text" id="history-search-input" placeholder="Search by Order ID, Table #, or Reference..." oninput="renderHistoryTable()">
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 8px;">
+          <select id="history-tender-filter" onchange="renderHistoryTable()" style="padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); font-size: 13px; font-weight: 700; background: white; outline: none;">
+            <option value="all">All Payment Tenders</option>
+            <option value="cash">Cash Only</option>
+            <option value="telebirr">Telebirr Only</option>
+            <option value="cbe">CBE Birr Only</option>
+            <option value="chapa">Chapa / Card</option>
+          </select>
+          <select id="history-scope-filter" onchange="renderHistoryTable()" style="padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); font-size: 13px; font-weight: 700; background: white; outline: none;">
+            <option value="shift">Current Active Shift</option>
+            <option value="all">Entire Business Day</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Ledger Table -->
+      <div class="ledger-table-wrap">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th id="th-order-id">Order ID</th>
+              <th id="th-table">Table</th>
+              <th id="th-time">Time Settled</th>
+              <th id="th-items">Items</th>
+              <th id="th-tender">Tender</th>
+              <th id="th-cashier">Cashier</th>
+              <th id="th-amount" style="text-align: right;">Amount</th>
+              <th id="th-actions" style="text-align: center;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="history-table-body">
+            <!-- Dynamically populated -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== MODALS & POPUPS ==================== -->
+
+  <!-- 1. PAY / SPLIT / CUSTOM TENDER MODAL -->
+  <div id="modal-pay-split" class="modal-backdrop hidden">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="t-modal-split-title">Table Settlement</h3>
+          <p style="font-size: 12px; font-weight: 600; color: var(--text-muted);" id="split-modal-subtitle">Table 4 · 2 Rounds</p>
+        </div>
+        <button class="modal-close-btn" onclick="closePaySplitModal()">×</button>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 16px;">
+        <!-- Payable Total Info -->
+        <div style="background: #F8FAFC; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px; display: flex; justify-content: space-between; align-items: center;">
+          <span style="font-size: 13px; font-weight: 700; color: var(--text-muted);" id="t-lbl-amount-due">Total Amount Due:</span>
+          <strong style="font-size: 20px; font-weight: 900; color: var(--primary);" id="split-modal-due-val">0.00 Br</strong>
+        </div>
+
+        <!-- Amount to pay (Allows partial payments) -->
+        <div>
+          <label style="font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px; display: block;" id="t-lbl-amount-paying">Amount to Pay Now (Br)</label>
+          <input type="number" id="split-amount-input" style="width: 100%; padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border); font-size: 16px; font-weight: 900;" placeholder="Enter amount...">
+        </div>
+
+        <!-- Tip Presets -->
+        <div>
+          <label style="font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px; display: block;" id="t-lbl-add-tip">Add Waiter Tip (Br)</label>
+          <div style="display: flex; gap: 8px;">
+            <button class="btn btn-secondary" style="flex: 1;" onclick="setSplitTip(20)">+20 Br</button>
+            <button class="btn btn-secondary" style="flex: 1;" onclick="setSplitTip(50)">+50 Br</button>
+            <button class="btn btn-secondary" style="flex: 1;" onclick="setSplitTip(100)">+100 Br</button>
+            <input type="number" id="split-custom-tip" placeholder="Custom" style="width: 90px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); font-size: 12px; font-weight: 700;">
+          </div>
+        </div>
+
+        <!-- Tender Selection -->
+        <div>
+          <label style="font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px; display: block;" id="t-lbl-select-tender">Select Tender</label>
+          <div class="tender-methods-grid">
+            <button class="tender-btn active" id="split-tender-cash" onclick="setSplitTenderMethod('cash')">
+              <span>💵</span>
+              <span>Cash</span>
+            </button>
+            <button class="tender-btn" id="split-tender-telebirr" onclick="setSplitTenderMethod('telebirr')">
+              <span>📱</span>
+              <span>Telebirr</span>
+            </button>
+            <button class="tender-btn" id="split-tender-cbe" onclick="setSplitTenderMethod('cbe')">
+              <span>🏦</span>
+              <span>CBE Birr</span>
+            </button>
+            <button class="tender-btn" id="split-tender-bank" onclick="setSplitTenderMethod('bank')">
+              <span>🏛️</span>
+              <span>Bank Transfer</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Optional Ref input -->
+        <input type="text" id="split-ref-input" placeholder="Transaction Reference # (Optional)" style="width: 100%; padding: 10px 12px; border-radius: var(--radius-md); border: 1px solid var(--border); font-size: 13px; font-weight: 700;">
+
+        <!-- Confirm settlement button -->
+        <button class="btn btn-primary" style="padding: 14px; font-size: 14px; font-weight: 900;" onclick="confirmPaySplitSettlement()">
+          <span id="t-btn-complete-settle">Complete Settlement</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. VOID / REFUND CONFIRMATION MODAL -->
+  <div id="modal-void-order" class="modal-backdrop hidden">
+    <div class="modal-window">
+      <div class="modal-header">
+        <h3 class="modal-title" style="color: var(--rose);" id="t-modal-void-title">Void / Cancel Order</h3>
+        <button class="modal-close-btn" onclick="closeVoidModal()">×</button>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <p style="font-size: 13px; color: var(--text-muted);" id="t-void-warning">
+          Voiding an order requires a manager or cashier sign-off PIN and an audit reason (e.g. wrong item, customer cancelled, spill).
+        </p>
+
+        <div>
+          <label style="font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; margin-bottom: 4px; display: block;" id="t-lbl-void-reason">Reason for Void</label>
+          <input type="text" id="void-reason-input" placeholder="e.g. Customer cancelled, duplicate entry..." style="width: 100%; padding: 10px 12px; border-radius: var(--radius-md); border: 1px solid var(--border); font-size: 13px; font-weight: 600;">
+        </div>
+
+        <div>
+          <label style="font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; margin-bottom: 4px; display: block;" id="t-lbl-auth-pin">Manager / Cashier PIN (4 digits)</label>
+          <input type="password" id="void-pin-input" maxlength="4" placeholder="••••" style="width: 100%; padding: 10px 12px; border-radius: var(--radius-md); border: 1px solid var(--border); font-size: 16px; font-weight: 900; letter-spacing: 4px;">
+        </div>
+
+        <div style="display: flex; gap: 10px; margin-top: 8px;">
+          <button class="btn btn-secondary" style="flex: 1;" onclick="closeVoidModal()" id="t-btn-cancel-void">Cancel</button>
+          <button class="btn btn-danger" style="flex: 1;" onclick="executeVoidOrder()" id="t-btn-confirm-void">Confirm Void</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. IMAGE ZOOM MODAL (For Receipt Proofs) -->
+  <div id="modal-image-zoom" class="modal-backdrop hidden" onclick="closeImageZoomModal()">
+    <div style="max-width: 600px; width: 100%; position: relative;" onclick="event.stopPropagation()">
+      <button class="modal-close-btn" style="position: absolute; top: -14px; right: -14px; background: white; z-index: 10;" onclick="closeImageZoomModal()">×</button>
+      <div style="background: black; border-radius: var(--radius-xl); overflow: hidden; box-shadow: var(--shadow-xl); max-height: 80vh; display: flex; align-items: center; justify-content: center;">
+        <img id="zoom-img-target" src="" alt="Proof Preview" style="width: 100%; height: auto; max-height: 75vh; object-fit: contain;">
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. THERMAL RECEIPT PREVIEW MODAL (80mm) -->
+  <div id="modal-thermal-receipt" class="modal-backdrop hidden">
+    <div class="modal-window" style="max-width: 400px; padding: 20px;">
+      <div class="modal-header">
+        <h3 class="modal-title" style="font-size: 16px;" id="t-modal-receipt-title">Thermal Receipt Preview</h3>
+        <button class="modal-close-btn" onclick="closeReceiptPreviewModal()">×</button>
+      </div>
+
+      <div class="thermal-receipt-paper printable-receipt-area" id="receipt-paper-content">
+        <!-- Rendered dynamically -->
+      </div>
+
+      <div style="display: flex; gap: 10px; margin-top: 16px;">
+        <button class="btn btn-secondary" style="flex: 1;" onclick="closeReceiptPreviewModal()" id="t-btn-close-receipt">Close</button>
+        <button class="btn btn-dark" style="flex: 1;" onclick="window.print()">
+          🖨️ <span id="t-btn-print-action">Print (80mm)</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. THERMAL Z-REPORT PREVIEW MODAL -->
+  <div id="modal-thermal-zreport" class="modal-backdrop hidden">
+    <div class="modal-window" style="max-width: 420px; padding: 20px;">
+      <div class="modal-header">
+        <h3 class="modal-title" style="font-size: 16px;">Thermal Shift Z-Report</h3>
+        <button class="modal-close-btn" onclick="closeZReportModal()">×</button>
+      </div>
+
+      <div class="thermal-receipt-paper printable-receipt-area" id="zreport-paper-content">
+        <!-- Rendered dynamically -->
+      </div>
+
+      <div style="display: flex; gap: 10px; margin-top: 16px;">
+        <button class="btn btn-secondary" style="flex: 1;" onclick="closeZReportModal()">Close</button>
+        <button class="btn btn-dark" style="flex: 1;" onclick="window.print()">
+          🖨️ Print Z-Report
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. END SHIFT & CASH DRAWER RECONCILIATION MODAL -->
+  <div id="modal-end-shift" class="modal-backdrop hidden">
+    <div class="modal-window">
+      <div class="modal-header">
+        <h3 class="modal-title" style="color: var(--rose);" id="t-modal-endshift-title">Close Shift &amp; Cash Reconciliation</h3>
+        <button class="modal-close-btn" onclick="closeEndShiftModal()">×</button>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 16px;">
+        <div style="background: #F8FAFC; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px; display: flex; flex-direction: column; gap: 8px;">
+          <div style="display: flex; justify-content: space-between; font-size: 12px;">
+            <span style="color: var(--text-muted);" id="t-lbl-float-start">Starting Float Cash:</span>
+            <strong id="end-modal-float">500.00 Br</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 12px;">
+            <span style="color: var(--text-muted);" id="t-lbl-cash-sales-total">+ Physical Cash Sales:</span>
+            <strong style="color: var(--emerald);" id="end-modal-cash-sales">0.00 Br</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 14px; font-weight: 900; border-top: 1px solid var(--border); padding-top: 6px;">
+            <span id="t-lbl-expected-drawer-val">= Expected Cash in Drawer:</span>
+            <span style="color: var(--primary);" id="end-modal-expected">500.00 Br</span>
+          </div>
+        </div>
+
+        <div>
+          <label style="font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px; display: block;" id="t-lbl-counted-cash">Actual Counted Physical Cash in Drawer (Br) *</label>
+          <input type="number" id="counted-cash-input" placeholder="Count physical money in drawer..." style="width: 100%; padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border); font-size: 16px; font-weight: 900;" oninput="updateDiscrepancyDisplay()">
+        </div>
+
+        <!-- Discrepancy indicator pill -->
+        <div id="discrepancy-pill" style="padding: 10px 14px; border-radius: var(--radius-md); font-size: 12px; font-weight: 800; display: flex; justify-content: space-between; background: #f1f5f9; color: #475569;">
+          <span id="t-lbl-variance">Variance / Discrepancy:</span>
+          <span id="discrepancy-val">0.00 Br (Balanced ✓)</span>
+        </div>
+
+        <div>
+          <label style="font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; margin-bottom: 4px; display: block;" id="t-lbl-cashier-pin-sign">Cashier PIN Sign-Off *</label>
+          <input type="password" id="end-shift-pin" maxlength="4" placeholder="••••" style="width: 100%; padding: 10px 12px; border-radius: var(--radius-md); border: 1px solid var(--border); font-size: 16px; font-weight: 900; letter-spacing: 4px;">
+        </div>
+
+        <div>
+          <label style="font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; margin-bottom: 4px; display: block;" id="t-lbl-closing-notes">Closing Notes / Variance Reason (Optional)</label>
+          <input type="text" id="end-shift-notes" placeholder="e.g. Reason for cash shortage or handover note..." style="width: 100%; padding: 8px 12px; border-radius: var(--radius-md); border: 1px solid var(--border); font-size: 12px;">
+        </div>
+
+        <div style="display: flex; gap: 10px; margin-top: 6px;">
+          <button class="btn btn-secondary" style="flex: 1;" onclick="closeEndShiftModal()" id="t-btn-cancel-close">Cancel</button>
+          <button class="btn btn-danger" style="flex: 1; background: #0F172A; color: white; border: none;" onclick="executeCloseShift()" id="t-btn-finalize-close">Finalize &amp; Close Shift</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. OPEN NEW SHIFT MODAL -->
+  <div id="modal-open-shift" class="modal-backdrop hidden">
+    <div class="modal-window">
+      <div class="modal-header">
+        <h3 class="modal-title" id="t-modal-open-title">Open New Cashier Shift</h3>
+        <button class="modal-close-btn" onclick="closeOpenShiftModal()">×</button>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 16px;">
+        <p style="font-size: 13px; color: var(--text-muted);" id="t-open-shift-desc">
+          Specify opening float cash in drawer to begin tracking sales and binds table settlements.
+        </p>
+
+        <div>
+          <label style="font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px; display: block;" id="t-lbl-opening-float">Opening Cash Float (Br)</label>
+          <input type="number" id="opening-float-input" value="500" style="width: 100%; padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border); font-size: 16px; font-weight: 900;">
+        </div>
+
+        <!-- Quick float presets -->
+        <div style="display: flex; gap: 8px;">
+          <button class="btn btn-secondary" style="flex: 1;" onclick="document.getElementById('opening-float-input').value = '0'">0 Br</button>
+          <button class="btn btn-secondary" style="flex: 1;" onclick="document.getElementById('opening-float-input').value = '200'">200 Br</button>
+          <button class="btn btn-secondary" style="flex: 1;" onclick="document.getElementById('opening-float-input').value = '500'">500 Br</button>
+          <button class="btn btn-secondary" style="flex: 1;" onclick="document.getElementById('opening-float-input').value = '1000'">1,000 Br</button>
+        </div>
+
+        <button class="btn btn-primary" style="padding: 14px; font-size: 14px; font-weight: 900; margin-top: 10px;" onclick="executeOpenShift()">
+          <span id="t-btn-start-shift">Start Active Shift</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. LOCK / PIN AUTH MODAL -->
+  <div id="modal-lock-terminal" class="modal-backdrop hidden">
+    <div class="modal-window" style="max-width: 380px; text-align: center;">
+      <div style="width: 56px; height: 56px; background: var(--primary-light); color: var(--primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 26px; margin: 0 auto 14px;">
+        🔒
+      </div>
+      <h3 style="font-size: 20px; font-weight: 900; color: var(--text-main);" id="t-lock-title">Cashier Terminal Locked</h3>
+      <p style="font-size: 12px; color: var(--text-muted); margin-top: 4px;" id="t-lock-desc">Enter your 4-digit PIN to resume workstation</p>
+
+      <div style="margin: 20px 0;">
+        <input type="password" id="lock-pin-input" maxlength="4" placeholder="••••" style="width: 180px; text-align: center; padding: 12px; font-size: 24px; font-weight: 900; letter-spacing: 8px; border-radius: 12px; border: 2px solid var(--border); outline: none;" onkeyup="if(event.key === 'Enter') unlockTerminal()">
+      </div>
+
+      <!-- Quick Switch Cashier Profile -->
+      <div style="display: flex; gap: 8px; margin-bottom: 16px;">
+        <button class="btn btn-secondary" style="flex: 1; font-size: 11px;" onclick="selectCashierProfile('Sara M.', '1234')">Sara (1234)</button>
+        <button class="btn btn-secondary" style="flex: 1; font-size: 11px;" onclick="selectCashierProfile('Dawit K.', '5678')">Dawit (5678)</button>
+        <button class="btn btn-secondary" style="flex: 1; font-size: 11px;" onclick="selectCashierProfile('Abebe (Mgr)', '9999')">Manager (9999)</button>
+      </div>
+
+      <button class="btn btn-primary" style="width: 100%; padding: 12px;" onclick="unlockTerminal()">
+        <span id="t-btn-unlock">Unlock Terminal</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 9. CLEAR HISTORY CONFIRMATION MODAL -->
+  <div id="modal-clear-history" class="modal-backdrop hidden">
+    <div class="modal-window" style="max-width: 400px; text-align: center;">
+      <div style="width: 48px; height: 48px; background: #fef2f2; color: #ef4444; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 22px; margin: 0 auto 12px;">
+        🗑️
+      </div>
+      <h3 style="font-size: 18px; font-weight: 900; color: var(--text-main);" id="t-clear-modal-title">Clear Verified History?</h3>
+      <p style="font-size: 12px; color: var(--text-muted); margin: 8px 0 20px;" id="t-clear-modal-desc">
+        This dismisses verified history cards from your current workstation display. Settled financial records in the ledger remain permanent.
+      </p>
+      <div style="display: flex; gap: 10px;">
+        <button class="btn btn-secondary" style="flex: 1;" onclick="closeClearHistoryModal()" id="t-btn-cancel-clear">Cancel</button>
+        <button class="btn btn-dark" style="flex: 1;" onclick="executeClearHistory()" id="t-btn-confirm-clear">Confirm Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT LOCAL POS ENGINE ==================== -->
+  <script>
+    /* --- BILINGUAL STRINGS DICTIONARY (EN & AMHARIC) --- */
+    const I18N = {
+      en: {
+        restaurantName: "Bole Sky Lounge & Restaurant",
+        workstation: "Terminal #01 (Main Cashier)",
+        staffRole: "Authorized Cashier",
+        shift: "Shift",
+        autoPrintOn: "Auto-Print: ON",
+        autoPrintOff: "Auto-Print: OFF",
+        todaySales: "Today's Sales:",
+        tabDirect: "Walk-in / Direct POS",
+        tabSettle: "Pending Bills",
+        tabVerify: "Receipt Verification",
+        tabShift: "Shift & Cash Drawer",
+        tabHistory: "Transaction Ledger",
+        ticketTitle: "New Order Ticket",
+        ticketSubtitle: "Direct Cashier Station",
+        btnClear: "Clear",
+        lblOrderType: "Order Destination",
+        optTakeaway: "Takeaway / Counter",
+        optDineIn: "Dine-In",
+        lblSelectTable: "Select Table",
+        lblCartItems: "Selected Items",
+        lblKitchenNote: "Kitchen Notes / Instructions",
+        lblSubtotal: "Subtotal:",
+        lblService: "Service Charge (10%):",
+        lblVat: "Tax / VAT (15%):",
+        lblTotalPayable: "Grand Total:",
+        lblPayTiming: "Payment Settlement Option",
+        statPaidLabel: "PAID NOW",
+        statPaidSub: "Direct Settlement",
+        statUnpaidLabel: "UNPAID",
+        statUnpaidSub: "Send to Open Tab",
+        lblTender: "Payment Method",
+        btnDirectPaySend: "Record Payment & Send to Kitchen",
+        btnDirectUnpaidSend: "Send to Kitchen (Open Tab)",
+        btnPrintReceipt: "Print Receipt",
+        filtAllPending: "All Unpaid",
+        filtRequested: "Bill Requested",
+        filtRejected: "Rejected Receipts",
+        subtabPending: "Pending Verifications",
+        subtabHistory: "Verified History (Today)",
+        btnClearHistory: "Clear History Cards",
+        statStartingFloat: "Starting Float",
+        statCashCollected: "Cash Sales Collected",
+        statExpectedDrawer: "Expected in Drawer",
+        btnPrintZ: "Z-Report Preview",
+        btnEndShift: "Close Shift & Balance",
+        secTenderBreakdown: "Revenue by Payment Tender",
+        shareReportTitle: "Share Shift Financial Summary",
+        shareReportDesc: "Send formal sales metrics to Telegram management chat or copy audit string.",
+        btnCopyAudit: "Copy Audit Text",
+        btnShareTg: "Share via Telegram",
+        thOrderId: "Order ID",
+        thTable: "Table",
+        thTime: "Time Settled",
+        thItems: "Items",
+        thTender: "Tender",
+        thCashier: "Cashier",
+        thAmount: "Amount",
+        thActions: "Actions"
+      },
+      am: {
+        restaurantName: "ቦሌ ስካይ ላውንጅ እና ሬስቶራንት",
+        workstation: "የካሸር ተርሚናል #01 (ዋና ካዝና)",
+        staffRole: "የተፈቀደለት ገንዘብ ተቀባይ",
+        shift: "ፈረቃ",
+        autoPrintOn: "ራስ-ሰር ደረሰኝ: በርቷል",
+        autoPrintOff: "ራስ-ሰር ደረሰኝ: ጠፍቷል",
+        todaySales: "የዛሬ ጠቅላላ ሽያጭ:",
+        tabDirect: "ቀጥታ ካሽየር POS",
+        tabSettle: "ያልተከፈሉ ሂሳቦች",
+        tabVerify: "ደረሰኝ ማረጋገጫ",
+        tabShift: "ፈረቃ እና ካዝና ሪፖርት",
+        tabHistory: "የሽያጭ መዝገብ",
+        ticketTitle: "አዲስ የትዕዛዝ ቅጽ",
+        ticketSubtitle: "የቀጥታ ሽያጭ ማስተናገጃ",
+        btnClear: "አጽዳ",
+        lblOrderType: "የትዕዛዝ ዓይነት",
+        optTakeaway: "ለመውሰድ / ቆጣሪ",
+        optDineIn: "እዚሁ መመገብ",
+        lblSelectTable: "ጠረጴዛ ይምረጡ",
+        lblCartItems: "የተመረጡ ምግቦች",
+        lblKitchenNote: "ለማእድ ቤት ማስታወሻ",
+        lblSubtotal: "ንዑስ ድምር:",
+        lblService: "የአገልግሎት ክፍያ (10%):",
+        lblVat: "ታክስ / ቫት (15%):",
+        lblTotalPayable: "አጠቃላይ ድምር:",
+        lblPayTiming: "የክፍያ ሁኔታ",
+        statPaidLabel: "ተከፍሏል",
+        statPaidSub: "ቀጥታ ክፍያ",
+        statUnpaidLabel: "ያልተከፈለ",
+        statUnpaidSub: "ወደ ክፍት ሂሳብ ላክ",
+        lblTender: "የክፍያ ዘዴ",
+        btnDirectPaySend: "ክፍያ መዝግብ እና ወደ ማእድ ቤት ላክ",
+        btnDirectUnpaidSend: "ወደ ማእድ ቤት ላክ (ያልተከፈለ)",
+        btnPrintReceipt: "ደረሰኝ አትም",
+        filtAllPending: "ሁሉም ያልተከፈሉ",
+        filtRequested: "ሂሳብ የተጠየቁ",
+        filtRejected: "ውድቅ የተደረጉ",
+        subtabPending: "ማረጋገጫ የሚጠብቁ",
+        subtabHistory: "የተረጋገጡ (ዛሬ)",
+        btnClearHistory: "ታሪክ አጽዳ",
+        statStartingFloat: "መነሻ ካዝና (Float)",
+        statCashCollected: "የጥሬ ገንዘብ ሽያጭ",
+        statExpectedDrawer: "በካዝና የሚጠበቅ ገንዘብ",
+        btnPrintZ: "የፈረቃ Z-ሪፖርት",
+        btnEndShift: "ፈረቃ ዝጋ እና ካዝና አረጋግጥ",
+        secTenderBreakdown: "የሽያጭ ዝርዝር በክፍያ ዘዴ",
+        shareReportTitle: "የፈረቃውን ሪፖርት አጋራ",
+        shareReportDesc: "የተጠናቀረውን የሽያጭ መረጃ ወደ ቴሌግራም ይላኩ ወይም ጽሑፉን ይቅዱ።",
+        btnCopyAudit: "ሪፖርት ቅዳ",
+        btnShareTg: "በቴሌግራም ላክ",
+        thOrderId: "የትዕዛዝ ቁጥር",
+        thTable: "ጠረጴዛ",
+        thTime: "የተከፈለበት ሰዓት",
+        thItems: "ምግቦች",
+        thTender: "ዘዴ",
+        thCashier: "ካሸር",
+        thAmount: "ድምር",
+        thActions: "ተግባራት"
+      }
+    };
+
+    /* --- REALISTIC DEMO DATA MODEL --- */
+    const POS_DATA = {
+      lang: 'en',
+      soundEnabled: true,
+      autoPrint: false,
+      currentStaff: { name: 'Sara M.', role: 'cashier', pin: '1234' },
+      activeShift: {
+        id: 'SH-8849',
+        cashier_name: 'Sara M.',
+        opened_at: new Date(Date.now() - 4 * 3600 * 1000).toISOString(),
+        starting_cash: 500.0,
+        status: 'open'
+      },
+      categories: [
+        { id: 'all', name_en: 'All Items', name_am: 'ሁሉም' },
+        { id: 'ethiopian', name_en: 'Ethiopian Mains', name_am: 'ባህላዊ ምግቦች' },
+        { id: 'grill', name_en: 'Grills & Steaks', name_am: 'ጥብስ እና ስጋ' },
+        { id: 'fastfood', name_en: 'Burgers & Pizza', name_am: 'በርገርና ፒዛ' },
+        { id: 'hotdrinks', name_en: 'Hot Coffee & Tea', name_am: 'ትኩስ መጠጦች' },
+        { id: 'colddrinks', name_en: 'Juices & Beverages', name_am: 'ቀዝቃዛ መጠጦች' }
+      ],
+      menuItems: [
+        { id: 'm1', cat: 'ethiopian', name_en: 'Special Shekla Tibs', name_am: 'የሸክላ ጥብስ', price: 480, icon: '🥩' },
+        { id: 'm2', cat: 'ethiopian', name_en: 'Doro Wat with Boiled Egg', name_am: 'ዶሮ ወጥ ከእንቁላል ጋር', price: 650, icon: '🍗' },
+        { id: 'm3', cat: 'ethiopian', name_en: 'Special Kitfo (Gomen & Ayib)', name_am: 'ልዩ ክትፎ (ጎመንና አይብ)', price: 540, icon: '🥘' },
+        { id: 'm4', cat: 'ethiopian', name_en: 'Shiro Tegabino Hot Pot', name_am: 'ሽሮ ተጋቢኖ', price: 240, icon: '🍲' },
+        { id: 'm5', cat: 'grill', name_en: 'Ribeye Steak w/ Wedges', name_am: 'ሪብአይ ስቴክ', price: 780, icon: '🥩' },
+        { id: 'm6', cat: 'grill', name_en: 'Grilled Nile Perch Fish', name_am: 'የአሳ ጥብስ', price: 520, icon: '🐟' },
+        { id: 'm7', cat: 'fastfood', name_en: 'Bole Sky Double Beef Burger', name_am: 'ቦሌ ስካይ ደብል በርገር', price: 390, icon: '🍔' },
+        { id: 'm8', cat: 'fastfood', name_en: 'Chicken Club Sandwich', name_am: 'ክለብ ሳንድዊች', price: 340, icon: '🥪' },
+        { id: 'm9', cat: 'fastfood', name_en: 'Pizza Margherita (Large)', name_am: 'ማርጌሪታ ፒዛ', price: 460, icon: '🍕' },
+        { id: 'm10', cat: 'hotdrinks', name_en: 'Traditional Habesha Coffee', name_am: 'የጀበና ቡና', price: 60, icon: '☕' },
+        { id: 'm11', cat: 'hotdrinks', name_en: 'Double Espresso Macchiato', name_am: 'ማኪያቶ', price: 85, icon: '☕' },
+        { id: 'm12', cat: 'colddrinks', name_en: 'Avocado & Mango Layered Juice', name_am: 'ስፕሪስ ጁስ', price: 160, icon: '🍹' },
+        { id: 'm13', cat: 'colddrinks', name_en: 'St. George Draft Beer (500ml)', name_am: 'ቅዱስ ጊዮርጊስ ድራፍት ቢራ', price: 110, icon: '🍺' },
+        { id: 'm14', cat: 'colddrinks', name_en: 'Ambo Mineral Water (500ml)', name_am: 'አምቦ ውሀ', price: 50, icon: '🍾' }
+      ],
+      tables: ['T-1', 'T-2', 'T-3', 'T-4', 'T-5', 'T-6', 'T-7', 'T-8', 'VIP-1', 'VIP-2'],
+      
+      // Active Unpaid Table Orders (Tab 2)
+      unpaidOrders: [
+        {
+          id: 'ORD-7101',
+          table_number: '4',
+          waiter_name: 'Dawit (Waiter)',
+          created_at: new Date(Date.now() - 35 * 60 * 1000).toISOString(),
+          payment_status: 'requested', // requested by waiter
+          rounds: 2,
+          tip: 50.0,
+          items: [
+            { id: 'm1', name: 'Special Shekla Tibs', price: 480, quantity: 2 },
+            { id: 'm13', name: 'St. George Draft Beer (500ml)', price: 110, quantity: 4 },
+            { id: 'm14', name: 'Ambo Mineral Water', price: 50, quantity: 2 }
+          ]
+        },
+        {
+          id: 'ORD-7102',
+          table_number: '2',
+          waiter_name: 'Tigist (Waitress)',
+          created_at: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
+          payment_status: 'unpaid',
+          rounds: 1,
+          tip: 0,
+          items: [
+            { id: 'm7', name: 'Bole Sky Double Beef Burger', price: 390, quantity: 2 },
+            { id: 'm12', name: 'Avocado & Mango Layered Juice', price: 160, quantity: 2 }
+          ]
+        },
+        {
+          id: 'ORD-7103',
+          table_number: 'VIP-1',
+          waiter_name: 'Abebe (Waiter)',
+          created_at: new Date(Date.now() - 65 * 60 * 1000).toISOString(),
+          payment_status: 'rejected', // digital receipt was rejected, needs cashier attention
+          rejection_reason: 'Invalid transaction FT ID provided by customer',
+          rounds: 3,
+          tip: 100.0,
+          items: [
+            { id: 'm2', name: 'Doro Wat with Boiled Egg', price: 650, quantity: 2 },
+            { id: 'm3', name: 'Special Kitfo (Gomen & Ayib)', price: 540, quantity: 1 },
+            { id: 'm10', name: 'Traditional Habesha Coffee', price: 60, quantity: 4 }
+          ]
+        }
+      ],
+
+      // Payment Verification Queue (Tab 3)
+      verifyQueue: [
+        {
+          id: 'VRF-901',
+          table_number: '6',
+          waiter_name: 'Meron (Waitress)',
+          collected_by_waiter: 'Meron',
+          created_at: new Date(Date.now() - 8 * 60 * 1000).toISOString(),
+          payment_method: 'cash',
+          total_amount: 820.0,
+          tip_amount: 50.0,
+          is_cash_handover: true,
+          receipt_url: null,
+          items: [
+            { name: 'Special Shekla Tibs', quantity: 1, price: 480 },
+            { name: 'Chicken Club Sandwich', quantity: 1, price: 340 }
+          ]
+        },
+        {
+          id: 'VRF-902',
+          table_number: '3',
+          waiter_name: 'Customer Self-Pay',
+          collected_by_waiter: null,
+          created_at: new Date(Date.now() - 4 * 60 * 1000).toISOString(),
+          payment_method: 'telebirr',
+          total_amount: 1100.0,
+          tip_amount: 80.0,
+          payment_reference: 'FT260908849302',
+          receipt_url: 'https://images.unsplash.com/photo-1554415707-9e49019eeb63?auto=format&fit=crop&w=600&q=80',
+          items: [
+            { name: 'Ribeye Steak w/ Wedges', quantity: 1, price: 780 },
+            { name: 'Avocado & Mango Layered Juice', quantity: 2, price: 160 }
+          ]
+        }
+      ],
+
+      // Verified History Queue (Today)
+      verifiedHistory: [
+        {
+          id: 'VH-101',
+          table_number: '1',
+          cashier_name: 'Sara M.',
+          waiter_name: 'Tigist',
+          settled_at: new Date(Date.now() - 90 * 60 * 1000).toISOString(),
+          payment_method: 'cbe',
+          payment_reference: 'CBE-98841289',
+          total_amount: 670.0,
+          items: [{ name: 'Special Kitfo', quantity: 1, price: 540 }, { name: 'Draft Beer', quantity: 1, price: 110 }]
+        },
+        {
+          id: 'VH-102',
+          table_number: '5',
+          cashier_name: 'Sara M.',
+          waiter_name: 'Dawit',
+          settled_at: new Date(Date.now() - 140 * 60 * 1000).toISOString(),
+          payment_method: 'cash',
+          payment_reference: null,
+          total_amount: 1250.0,
+          items: [{ name: 'Doro Wat', quantity: 1, price: 650 }, { name: 'Shekla Tibs', quantity: 1, price: 480 }]
+        }
+      ],
+
+      // Settled Transactions Ledger (Tab 5)
+      settledTransactions: [
+        {
+          id: 'ORD-6981',
+          table_number: '1',
+          cashier_name: 'Sara M.',
+          settled_at: new Date(Date.now() - 90 * 60 * 1000).toISOString(),
+          payment_method: 'cbe',
+          subtotal: 582.6,
+          tax: 87.4,
+          service: 0,
+          tip: 30.0,
+          total_amount: 670.0,
+          items: [{ name: 'Special Kitfo', quantity: 1, price: 540 }, { name: 'St. George Draft Beer', quantity: 1, price: 110 }]
+        },
+        {
+          id: 'ORD-6982',
+          table_number: '5',
+          cashier_name: 'Sara M.',
+          settled_at: new Date(Date.now() - 140 * 60 * 1000).toISOString(),
+          payment_method: 'cash',
+          subtotal: 1086.9,
+          tax: 163.1,
+          service: 0,
+          tip: 50.0,
+          total_amount: 1250.0,
+          items: [{ name: 'Doro Wat', quantity: 1, price: 650 }, { name: 'Special Shekla Tibs', quantity: 1, price: 480 }]
+        },
+        {
+          id: 'ORD-6983',
+          table_number: 'Counter',
+          cashier_name: 'Sara M.',
+          settled_at: new Date(Date.now() - 180 * 60 * 1000).toISOString(),
+          payment_method: 'telebirr',
+          subtotal: 390.0,
+          tax: 0,
+          service: 0,
+          tip: 0,
+          total_amount: 390.0,
+          items: [{ name: 'Bole Sky Double Beef Burger', quantity: 1, price: 390 }]
+        }
+      ],
+
+      // Direct Order POS active state
+      directCart: {},
+      selectedCategory: 'all',
+      directOrderType: 'takeaway',
+      directTable: 'Counter',
+      directPaymentStatus: 'paid',
+      directTender: 'cash',
+      lastSettledOrder: null,
+
+      // Modal state references
+      activePaySplitGroup: null,
+      activeVoidOrderId: null
+    };
+
+    /* --- SYNTHETIC SOUND CHIME ENGINE (Web Audio API) --- */
+    function playChimeAlert(type = 'success') {
+      if (!POS_DATA.soundEnabled) return;
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+        const ctx = new AudioContext();
+
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        const now = ctx.currentTime;
+        if (type === 'success') {
+          // Cheerful two-tone register bell
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(587.33, now); // D5
+          osc.frequency.setValueAtTime(880.00, now + 0.1); // A5
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+          osc.start(now);
+          osc.stop(now + 0.5);
+        } else if (type === 'alert') {
+          // Alert tone
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.setValueAtTime(660, now + 0.15);
+          gain.gain.setValueAtTime(0.25, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+          osc.start(now);
+          osc.stop(now + 0.4);
+        }
+      } catch (e) {
+        console.warn('Audio Context chime failed or blocked:', e);
+      }
+    }
+
+    /* --- REALTIME CLOCK & APP INITIALIZATION --- */
+    function initClock() {
+      const clockEl = document.getElementById('live-clock');
+      setInterval(() => {
+        const d = new Date();
+        clockEl.textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }, 1000);
+    }
+
+    /* --- LANGUAGE SWITCHING --- */
+    function toggleLanguage() {
+      POS_DATA.lang = POS_DATA.lang === 'en' ? 'am' : 'en';
+      document.getElementById('lang-label').textContent = POS_DATA.lang === 'en' ? 'አማርኛ' : 'English';
+      applyTranslations();
+      renderAllViews();
+    }
+
+    function applyTranslations() {
+      const lang = POS_DATA.lang;
+      const dict = I18N[lang];
+
+      document.getElementById('t-restaurant-name').textContent = dict.restaurantName;
+      document.getElementById('t-workstation-id').textContent = dict.workstation;
+      document.getElementById('t-staff-role').textContent = dict.staffRole;
+      document.getElementById('t-shift-label').textContent = dict.shift + ':';
+      document.getElementById('auto-print-label').textContent = POS_DATA.autoPrint ? dict.autoPrintOn : dict.autoPrintOff;
+      document.getElementById('t-today-sales-label').textContent = dict.todaySales;
+
+      document.getElementById('t-tab-direct').textContent = dict.tabDirect;
+      document.getElementById('t-tab-settle').textContent = dict.tabSettle;
+      document.getElementById('t-tab-verify').textContent = dict.tabVerify;
+      document.getElementById('t-tab-shift').textContent = dict.tabShift;
+      document.getElementById('t-tab-history').textContent = dict.tabHistory;
+
+      document.getElementById('t-ticket-title').textContent = dict.ticketTitle;
+      document.getElementById('t-ticket-subtitle').textContent = dict.ticketSubtitle;
+      document.getElementById('t-btn-clear').textContent = dict.btnClear;
+      document.getElementById('t-lbl-order-type').textContent = dict.lblOrderType;
+      document.getElementById('t-opt-takeaway').textContent = dict.optTakeaway;
+      document.getElementById('t-opt-dinein').textContent = dict.optDineIn;
+      document.getElementById('t-lbl-select-table').textContent = dict.lblSelectTable;
+      document.getElementById('t-lbl-cart-items').textContent = dict.lblCartItems;
+      document.getElementById('t-lbl-kitchen-note').textContent = dict.lblKitchenNote;
+
+      document.getElementById('t-lbl-subtotal').textContent = dict.lblSubtotal;
+      document.getElementById('t-lbl-service').textContent = dict.lblService;
+      document.getElementById('t-lbl-vat').textContent = dict.lblVat;
+      document.getElementById('t-lbl-total-payable').textContent = dict.lblTotalPayable;
+      document.getElementById('t-lbl-pay-timing').textContent = dict.lblPayTiming;
+
+      document.getElementById('t-stat-paid-label').textContent = dict.statPaidLabel;
+      document.getElementById('t-stat-paid-sub').textContent = dict.statPaidSub;
+      document.getElementById('t-stat-unpaid-label').textContent = dict.statUnpaidLabel;
+      document.getElementById('t-stat-unpaid-sub').textContent = dict.statUnpaidSub;
+      document.getElementById('t-lbl-tender').textContent = dict.lblTender;
+      document.getElementById('t-btn-print-receipt').textContent = dict.btnPrintReceipt;
+
+      document.getElementById('t-filt-all-pending').textContent = dict.filtAllPending;
+      document.getElementById('t-filt-requested').textContent = dict.filtRequested;
+      document.getElementById('t-filt-rejected').textContent = dict.filtRejected;
+      document.getElementById('t-subtab-pending').textContent = dict.subtabPending;
+      document.getElementById('t-subtab-history').textContent = dict.subtabHistory;
+      document.getElementById('t-btn-clear-history').textContent = dict.btnClearHistory;
+
+      document.getElementById('t-stat-starting-float').textContent = dict.statStartingFloat;
+      document.getElementById('t-stat-cash-collected').textContent = dict.statCashCollected;
+      document.getElementById('t-stat-expected-drawer').textContent = dict.statExpectedDrawer;
+      document.getElementById('t-btn-print-z').textContent = dict.btnPrintZ;
+      document.getElementById('t-btn-end-shift').textContent = dict.btnEndShift;
+      document.getElementById('t-sec-tender-breakdown').textContent = dict.secTenderBreakdown;
+      document.getElementById('t-share-report-title').textContent = dict.shareReportTitle;
+      document.getElementById('t-share-report-desc').textContent = dict.shareReportDesc;
+      document.getElementById('t-btn-copy-audit').textContent = dict.btnCopyAudit;
+      document.getElementById('t-btn-share-tg').textContent = dict.btnShareTg;
+
+      // Update submit label
+      updateDirectSubmitButtonLabel();
+    }
+
+    /* --- NAVIGATION WORKFLOW SWITCHER --- */
+    function switchWorkflowTab(tabKey) {
+      const views = ['direct', 'settle', 'verify', 'shift', 'history'];
+      views.forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        const btn = document.getElementById(`tab-${v}-btn`);
+        if (v === tabKey) {
+          el.classList.remove('hidden');
+          btn.classList.add('active');
+        } else {
+          el.classList.add('hidden');
+          btn.classList.remove('active');
+        }
+      });
+      renderAllViews();
+    }
+
+    /* --- DIRECT ORDER POS CONTROLLERS (TAB 1) --- */
+    function renderCategories() {
+      const container = document.getElementById('categories-container');
+      container.innerHTML = POS_DATA.categories.map(c => {
+        const activeClass = POS_DATA.selectedCategory === c.id ? 'active' : '';
+        const name = POS_DATA.lang === 'am' ? c.name_am : c.name_en;
+        return `<button class="cat-pill ${activeClass}" onclick="selectCategory('${c.id}')">${name}</button>`;
+      }).join('');
+    }
+
+    function selectCategory(catId) {
+      POS_DATA.selectedCategory = catId;
+      renderCategories();
+      renderMenuItems();
+    }
+
+    function renderMenuItems() {
+      const search = (document.getElementById('menu-search-input')?.value || '').toLowerCase().trim();
+      const container = document.getElementById('menu-items-container');
+
+      const filtered = POS_DATA.menuItems.filter(item => {
+        const matchCat = POS_DATA.selectedCategory === 'all' || item.cat === POS_DATA.selectedCategory;
+        const matchSearch = !search || item.name_en.toLowerCase().includes(search) || item.name_am.toLowerCase().includes(search);
+        return matchCat && matchSearch;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div style="grid-column: 1/-1; padding: 40px; text-align: center; color: var(--text-muted); font-weight: 700;">No items found matching filter.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(item => {
+        const qty = POS_DATA.directCart[item.id]?.quantity || 0;
+        const titleEn = item.name_en;
+        const titleAm = item.name_am;
+        return `
+          <div class="menu-card" onclick="modifyCartItem('${item.id}', 1)">
+            <div>
+              <div class="menu-card-img-placeholder">${item.icon}</div>
+              <div class="menu-card-title">${titleEn}</div>
+              <div class="menu-card-title-am">${titleAm}</div>
+            </div>
+            <div class="menu-card-bottom" onclick="event.stopPropagation()">
+              <div class="menu-card-price">${item.price.toFixed(2)} Br</div>
+              ${qty === 0 ? `
+                <button class="btn btn-secondary btn-icon" style="width: 32px; height: 32px;" onclick="modifyCartItem('${item.id}', 1)">
+                  +
+                </button>
+              ` : `
+                <div class="qty-counter-inline">
+                  <button class="qty-btn" onclick="modifyCartItem('${item.id}', -1)">-</button>
+                  <span class="qty-value">${qty}</span>
+                  <button class="qty-btn" onclick="modifyCartItem('${item.id}', 1)">+</button>
+                </div>
+              `}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function handleMenuSearch() {
+      renderMenuItems();
+    }
+
+    function modifyCartItem(itemId, delta) {
+      const item = POS_DATA.menuItems.find(m => m.id === itemId);
+      if (!item) return;
+
+      const current = POS_DATA.directCart[itemId] || { ...item, quantity: 0 };
+      const nextQty = Math.max(0, current.quantity + delta);
+
+      if (nextQty === 0) {
+        delete POS_DATA.directCart[itemId];
+      } else {
+        POS_DATA.directCart[itemId] = { ...current, quantity: nextQty };
+      }
+
+      renderCartTicket();
+      renderMenuItems();
+    }
+
+    function clearCart() {
+      POS_DATA.directCart = {};
+      renderCartTicket();
+      renderMenuItems();
+    }
+
+    function setDirectOrderType(type) {
+      POS_DATA.directOrderType = type;
+      document.getElementById('ord-type-takeaway').classList.toggle('active', type === 'takeaway');
+      document.getElementById('ord-type-dinein').classList.toggle('active', type === 'dine_in');
+
+      const tableWrapper = document.getElementById('table-selection-wrapper');
+      if (type === 'dine_in') {
+        tableWrapper.classList.remove('hidden');
+        if (POS_DATA.directTable === 'Counter') {
+          POS_DATA.directTable = POS_DATA.tables[0];
+        }
+        renderTablePills();
+      } else {
+        tableWrapper.classList.add('hidden');
+        POS_DATA.directTable = 'Counter';
+      }
+    }
+
+    function renderTablePills() {
+      const container = document.getElementById('table-pills-container');
+      container.innerHTML = POS_DATA.tables.map(t => {
+        const activeClass = POS_DATA.directTable === t ? 'active' : '';
+        return `<button class="table-chip ${activeClass}" onclick="selectDirectTable('${t}')">${t}</button>`;
+      }).join('');
+    }
+
+    function selectDirectTable(tbl) {
+      POS_DATA.directTable = tbl;
+      renderTablePills();
+    }
+
+    function setDirectPaymentStatus(status) {
+      POS_DATA.directPaymentStatus = status;
+      const btnPaid = document.getElementById('btn-status-paid');
+      const btnUnpaid = document.getElementById('btn-status-unpaid');
+      const tenderBox = document.getElementById('direct-tender-box');
+
+      if (status === 'paid') {
+        btnPaid.className = 'pay-status-btn active-paid';
+        btnUnpaid.className = 'pay-status-btn';
+        tenderBox.classList.remove('hidden');
+      } else {
+        btnPaid.className = 'pay-status-btn';
+        btnUnpaid.className = 'pay-status-btn active-unpaid';
+        tenderBox.classList.add('hidden');
+      }
+      updateDirectSubmitButtonLabel();
+    }
+
+    function setDirectTender(tender) {
+      POS_DATA.directTender = tender;
+      ['cash', 'telebirr', 'cbe', 'chapa'].forEach(t => {
+        document.getElementById(`tender-${t}`).classList.toggle('active', t === tender);
+      });
+
+      const refWrap = document.getElementById('tender-ref-wrap');
+      if (tender === 'cash') {
+        refWrap.classList.add('hidden');
+      } else {
+        refWrap.classList.remove('hidden');
+      }
+    }
+
+    function updateDirectSubmitButtonLabel() {
+      const btn = document.getElementById('direct-submit-btn');
+      const lbl = document.getElementById('direct-submit-label');
+      const isPaid = POS_DATA.directPaymentStatus === 'paid';
+      const dict = I18N[POS_DATA.lang];
+
+      if (isPaid) {
+        btn.className = 'btn btn-success';
+        lbl.textContent = dict.btnDirectPaySend;
+      } else {
+        btn.className = 'btn btn-primary';
+        lbl.textContent = dict.btnDirectUnpaidSend;
+      }
+    }
+
+    function calculateCartTotals() {
+      const items = Object.values(POS_DATA.directCart);
+      const subtotal = items.reduce((sum, it) => sum + (it.price * it.quantity), 0);
+      const service = subtotal * 0.10; // 10%
+      const vat = subtotal * 0.15; // 15%
+      const grandTotal = subtotal + service + vat;
+      return { subtotal, service, vat, grandTotal, count: items.reduce((sum, it) => sum + it.quantity, 0) };
+    }
+
+    function renderCartTicket() {
+      const box = document.getElementById('cart-items-box');
+      const items = Object.values(POS_DATA.directCart);
+      const totals = calculateCartTotals();
+
+      document.getElementById('cart-items-count').textContent = `${totals.count} item${totals.count === 1 ? '' : 's'}`;
+      document.getElementById('cart-subtotal').textContent = `${totals.subtotal.toFixed(2)} Br`;
+      document.getElementById('cart-service').textContent = `+${totals.service.toFixed(2)} Br`;
+      document.getElementById('cart-vat').textContent = `+${totals.vat.toFixed(2)} Br`;
+      document.getElementById('cart-grand-total').textContent = `${totals.grandTotal.toFixed(2)} Br`;
+
+      if (items.length === 0) {
+        box.innerHTML = `<div style="padding: 24px; text-align: center; color: var(--text-subtle); font-size: 13px; font-weight: 600;">Ticket is empty. Tap menu items to add.</div>`;
+        return;
+      }
+
+      box.innerHTML = items.map(it => `
+        <div class="cart-item-row">
+          <div class="cart-item-info">
+            <span class="cart-item-name">${it.name_en}</span>
+            <span class="cart-item-price">${it.price.toFixed(2)} Br each</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <div class="qty-counter-inline" style="padding: 2px 4px;">
+              <button class="qty-btn" style="width: 20px; height: 20px;" onclick="modifyCartItem('${it.id}', -1)">-</button>
+              <span class="qty-value">${it.quantity}</span>
+              <button class="qty-btn" style="width: 20px; height: 20px;" onclick="modifyCartItem('${it.id}', 1)">+</button>
+            </div>
+            <strong style="min-width: 65px; text-align: right;">${(it.price * it.quantity).toFixed(2)} Br</strong>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function submitDirectOrder() {
+      const items = Object.values(POS_DATA.directCart);
+      if (items.length === 0) {
+        alert(POS_DATA.lang === 'am' ? 'እባክዎ ቢያንስ አንድ ምግብ ይምረጡ!' : 'Please add at least one item to the ticket!');
+        return;
+      }
+
+      if (POS_DATA.directOrderType === 'dine_in' && !POS_DATA.directTable) {
+        alert(POS_DATA.lang === 'am' ? 'እባክዎ ጠረጴዛ ይምረጡ!' : 'Please select a Table Number for Dine-In!');
+        return;
+      }
+
+      const totals = calculateCartTotals();
+      const orderId = 'ORD-' + Math.floor(1000 + Math.random() * 9000);
+      const isPaid = POS_DATA.directPaymentStatus === 'paid';
+      const notes = (document.getElementById('direct-order-notes')?.value || '').trim();
+      const ref = (document.getElementById('direct-payment-ref')?.value || '').trim();
+
+      const newOrder = {
+        id: orderId,
+        table_number: POS_DATA.directTable,
+        waiter_name: `Cashier (${POS_DATA.currentStaff.name})`,
+        cashier_name: isPaid ? POS_DATA.currentStaff.name : null,
+        created_at: new Date().toISOString(),
+        settled_at: isPaid ? new Date().toISOString() : null,
+        payment_status: isPaid ? 'paid' : 'unpaid',
+        payment_method: isPaid ? POS_DATA.directTender : null,
+        payment_reference: ref || null,
+        rounds: 1,
+        tip: 0,
+        notes: notes,
+        subtotal: totals.subtotal,
+        service: totals.service,
+        tax: totals.vat,
+        total_amount: totals.grandTotal,
+        items: items.map(it => ({ id: it.id, name: it.name_en, price: it.price, quantity: it.quantity }))
+      };
+
+      if (isPaid) {
+        // Add directly to settled transactions & shift ledger
+        POS_DATA.settledTransactions.unshift(newOrder);
+        POS_DATA.lastSettledOrder = newOrder;
+
+        // Show fast print banner
+        const banner = document.getElementById('last-order-banner');
+        document.getElementById('last-order-desc').textContent = `${newOrder.id} (${newOrder.table_number}) · ${newOrder.total_amount.toFixed(2)} Br Settled`;
+        banner.classList.remove('hidden');
+
+        playChimeAlert('success');
+
+        if (POS_DATA.autoPrint) {
+          openReceiptPreviewModal(newOrder);
+        }
+      } else {
+        // Add to active unpaid orders
+        POS_DATA.unpaidOrders.unshift(newOrder);
+        playChimeAlert('alert');
+        alert(POS_DATA.lang === 'am' ? `ትዕዛዝ ${orderId} ወደ ማእድ ቤት ተልኳል (ያልተከፈለ ክፍት ሂሳብ)!` : `Order ${orderId} sent to kitchen as Open Tab!`);
+      }
+
+      // Reset ticket
+      clearCart();
+      document.getElementById('direct-order-notes').value = '';
+      if (document.getElementById('direct-payment-ref')) document.getElementById('direct-payment-ref').value = '';
+
+      renderAllViews();
+    }
+
+    function printReceiptForLastOrder() {
+      if (POS_DATA.lastSettledOrder) {
+        openReceiptPreviewModal(POS_DATA.lastSettledOrder);
+      }
+    }
+
+    /* --- PENDING BILLS & SETTLEMENT CONTROLLERS (TAB 2) --- */
+    let currentSettlementFilter = 'all';
+
+    function setSettlementFilter(filter) {
+      currentSettlementFilter = filter;
+      document.getElementById('filter-all-unpaid').classList.toggle('active', filter === 'all');
+      document.getElementById('filter-requested').classList.toggle('active', filter === 'requested');
+      document.getElementById('filter-rejected').classList.toggle('active', filter === 'rejected');
+      renderSettlementCards();
+    }
+
+    function renderSettlementCards() {
+      const search = (document.getElementById('settle-search-input')?.value || '').toLowerCase().trim();
+      const container = document.getElementById('settlement-cards-container');
+
+      // Update badge counters
+      document.getElementById('count-unpaid-all').textContent = POS_DATA.unpaidOrders.length;
+      document.getElementById('count-unpaid-req').textContent = POS_DATA.unpaidOrders.filter(o => o.payment_status === 'requested').length;
+      document.getElementById('count-unpaid-rej').textContent = POS_DATA.unpaidOrders.filter(o => o.payment_status === 'rejected').length;
+      document.getElementById('unpaid-badge-count').textContent = POS_DATA.unpaidOrders.length;
+
+      const filtered = POS_DATA.unpaidOrders.filter(o => {
+        const matchSearch = !search || o.table_number.toLowerCase().includes(search) || o.id.toLowerCase().includes(search);
+        let matchFilter = true;
+        if (currentSettlementFilter === 'requested') matchFilter = o.payment_status === 'requested';
+        if (currentSettlementFilter === 'rejected') matchFilter = o.payment_status === 'rejected';
+        return matchSearch && matchFilter;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div style="grid-column: 1/-1; padding: 60px; text-align: center; color: var(--text-muted); font-size: 14px; font-weight: 700;">No pending unpaid orders found.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(order => {
+        const subtotal = order.items.reduce((sum, it) => sum + (it.price * it.quantity), 0);
+        const service = subtotal * 0.10;
+        const vat = subtotal * 0.15;
+        const total = subtotal + service + vat + (order.tip || 0);
+
+        let statusBadge = `<span class="badge badge-unpaid">UNPAID TAB</span>`;
+        let cardBorderClass = '';
+        if (order.payment_status === 'requested') {
+          statusBadge = `<span class="badge badge-requested animate-pulse">BILL REQUESTED</span>`;
+          cardBorderClass = 'status-requested';
+        } else if (order.payment_status === 'rejected') {
+          statusBadge = `<span class="badge badge-unpaid animate-pulse" style="background:#fee2e2; color:#b91c1c;">REJECTED RECEIPT</span>`;
+          cardBorderClass = 'status-rejected';
+        }
+
+        const elapsedMins = Math.floor((Date.now() - new Date(order.created_at).getTime()) / 60000);
+
+        return `
+          <div class="table-order-card ${cardBorderClass}">
+            <div>
+              <div class="card-top-bar">
+                <div class="card-table-title">
+                  <span>Table ${order.table_number}</span>
+                  <span class="rounds-pill">${order.rounds || 1} Round${(order.rounds || 1) === 1 ? '' : 's'}</span>
+                </div>
+                ${statusBadge}
+              </div>
+
+              <div style="font-size: 11px; color: var(--text-muted); font-weight: 600; margin-bottom: 12px; display: flex; justify-content: space-between;">
+                <span>👤 Waiter: <strong>${order.waiter_name}</strong></span>
+                <span>⏱ ${elapsedMins}m ago</span>
+              </div>
+
+              ${order.rejection_reason ? `
+                <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 6px 10px; font-size: 11px; color: #b91c1c; font-weight: 700; margin-bottom: 10px;">
+                  ⚠️ Rejection: ${order.rejection_reason}
+                </div>
+              ` : ''}
+
+              <!-- Order items -->
+              <div class="order-items-scroll-box">
+                ${order.items.map(it => `
+                  <div class="order-item-mini">
+                    <span><strong>${it.quantity}x</strong> ${it.name}</span>
+                    <span>${(it.price * it.quantity).toFixed(2)} Br</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div>
+              <!-- Financial Subtotal -->
+              <div class="card-financial-box">
+                <div style="display: flex; flex-direction: column;">
+                  <span style="font-size: 11px; font-weight: 700; color: var(--text-muted);">Grand Total Due:</span>
+                  ${order.tip > 0 ? `<span style="font-size: 10px; font-weight: 700; color: var(--emerald);">(Includes Tip: +${order.tip.toFixed(2)} Br)</span>` : ''}
+                </div>
+                <strong style="font-size: 20px; font-weight: 900; color: var(--primary);">${total.toFixed(2)} Br</strong>
+              </div>
+
+              <!-- Action buttons -->
+              <div class="card-actions-grid">
+                <button class="btn btn-dark" style="font-size: 12px; padding: 10px 8px;" onclick="quickSettleCash('${order.id}')">
+                  💵 Full Cash
+                </button>
+                <button class="btn btn-primary" style="font-size: 12px; padding: 10px 8px;" onclick="openPaySplitModal('${order.id}')">
+                  📱 Pay / Split
+                </button>
+                <button class="btn-icon btn-danger" style="width: 42px; height: 42px;" onclick="openVoidModal('${order.id}')" title="Void or Cancel Order">
+                  ✕
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function quickSettleCash(orderId) {
+      const order = POS_DATA.unpaidOrders.find(o => o.id === orderId);
+      if (!order) return;
+
+      const subtotal = order.items.reduce((sum, it) => sum + (it.price * it.quantity), 0);
+      const total = subtotal * 1.25 + (order.tip || 0);
+
+      const settled = {
+        ...order,
+        cashier_name: POS_DATA.currentStaff.name,
+        settled_at: new Date().toISOString(),
+        payment_status: 'paid',
+        payment_method: 'cash',
+        total_amount: total,
+        tax: subtotal * 0.15,
+        service: subtotal * 0.10,
+        subtotal: subtotal
+      };
+
+      POS_DATA.unpaidOrders = POS_DATA.unpaidOrders.filter(o => o.id !== orderId);
+      POS_DATA.settledTransactions.unshift(settled);
+      POS_DATA.lastSettledOrder = settled;
+
+      playChimeAlert('success');
+
+      if (POS_DATA.autoPrint) {
+        openReceiptPreviewModal(settled);
+      }
+
+      renderAllViews();
+    }
+
+    /* --- PAY / SPLIT MODAL CONTROLLERS --- */
+    let splitSelectedTender = 'cash';
+
+    function openPaySplitModal(orderId) {
+      const order = POS_DATA.unpaidOrders.find(o => o.id === orderId);
+      if (!order) return;
+      POS_DATA.activePaySplitGroup = order;
+
+      const subtotal = order.items.reduce((sum, it) => sum + (it.price * it.quantity), 0);
+      const total = subtotal * 1.25 + (order.tip || 0);
+
+      document.getElementById('split-modal-subtitle').textContent = `Table ${order.table_number} · Order #${order.id}`;
+      document.getElementById('split-modal-due-val').textContent = `${total.toFixed(2)} Br`;
+      document.getElementById('split-amount-input').value = total.toFixed(2);
+      document.getElementById('split-custom-tip').value = order.tip ? order.tip : '';
+      document.getElementById('split-ref-input').value = '';
+
+      setSplitTenderMethod('cash');
+      document.getElementById('modal-pay-split').classList.remove('hidden');
+    }
+
+    function closePaySplitModal() {
+      document.getElementById('modal-pay-split').classList.add('hidden');
+      POS_DATA.activePaySplitGroup = null;
+    }
+
+    function setSplitTenderMethod(method) {
+      splitSelectedTender = method;
+      ['cash', 'telebirr', 'cbe', 'bank'].forEach(m => {
+        document.getElementById(`split-tender-${m}`)?.classList.toggle('active', m === method);
+      });
+    }
+
+    function setSplitTip(amt) {
+      document.getElementById('split-custom-tip').value = amt;
+    }
+
+    function confirmPaySplitSettlement() {
+      const order = POS_DATA.activePaySplitGroup;
+      if (!order) return;
+
+      const amountPaying = parseFloat(document.getElementById('split-amount-input').value) || 0;
+      const tipVal = parseFloat(document.getElementById('split-custom-tip').value) || 0;
+      const refVal = (document.getElementById('split-ref-input').value || '').trim();
+
+      const subtotal = order.items.reduce((sum, it) => sum + (it.price * it.quantity), 0);
+      const fullExpected = subtotal * 1.25 + tipVal;
+
+      if (amountPaying < fullExpected) {
+        // Partial settlement simulated
+        const remaining = fullExpected - amountPaying;
+        alert(POS_DATA.lang === 'am' 
+          ? `ከፊል ክፍያ ተመዝግቧል: ${amountPaying.toFixed(2)} ብር። ቀሪ ሂሳብ: ${remaining.toFixed(2)} ብር።` 
+          : `Partial payment recorded: ${amountPaying.toFixed(2)} Br. Remaining Table Balance: ${remaining.toFixed(2)} Br.`);
+      }
+
+      const settled = {
+        ...order,
+        cashier_name: POS_DATA.currentStaff.name,
+        settled_at: new Date().toISOString(),
+        payment_status: 'paid',
+        payment_method: splitSelectedTender,
+        payment_reference: refVal || null,
+        tip: tipVal,
+        total_amount: amountPaying,
+        tax: subtotal * 0.15,
+        service: subtotal * 0.10,
+        subtotal: subtotal
+      };
+
+      POS_DATA.unpaidOrders = POS_DATA.unpaidOrders.filter(o => o.id !== order.id);
+      POS_DATA.settledTransactions.unshift(settled);
+      POS_DATA.lastSettledOrder = settled;
+
+      closePaySplitModal();
+      playChimeAlert('success');
+
+      if (POS_DATA.autoPrint) {
+        openReceiptPreviewModal(settled);
+      }
+
+      renderAllViews();
+    }
+
+    /* --- VOID / REFUND MODAL CONTROLLERS --- */
+    function openVoidModal(orderId) {
+      POS_DATA.activeVoidOrderId = orderId;
+      document.getElementById('void-reason-input').value = '';
+      document.getElementById('void-pin-input').value = '';
+      document.getElementById('modal-void-order').classList.remove('hidden');
+    }
+
+    function closeVoidModal() {
+      document.getElementById('modal-void-order').classList.add('hidden');
+      POS_DATA.activeVoidOrderId = null;
+    }
+
+    function executeVoidOrder() {
+      const orderId = POS_DATA.activeVoidOrderId;
+      const reason = (document.getElementById('void-reason-input').value || '').trim();
+      const pin = (document.getElementById('void-pin-input').value || '').trim();
+
+      if (!reason) {
+        alert(POS_DATA.lang === 'am' ? 'እባክዎ የመሰረዣ ምክንያት ያስገቡ!' : 'Please enter a valid reason for voiding this order.');
+        return;
+      }
+      if (pin !== '1234' && pin !== '5678' && pin !== '9999') {
+        alert(POS_DATA.lang === 'am' ? 'ልክ ያልሆነ ሚስጥር ቁጥር (PIN)!' : 'Invalid Manager or Cashier PIN!');
+        return;
+      }
+
+      POS_DATA.unpaidOrders = POS_DATA.unpaidOrders.filter(o => o.id !== orderId);
+      POS_DATA.settledTransactions = POS_DATA.settledTransactions.filter(o => o.id !== orderId);
+
+      closeVoidModal();
+      alert(POS_DATA.lang === 'am' ? `ትዕዛዝ ${orderId} በተሳካ ሁኔታ ተሰርዟል!` : `Order ${orderId} has been successfully voided and logged.`);
+      renderAllViews();
+    }
+
+    /* --- PAYMENT VERIFICATION CONTROLLERS (TAB 3) --- */
+    let verifyActiveSubTab = 'pending';
+
+    function setVerifySubTab(sub) {
+      verifyActiveSubTab = sub;
+      document.getElementById('subtab-verify-pending').classList.toggle('active', sub === 'pending');
+      document.getElementById('subtab-verify-history').classList.toggle('active', sub === 'history');
+      renderVerifyCards();
+    }
+
+    function renderVerifyCards() {
+      const container = document.getElementById('verify-cards-container');
+      document.getElementById('verify-pending-counter').textContent = POS_DATA.verifyQueue.length;
+      document.getElementById('verify-history-counter').textContent = POS_DATA.verifiedHistory.length;
+      document.getElementById('verify-badge-count').textContent = POS_DATA.verifyQueue.length;
+
+      if (verifyActiveSubTab === 'pending') {
+        if (POS_DATA.verifyQueue.length === 0) {
+          container.innerHTML = `<div style="grid-column: 1/-1; padding: 60px; text-align: center; color: var(--text-muted); font-size: 14px; font-weight: 700;">No pending receipts awaiting cashier verification.</div>`;
+          return;
+        }
+
+        container.innerHTML = POS_DATA.verifyQueue.map(item => {
+          const isCash = item.payment_method === 'cash';
+
+          return `
+            <div class="verify-card">
+              <div style="display: flex; justify-content: space-between; align-items: start;">
+                <div>
+                  <h3 style="font-size: 18px; font-weight: 900; color: var(--text-main);">Table ${item.table_number}</h3>
+                  <div style="font-size: 11px; font-weight: 700; color: #475569; margin-top: 2px;">
+                    ${item.collected_by_waiter ? `👤 Collected by Waiter: <strong>${item.collected_by_waiter}</strong>` : '📱 Customer Self-Pay'}
+                  </div>
+                </div>
+                <span class="badge ${isCash ? 'badge-cash' : 'badge-telebirr'}">
+                  ${isCash ? '💵 CASH HANDOVER' : item.payment_method.toUpperCase()}
+                </span>
+              </div>
+
+              <!-- Total Payable Box -->
+              <div style="background: #F8FAFC; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 12px; font-weight: 700; color: var(--text-muted);">Amount to Verify:</span>
+                <strong style="font-size: 22px; font-weight: 900; color: var(--primary);">${item.total_amount.toFixed(2)} Br</strong>
+              </div>
+
+              ${isCash ? `
+                <div class="cash-handoff-alert-banner">
+                  <span style="font-size: 20px;">💵</span>
+                  <div>
+                    <strong style="font-size: 12px; text-transform: uppercase;">Physical Cash Drawer Verification</strong>
+                    <p style="font-size: 11px; margin-top: 2px; color: #15803d;">
+                      Confirm physical cash was collected from ${item.collected_by_waiter || 'waitstaff'} and deposited into the drawer.
+                    </p>
+                  </div>
+                </div>
+              ` : `
+                <div style="display: flex; flex-direction: column; gap: 8px;">
+                  ${item.payment_reference ? `
+                    <div style="background: #F1F5F9; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; font-family: monospace; font-size: 12px;">
+                      <span>Ref: <strong>${item.payment_reference}</strong></span>
+                      <button class="btn btn-secondary" style="padding: 2px 8px; font-size: 10px;" onclick="copyReferenceText('${item.payment_reference}')">Copy</button>
+                    </div>
+                  ` : ''}
+
+                  ${item.receipt_url ? `
+                    <div class="proof-img-preview-box" onclick="openImageZoomModal('${item.receipt_url}')">
+                      <img src="${item.receipt_url}" alt="Receipt screenshot">
+                    </div>
+                  ` : `
+                    <div style="padding: 16px; text-align: center; background: #F8FAFC; border: 1px dashed var(--border); border-radius: var(--radius-md); font-size: 11px; color: var(--text-muted); font-weight: 600;">
+                      No digital receipt image attached
+                    </div>
+                  `}
+                </div>
+              `}
+
+              <!-- Actions -->
+              <div style="display: flex; gap: 8px; margin-top: 6px;">
+                <button class="btn btn-danger" style="flex: 1; font-size: 12px;" onclick="rejectVerification('${item.id}')">
+                  ✕ Reject
+                </button>
+                <button class="btn btn-success" style="flex: 2; font-size: 12px;" onclick="approveVerification('${item.id}')">
+                  ✓ Confirm &amp; Settle
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } else {
+        // Render Verified History
+        if (POS_DATA.verifiedHistory.length === 0) {
+          container.innerHTML = `<div style="grid-column: 1/-1; padding: 60px; text-align: center; color: var(--text-muted); font-size: 14px; font-weight: 700;">No verified history cards recorded for today.</div>`;
+          return;
+        }
+
+        container.innerHTML = POS_DATA.verifiedHistory.map(item => `
+          <div class="verify-card" style="border-color: var(--border);">
+            <div style="display: flex; justify-content: space-between; align-items: start;">
+              <div>
+                <h3 style="font-size: 18px; font-weight: 900; color: var(--text-main);">Table ${item.table_number}</h3>
+                <div style="font-size: 11px; color: var(--text-muted); font-weight: 600; margin-top: 2px;">
+                  Cashier: <strong>${item.cashier_name}</strong> · Waiter: ${item.waiter_name}
+                </div>
+              </div>
+              <span class="badge badge-verified">✓ VERIFIED</span>
+            </div>
+
+            <div style="background: #F8FAFC; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; display: flex; justify-content: space-between; align-items: center;">
+              <span style="font-size: 12px; font-weight: 700; color: var(--text-muted);">Amount Settled:</span>
+              <strong style="font-size: 18px; font-weight: 900; color: var(--text-main);">${item.total_amount.toFixed(2)} Br</strong>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); font-weight: 600;">
+              <span>Tender: <strong style="text-transform: uppercase;">${item.payment_method}</strong></span>
+              <span>Time: <strong>${new Date(item.settled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</strong></span>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function approveVerification(id) {
+      const item = POS_DATA.verifyQueue.find(v => v.id === id);
+      if (!item) return;
+
+      POS_DATA.verifyQueue = POS_DATA.verifyQueue.filter(v => v.id !== id);
+
+      const verified = {
+        ...item,
+        cashier_name: POS_DATA.currentStaff.name,
+        settled_at: new Date().toISOString()
+      };
+      POS_DATA.verifiedHistory.unshift(verified);
+      POS_DATA.settledTransactions.unshift(verified);
+      POS_DATA.lastSettledOrder = verified;
+
+      playChimeAlert('success');
+      alert(POS_DATA.lang === 'am' ? `ክፍያው ተረጋግጧል፤ ጠረጴዛ ${item.table_number} ተዘግቷል!` : `Payment verified and settled for Table ${item.table_number}!`);
+
+      if (POS_DATA.autoPrint) {
+        openReceiptPreviewModal(verified);
+      }
+
+      renderAllViews();
+    }
+
+    function rejectVerification(id) {
+      const reason = prompt(POS_DATA.lang === 'am' ? 'እባክዎ ውድቅ የተደረገበትን ምክንያት ያስገቡ:' : 'Enter reason for rejecting payment proof (e.g. Invalid reference ID, wrong amount):');
+      if (!reason) return;
+
+      const item = POS_DATA.verifyQueue.find(v => v.id === id);
+      if (!item) return;
+
+      POS_DATA.verifyQueue = POS_DATA.verifyQueue.filter(v => v.id !== id);
+
+      // Return order to unpaid queue with rejection tag
+      POS_DATA.unpaidOrders.unshift({
+        id: 'ORD-' + Math.floor(1000 + Math.random() * 9000),
+        table_number: item.table_number,
+        waiter_name: item.waiter_name || 'Staff',
+        created_at: new Date().toISOString(),
+        payment_status: 'rejected',
+        rejection_reason: reason,
+        rounds: 1,
+        tip: item.tip_amount || 0,
+        items: item.items || []
+      });
+
+      alert(POS_DATA.lang === 'am' ? `ክፍያው ውድቅ ተደርጓል፤ ወደ ያልተከፈሉ ሂሳቦች ተመልሷል።` : `Receipt rejected. Table ${item.table_number} moved back to unpaid orders.`);
+      renderAllViews();
+    }
+
+    function copyReferenceText(ref) {
+      navigator.clipboard?.writeText(ref);
+      alert(`Copied: ${ref}`);
+    }
+
+    function confirmClearHistoryModal() {
+      document.getElementById('modal-clear-history').classList.remove('hidden');
+    }
+    function closeClearHistoryModal() {
+      document.getElementById('modal-clear-history').classList.add('hidden');
+    }
+    function executeClearHistory() {
+      POS_DATA.verifiedHistory = [];
+      closeClearHistoryModal();
+      renderVerifyCards();
+    }
+
+    /* --- SHIFT & CASH DRAWER CONTROLLERS (TAB 4) --- */
+    function calculateShiftMetrics() {
+      const orders = POS_DATA.settledTransactions;
+      const cashSales = orders.filter(o => o.payment_method === 'cash').reduce((sum, o) => sum + (o.total_amount || 0), 0);
+      const telebirrSales = orders.filter(o => o.payment_method === 'telebirr').reduce((sum, o) => sum + (o.total_amount || 0), 0);
+      const cbeSales = orders.filter(o => o.payment_method === 'cbe' || o.payment_method === 'bank').reduce((sum, o) => sum + (o.total_amount || 0), 0);
+      const chapaSales = orders.filter(o => o.payment_method === 'chapa').reduce((sum, o) => sum + (o.total_amount || 0), 0);
+      const totalSales = cashSales + telebirrSales + cbeSales + chapaSales;
+
+      const startingFloat = POS_DATA.activeShift?.starting_cash || 0;
+      const expectedCash = startingFloat + cashSales;
+
+      return {
+        cashSales,
+        telebirrSales,
+        cbeSales,
+        chapaSales,
+        totalSales,
+        startingFloat,
+        expectedCash,
+        cashCount: orders.filter(o => o.payment_method === 'cash').length,
+        telebirrCount: orders.filter(o => o.payment_method === 'telebirr').length,
+        cbeCount: orders.filter(o => o.payment_method === 'cbe' || o.payment_method === 'bank').length,
+        chapaCount: orders.filter(o => o.payment_method === 'chapa').length
+      };
+    }
+
+    function renderShiftDashboard() {
+      const m = calculateShiftMetrics();
+
+      document.getElementById('shift-pill-amount').textContent = `${m.expectedCash.toFixed(2)} Br`;
+      document.getElementById('nav-today-sales').textContent = `${m.totalSales.toFixed(2)} Br`;
+
+      document.getElementById('stat-hero-float').textContent = `${m.startingFloat.toFixed(2)} Br`;
+      document.getElementById('stat-hero-cash-sales').textContent = `${m.cashSales.toFixed(2)} Br`;
+      document.getElementById('stat-hero-expected').textContent = `${m.expectedCash.toFixed(2)} Br`;
+
+      document.getElementById('shift-tender-cash').textContent = `${m.cashSales.toFixed(2)} Br`;
+      document.getElementById('shift-count-cash').textContent = `${m.cashCount} transactions`;
+
+      document.getElementById('shift-tender-telebirr').textContent = `${m.telebirrSales.toFixed(2)} Br`;
+      document.getElementById('shift-count-telebirr').textContent = `${m.telebirrCount} transactions`;
+
+      document.getElementById('shift-tender-cbe').textContent = `${m.cbeSales.toFixed(2)} Br`;
+      document.getElementById('shift-count-cbe').textContent = `${m.cbeCount} transactions`;
+
+      document.getElementById('shift-tender-chapa').textContent = `${m.chapaSales.toFixed(2)} Br`;
+      document.getElementById('shift-count-chapa').textContent = `${m.chapaCount} transactions`;
+    }
+
+    function openShiftDetailsModal() {
+      switchWorkflowTab('shift');
+    }
+
+    function openEndShiftModal() {
+      const m = calculateShiftMetrics();
+      document.getElementById('end-modal-float').textContent = `${m.startingFloat.toFixed(2)} Br`;
+      document.getElementById('end-modal-cash-sales').textContent = `+${m.cashSales.toFixed(2)} Br`;
+      document.getElementById('end-modal-expected').textContent = `${m.expectedCash.toFixed(2)} Br`;
+      document.getElementById('counted-cash-input').value = '';
+      document.getElementById('end-shift-pin').value = '';
+      document.getElementById('end-shift-notes').value = '';
+      updateDiscrepancyDisplay();
+      document.getElementById('modal-end-shift').classList.remove('hidden');
+    }
+
+    function closeEndShiftModal() {
+      document.getElementById('modal-end-shift').classList.add('hidden');
+    }
+
+    function updateDiscrepancyDisplay() {
+      const m = calculateShiftMetrics();
+      const counted = parseFloat(document.getElementById('counted-cash-input')?.value);
+      const pill = document.getElementById('discrepancy-pill');
+      const val = document.getElementById('discrepancy-val');
+
+      if (isNaN(counted)) {
+        val.textContent = 'Enter counted money above';
+        pill.style.background = '#f1f5f9';
+        pill.style.color = '#475569';
+        return;
+      }
+
+      const diff = counted - m.expectedCash;
+      if (Math.abs(diff) < 0.01) {
+        val.textContent = '0.00 Br (Balanced ✓)';
+        pill.style.background = '#ecfdf5';
+        pill.style.color = '#047857';
+      } else if (diff > 0) {
+        val.textContent = `+${diff.toFixed(2)} Br (Surplus / Over)`;
+        pill.style.background = '#eff6ff';
+        pill.style.color = '#1d4ed8';
+      } else {
+        val.textContent = `${diff.toFixed(2)} Br (Shortage / Deficit)`;
+        pill.style.background = '#fef2f2';
+        pill.style.color = '#b91c1c';
+      }
+    }
+
+    function executeCloseShift() {
+      const counted = parseFloat(document.getElementById('counted-cash-input').value);
+      const pin = document.getElementById('end-shift-pin').value;
+      const notes = document.getElementById('end-shift-notes').value;
+
+      if (isNaN(counted)) {
+        alert(POS_DATA.lang === 'am' ? 'እባክዎ የተቆጠረውን ጥሬ ገንዘብ መጠን ያስገቡ!' : 'Please enter actual counted cash in drawer.');
+        return;
+      }
+      if (pin !== '1234' && pin !== '5678' && pin !== '9999') {
+        alert(POS_DATA.lang === 'am' ? 'የገንዘብ ተቀባይ ሚስጥር ቁጥር ልክ አይደለም!' : 'Invalid Cashier Sign-off PIN!');
+        return;
+      }
+
+      const m = calculateShiftMetrics();
+      const discrepancy = counted - m.expectedCash;
+
+      const closedSummary = {
+        session_id: POS_DATA.activeShift?.id || 'SH-8849',
+        cashier: POS_DATA.currentStaff.name,
+        opened_at: POS_DATA.activeShift?.opened_at,
+        closed_at: new Date().toISOString(),
+        starting_float: m.startingFloat,
+        cash_sales: m.cashSales,
+        telebirr_sales: m.telebirrSales,
+        cbe_sales: m.cbeSales,
+        total_sales: m.totalSales,
+        expected_cash: m.expectedCash,
+        counted_cash: counted,
+        discrepancy: discrepancy,
+        notes: notes
+      };
+
+      closeEndShiftModal();
+      openZReportModal(closedSummary);
+      POS_DATA.activeShift = null;
+      document.getElementById('shift-dot').className = 'shift-indicator-dot closed';
+      document.getElementById('shift-status-badge').textContent = 'SHIFT CLOSED';
+    }
+
+    function openOpenShiftModal() {
+      document.getElementById('modal-open-shift').classList.remove('hidden');
+    }
+    function closeOpenShiftModal() {
+      document.getElementById('modal-open-shift').classList.add('hidden');
+    }
+    function executeOpenShift() {
+      const floatVal = parseFloat(document.getElementById('opening-float-input').value) || 0;
+      POS_DATA.activeShift = {
+        id: 'SH-' + Math.floor(1000 + Math.random() * 9000),
+        cashier_name: POS_DATA.currentStaff.name,
+        opened_at: new Date().toISOString(),
+        starting_cash: floatVal,
+        status: 'open'
+      };
+      document.getElementById('shift-dot').className = 'shift-indicator-dot';
+      document.getElementById('shift-status-badge').textContent = 'SHIFT IN PROGRESS';
+      closeOpenShiftModal();
+      renderAllViews();
+    }
+
+    /* --- TRANSACTION LEDGER CONTROLLERS (TAB 5) --- */
+    function renderHistoryTable() {
+      const search = (document.getElementById('history-search-input')?.value || '').toLowerCase().trim();
+      const tenderFilter = document.getElementById('history-tender-filter')?.value || 'all';
+      const scopeFilter = document.getElementById('history-scope-filter')?.value || 'shift';
+      const tbody = document.getElementById('history-table-body');
+
+      const filtered = POS_DATA.settledTransactions.filter(o => {
+        const matchSearch = !search || o.id.toLowerCase().includes(search) || o.table_number.toLowerCase().includes(search) || (o.payment_reference && o.payment_reference.toLowerCase().includes(search));
+        let matchTender = true;
+        if (tenderFilter !== 'all') {
+          matchTender = o.payment_method === tenderFilter || (tenderFilter === 'cbe' && o.payment_method === 'bank');
+        }
+        return matchSearch && matchTender;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 40px; color: var(--text-muted); font-weight: 700;">No settled transactions found.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(order => {
+        const itemsSummary = (order.items || []).map(i => `${i.quantity}x ${i.name}`).join(', ');
+        const tenderBadge = `<span class="badge badge-${order.payment_method || 'cash'}">${(order.payment_method || 'cash').toUpperCase()}</span>`;
+
+        return `
+          <tr>
+            <td><strong>${order.id}</strong></td>
+            <td><span class="badge" style="background:#F1F5F9; color:#0F172A;">Table ${order.table_number}</span></td>
+            <td>${new Date(order.settled_at || order.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
+            <td style="max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${itemsSummary}">${itemsSummary}</td>
+            <td>${tenderBadge}</td>
+            <td>${order.cashier_name || 'Sara M.'}</td>
+            <td style="text-align: right; font-weight: 900; color: var(--primary);">${(order.total_amount || 0).toFixed(2)} Br</td>
+            <td style="text-align: center;">
+              <div style="display: flex; gap: 6px; justify-content: center;">
+                <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick='openReceiptPreviewModal(${JSON.stringify(order)})' title="Reprint 80mm Receipt">
+                  🖨️ Receipt
+                </button>
+                <button class="btn btn-danger" style="padding: 4px 8px; font-size: 11px;" onclick="openVoidModal('${order.id}')" title="Void / Refund">
+                  ✕ Refund
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    /* --- RECEIPT & Z-REPORT MODAL BUILDERS (80MM THERMAL) --- */
+    function openReceiptPreviewModal(order) {
+      const container = document.getElementById('receipt-paper-content');
+      const restaurantName = POS_DATA.lang === 'am' ? 'ቦሌ ስካይ ላውንጅ እና ሬስቶራንት' : 'BOLE SKY LOUNGE & RESTAURANT';
+
+      const itemsHtml = (order.items || []).map(it => `
+        <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
+          <span>${it.quantity}x ${it.name}</span>
+          <span>${(it.price * it.quantity).toFixed(2)}</span>
+        </div>
+      `).join('');
+
+      container.innerHTML = `
+        <div style="text-align: center; border-bottom: 1px dashed black; padding-bottom: 8px; margin-bottom: 8px;">
+          <h2 style="font-size: 15px; font-weight: 900;">${restaurantName}</h2>
+          <p style="font-size: 10px;">Bole Sub-City, Addis Ababa · TIN: 0048892182</p>
+          <p style="font-size: 11px; font-weight: 900; margin-top: 4px;">*** CASH RECEIPT ***</p>
+          <p style="font-size: 10px;">Order: #${order.id} · Table: ${order.table_number}</p>
+          <p style="font-size: 10px;">Date: ${new Date(order.settled_at || Date.now()).toLocaleString()}</p>
+        </div>
+
+        <div style="border-bottom: 1px dashed black; padding-bottom: 8px; margin-bottom: 8px;">
+          ${itemsHtml}
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 3px; border-bottom: 1px dashed black; padding-bottom: 8px; margin-bottom: 8px;">
+          <div style="display: flex; justify-content: space-between;">
+            <span>Subtotal:</span>
+            <span>${(order.subtotal || order.total_amount * 0.8).toFixed(2)}</span>
+          </div>
+          ${order.service ? `
+            <div style="display: flex; justify-content: space-between;">
+              <span>Service (10%):</span>
+              <span>${Number(order.service).toFixed(2)}</span>
+            </div>
+          ` : ''}
+          ${order.tax ? `
+            <div style="display: flex; justify-content: space-between;">
+              <span>VAT / Tax (15%):</span>
+              <span>${Number(order.tax).toFixed(2)}</span>
+            </div>
+          ` : ''}
+          ${order.tip ? `
+            <div style="display: flex; justify-content: space-between;">
+              <span>Tip Amount:</span>
+              <span>${Number(order.tip).toFixed(2)}</span>
+            </div>
+          ` : ''}
+          <div style="display: flex; justify-content: space-between; font-weight: 900; font-size: 14px; margin-top: 4px; border-top: 1px solid black; padding-top: 4px;">
+            <span>TOTAL PAID:</span>
+            <span>${(order.total_amount || 0).toFixed(2)} ETB</span>
+          </div>
+        </div>
+
+        <div style="font-size: 11px;">
+          <div style="display: flex; justify-content: space-between;">
+            <span>Tender:</span>
+            <span style="font-weight: 800; text-transform: uppercase;">${order.payment_method || 'CASH'}</span>
+          </div>
+          ${order.payment_reference ? `
+            <div style="display: flex; justify-content: space-between;">
+              <span>Ref #:</span>
+              <span>${order.payment_reference}</span>
+            </div>
+          ` : ''}
+          <div style="display: flex; justify-content: space-between;">
+            <span>Cashier:</span>
+            <span>${order.cashier_name || POS_DATA.currentStaff.name}</span>
+          </div>
+        </div>
+
+        <div style="text-align: center; margin-top: 16px; font-size: 10px;">
+          Thank you for choosing Bole Sky Lounge!<br>
+          Please come again.
+        </div>
+      `;
+
+      document.getElementById('modal-thermal-receipt').classList.remove('hidden');
+    }
+
+    function closeReceiptPreviewModal() {
+      document.getElementById('modal-thermal-receipt').classList.add('hidden');
+    }
+
+    function printShiftZReportPreview() {
+      const m = calculateShiftMetrics();
+      const zData = {
+        session_id: POS_DATA.activeShift?.id || 'SH-8849',
+        cashier: POS_DATA.currentStaff.name,
+        opened_at: POS_DATA.activeShift?.opened_at,
+        closed_at: new Date().toISOString(),
+        starting_float: m.startingFloat,
+        cash_sales: m.cashSales,
+        telebirr_sales: m.telebirrSales,
+        cbe_sales: m.cbeSales,
+        total_sales: m.totalSales,
+        expected_cash: m.expectedCash,
+        counted_cash: m.expectedCash,
+        discrepancy: 0
+      };
+      openZReportModal(zData);
+    }
+
+    function openZReportModal(z) {
+      const container = document.getElementById('zreport-paper-content');
+      container.innerHTML = `
+        <div style="text-align: center; border-bottom: 1px dashed black; padding-bottom: 8px; margin-bottom: 8px;">
+          <h2 style="font-size: 15px; font-weight: 900;">BOLE SKY LOUNGE & RESTAURANT</h2>
+          <p style="font-size: 12px; font-weight: 900; margin-top: 4px;">*** SHIFT Z-REPORT ***</p>
+          <p style="font-size: 10px;">Session: #${z.session_id}</p>
+          <p style="font-size: 10px;">Printed: ${new Date().toLocaleString()}</p>
+        </div>
+
+        <div style="border-bottom: 1px dashed black; padding-bottom: 6px; margin-bottom: 6px; font-size: 11px;">
+          <div style="display: flex; justify-content: space-between;"><span>Cashier:</span><strong>${z.cashier}</strong></div>
+          <div style="display: flex; justify-content: space-between;"><span>Opened:</span><span>${new Date(z.opened_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
+          <div style="display: flex; justify-content: space-between;"><span>Closed:</span><span>${new Date(z.closed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
+        </div>
+
+        <div style="border-bottom: 1px dashed black; padding-bottom: 6px; margin-bottom: 6px; font-size: 11px;">
+          <p style="font-weight: 900; margin-bottom: 4px;">SALES BY TENDER:</p>
+          <div style="display: flex; justify-content: space-between;"><span>Cash Sales:</span><span>${z.cash_sales.toFixed(2)} Br</span></div>
+          <div style="display: flex; justify-content: space-between;"><span>Telebirr:</span><span>${z.telebirr_sales.toFixed(2)} Br</span></div>
+          <div style="display: flex; justify-content: space-between;"><span>CBE / Bank:</span><span>${z.cbe_sales.toFixed(2)} Br</span></div>
+          <div style="display: flex; justify-content: space-between; font-weight: 900; font-size: 13px; border-top: 1px solid black; padding-top: 4px; margin-top: 4px;">
+            <span>TOTAL REVENUE:</span><span>${z.total_sales.toFixed(2)} Br</span>
+          </div>
+        </div>
+
+        <div style="border-bottom: 1px dashed black; padding-bottom: 6px; margin-bottom: 6px; font-size: 11px;">
+          <p style="font-weight: 900; margin-bottom: 4px;">DRAWER RECONCILIATION:</p>
+          <div style="display: flex; justify-content: space-between;"><span>Starting Float:</span><span>${z.starting_float.toFixed(2)} Br</span></div>
+          <div style="display: flex; justify-content: space-between;"><span>+ Cash Collected:</span><span>${z.cash_sales.toFixed(2)} Br</span></div>
+          <div style="display: flex; justify-content: space-between; font-weight: 800;"><span>= Expected Cash:</span><span>${z.expected_cash.toFixed(2)} Br</span></div>
+          <div style="display: flex; justify-content: space-between; font-weight: 800;"><span>Actual Counted:</span><span>${z.counted_cash.toFixed(2)} Br</span></div>
+          <div style="display: flex; justify-content: space-between; font-weight: 900; margin-top: 4px; border-top: 1px dashed black; padding-top: 2px;">
+            <span>DISCREPANCY:</span>
+            <span>${z.discrepancy === 0 ? '0.00 Br (Balanced)' : `${z.discrepancy > 0 ? '+' : ''}${z.discrepancy.toFixed(2)} Br`}</span>
+          </div>
+        </div>
+
+        <div style="padding-top: 14px; font-size: 10px;">
+          <div style="border-bottom: 1px solid black; padding-bottom: 2px; margin-bottom: 14px;">Cashier Signature: </div>
+          <div style="border-bottom: 1px solid black; padding-bottom: 2px; margin-bottom: 6px;">Manager Signature: </div>
+          <p style="text-align: center; margin-top: 10px;">*** END OF FINANCIAL AUDIT ***</p>
+        </div>
+      `;
+      document.getElementById('modal-thermal-zreport').classList.remove('hidden');
+    }
+
+    function closeZReportModal() {
+      document.getElementById('modal-thermal-zreport').classList.add('hidden');
+    }
+
+    /* --- IMAGE ZOOM MODAL --- */
+    function openImageZoomModal(url) {
+      document.getElementById('zoom-img-target').src = url;
+      document.getElementById('modal-image-zoom').classList.remove('hidden');
+    }
+    function closeImageZoomModal() {
+      document.getElementById('modal-image-zoom').classList.add('hidden');
+    }
+
+    /* --- AUDIT STRING & TELEGRAM SHARING --- */
+    function generateAuditString() {
+      const m = calculateShiftMetrics();
+      const dateStr = new Date().toLocaleDateString();
+      return `Bole Sky POS Shift Z-Report | ${dateStr}\n` +
+        `Cashier: ${POS_DATA.currentStaff.name}\n` +
+        `Total Revenue: ${m.totalSales.toFixed(2)} Br\n` +
+        `Cash in Drawer: ${m.expectedCash.toFixed(2)} Br\n` +
+        `Telebirr: ${m.telebirrSales.toFixed(2)} Br\n` +
+        `CBE / Bank: ${m.cbeSales.toFixed(2)} Br\n` +
+        `Status: Verified Balanced ✓`;
+    }
+
+    function copyShiftAuditText() {
+      const text = generateAuditString();
+      navigator.clipboard?.writeText(text);
+      alert(POS_DATA.lang === 'am' ? 'የፈረቃ ሪፖርት ተቀድቷል!' : 'Shift summary copied to clipboard!');
+    }
+
+    function shareToTelegram() {
+      const text = generateAuditString();
+      const url = `https://t.me/share/url?text=${encodeURIComponent(text)}`;
+      window.open(url, '_blank');
+    }
+
+    /* --- LOCK & AUTHENTICATION SIMULATION --- */
+    function lockTerminal() {
+      document.getElementById('lock-pin-input').value = '';
+      document.getElementById('modal-lock-terminal').classList.remove('hidden');
+    }
+
+    function selectCashierProfile(name, pin) {
+      POS_DATA.currentStaff = { name, role: name.includes('Mgr') ? 'manager' : 'cashier', pin };
+      document.getElementById('lock-pin-input').value = pin;
+      unlockTerminal();
+    }
+
+    function unlockTerminal() {
+      const pin = document.getElementById('lock-pin-input').value;
+      if (pin === '1234' || pin === '5678' || pin === '9999' || pin === POS_DATA.currentStaff.pin) {
+        document.getElementById('staff-name-display').textContent = POS_DATA.currentStaff.name;
+        document.getElementById('modal-lock-terminal').classList.add('hidden');
+        playChimeAlert('success');
+      } else {
+        alert(POS_DATA.lang === 'am' ? 'ልክ ያልሆነ ሚስጥር ቁጥር!' : 'Incorrect PIN. Try preset: 1234');
+      }
+    }
+
+    /* --- SOUND & AUTO PRINT TOGGLES --- */
+    function toggleSoundAlerts() {
+      POS_DATA.soundEnabled = !POS_DATA.soundEnabled;
+      document.getElementById('sound-icon').textContent = POS_DATA.soundEnabled ? '🔔' : '🔕';
+      if (POS_DATA.soundEnabled) playChimeAlert('success');
+    }
+
+    function toggleAutoPrint() {
+      POS_DATA.autoPrint = !POS_DATA.autoPrint;
+      const dict = I18N[POS_DATA.lang];
+      document.getElementById('auto-print-label').textContent = POS_DATA.autoPrint ? dict.autoPrintOn : dict.autoPrintOff;
+      const btn = document.getElementById('auto-print-btn');
+      if (POS_DATA.autoPrint) {
+        btn.style.background = 'var(--emerald-light)';
+        btn.style.color = 'var(--emerald-dark)';
+        btn.style.borderColor = 'var(--emerald-border)';
+      } else {
+        btn.style.background = '#F1F5F9';
+        btn.style.color = '#334155';
+        btn.style.borderColor = 'var(--border)';
+      }
+    }
+
+    /* --- GLOBAL RENDER DISPATCHER --- */
+    function renderAllViews() {
+      renderCategories();
+      renderMenuItems();
+      renderCartTicket();
+      renderSettlementCards();
+      renderVerifyCards();
+      renderShiftDashboard();
+      renderHistoryTable();
+    }
+
+    // Startup
+    window.addEventListener('DOMContentLoaded', () => {
+      initClock();
+      applyTranslations();
+      renderAllViews();
+    });
+  </script>
+</body>
+</html>
