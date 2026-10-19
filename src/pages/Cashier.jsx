@@ -74,6 +74,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   
   const [verifySubTab, setVerifySubTab] = useState('pending'); // 'pending' | 'history'
   const [searchQuery, setSearchQuery] = useState('');
+  const [directTableNumber, setDirectTableNumber] = useState('Counter');
 
   const [showClearConfirmModal, setShowClearConfirmModal] = useState(false);
   const [clearedHistoryBefore, setClearedHistoryBefore] = useState(() => {
@@ -1046,6 +1047,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           onShowShiftSummary={() => setShowShiftModal(true)}
           onLock={() => { sessionStorage.removeItem('current_cashier_staff'); setStaff(null); }}
           onSwitchLayout={toggleLayoutMode}
+          directTableNumber={directTableNumber}
+          setDirectTableNumber={setDirectTableNumber}
           tableGroups={tableGroups}
           verifyTableGroups={verifyTableGroups}
           settledOrders={settledOrders}

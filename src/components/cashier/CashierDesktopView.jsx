@@ -3,7 +3,7 @@ import {
   Calculator, ShieldCheck, CheckSquare, Printer, Volume2, VolumeX,
   Lock, Clock, Smartphone, Landmark, Banknote, Check, X, Search,
   Plus, Minus, Trash2, ExternalLink, FileText, ChevronRight,
-  Monitor, RefreshCw, AlertCircle, Eye, ShoppingCart, User
+  Monitor, RefreshCw, AlertCircle, Eye, ShoppingCart, User, Utensils
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { calculateOrderTotals, calculateBatchTotals } from '../../utils/billing';
@@ -34,6 +34,8 @@ export default function CashierDesktopView({
   onShowShiftSummary,
   onLock,
   onSwitchLayout,
+  directTableNumber,
+  setDirectTableNumber,
   // Data
   tableGroups = [],
   verifyTableGroups = [],
@@ -77,7 +79,10 @@ export default function CashierDesktopView({
   const [menuSearch, setMenuSearch] = useState('');
   const [directCart, setDirectCart] = useState({});
   const [directOrderType, setDirectOrderType] = useState('takeaway'); // 'takeaway' | 'dine_in'
-  const [directTableNum, setDirectTableNum] = useState('Counter');
+  const [localDirectTableNum, setLocalDirectTableNum] = useState('Counter');
+  const directTableNum = directTableNumber !== undefined ? directTableNumber : localDirectTableNum;
+  const setDirectTableNum = setDirectTableNumber || setLocalDirectTableNum;
+  const [tableSearchQuery, setTableSearchQuery] = useState('');
   const [selectedTender, setSelectedTender] = useState('cash'); // 'cash' | 'telebirr' | 'cbe'
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [expandedImage, setExpandedImage] = useState(null);
@@ -109,6 +114,13 @@ export default function CashierDesktopView({
 
   // Add item to Direct Cart
   const handleAddToCart = (item) => {
+    // If in dine_in mode and no table number is entered yet, default to selectedTable
+    if (directOrderType === 'dine_in') {
+      const isInvalid = !directTableNum || directTableNum === 'Counter' || directTableNum === 'Takeaway' || directTableNum === '0';
+      if (isInvalid && selectedTable) {
+        setDirectTableNum(String(selectedTable));
+      }
+    }
     setDirectCart(prev => {
       const existing = prev[item.id] || { ...item, quantity: 0 };
       return {
@@ -116,10 +128,8 @@ export default function CashierDesktopView({
         [item.id]: { ...existing, quantity: existing.quantity + 1 }
       };
     });
-    // Auto-focus Direct Cart in Drawer if empty
-    if (Object.keys(directCart).length === 0) {
-      setActiveCheckMode('direct');
-    }
+    // Auto-focus Direct Cart in Right Panel
+    setActiveCheckMode('direct');
   };
 
   const handleUpdateDirectQty = (itemId, delta) => {
@@ -136,6 +146,13 @@ export default function CashierDesktopView({
       return next;
     });
   };
+
+  // Filtered active tables based on quick table number search
+  const filteredTableGroups = useMemo(() => {
+    if (!tableSearchQuery.trim()) return tableGroups;
+    const q = tableSearchQuery.trim().toLowerCase();
+    return tableGroups.filter(g => String(g.tableNo).toLowerCase().includes(q));
+  }, [tableGroups, tableSearchQuery]);
 
   // Find currently selected table data
   const selectedVerifyGroup = useMemo(() => {
@@ -212,6 +229,76 @@ export default function CashierDesktopView({
     });
   }, [menuItems, selectedCat, menuSearch]);
 
+  // Send Direct Order to Kitchen as Open Tab (Unpaid)
+  const handleSendToKitchen = async () => {
+    if (isSubmitting) return;
+    if (directCartList.length === 0) {
+      alert(lang === 'am' ? 'ቢያንስ አንድ ምግብ ይምረጡ' : 'Direct POS cart is empty. Add items from the menu first.');
+      return;
+    }
+
+    if (directOrderType === 'dine_in') {
+      const cleanTable = String(directTableNum || '').trim();
+      if (!cleanTable || cleanTable === '0' || cleanTable.toLowerCase() === 'counter' || cleanTable.toLowerCase() === 'takeaway') {
+        alert(lang === 'am' ? 'እባክዎ ትክክለኛ የጠረጴዛ ቁጥር ያስገቡ' : 'Please enter a valid Table Number for Dine-In.');
+        return;
+      }
+    }
+
+    const finalTableNo = directOrderType === 'takeaway'
+      ? 'Takeaway'
+      : (String(directTableNum || '').trim() || '1');
+
+    setIsSubmitting(true);
+    try {
+      const orderPayload = {
+        restaurant_id: restaurant.id,
+        table_number: finalTableNo,
+        order_type: directOrderType === 'takeaway' ? 'takeaway' : 'dine_in',
+        status: 'pending', // Sent to kitchen KDS
+        payment_status: 'unpaid',
+        payment_method: null,
+        waiter_name: staff?.name ? `Cashier (${staff.name})` : 'Direct Cashier',
+        cashier_name: null,
+        shift_id: null,
+        subtotal: directBilling.subtotal,
+        tax_amount: directBilling.vat,
+        service_charge: directBilling.serviceCharge,
+        total_amount: directBilling.grandTotal,
+        total: directBilling.grandTotal,
+        tax_mode: directBilling.taxMode,
+        items: directCartList.map(i => ({
+          id: i.id,
+          name: i.name_en || i.name_am,
+          name_en: i.name_en,
+          name_am: i.name_am,
+          price: Number(i.price),
+          quantity: i.quantity,
+          total: Number(i.price) * i.quantity
+        })),
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      };
+
+      const { error } = await supabase.from('orders').insert([orderPayload]).select().single();
+      if (error) throw error;
+
+      if (soundEnabled) {
+        playAlertSound('order');
+      }
+
+      setDirectCart({});
+      setSelectedTable(finalTableNo);
+      setActiveCheckMode('table');
+      alert(lang === 'am' ? `ትዕዛዝ ወደ ማእድ ቤት ተልኳል (ጠረጴዛ #${finalTableNo})!` : `Order sent to kitchen (Table #${finalTableNo} - Open Tab)!`);
+    } catch (err) {
+      console.error('Error sending order to kitchen:', err);
+      alert('Failed to send order to kitchen: ' + err.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   // Settle Active Check
   const handleSettleActiveCheck = async () => {
     if (isSubmitting) return;
@@ -234,18 +321,32 @@ export default function CashierDesktopView({
     } else {
       // Direct POS Counter settlement
       if (directCartList.length === 0) {
-        alert('Direct POS cart is empty. Add items from the menu first.');
+        alert(lang === 'am' ? 'ቢያንስ አንድ ምግብ ይምረጡ' : 'Direct POS cart is empty. Add items from the menu first.');
         return;
       }
+
+      if (directOrderType === 'dine_in') {
+        const cleanTable = String(directTableNum || '').trim();
+        if (!cleanTable || cleanTable === '0' || cleanTable.toLowerCase() === 'counter' || cleanTable.toLowerCase() === 'takeaway') {
+          alert(lang === 'am' ? 'እባክዎ ትክክለኛ የጠረጴዛ ቁጥር ያስገቡ' : 'Please enter a valid Table Number for Dine-In.');
+          return;
+        }
+      }
+
+      const finalTableNo = directOrderType === 'takeaway'
+        ? 'Takeaway'
+        : (String(directTableNum || '').trim() || '1');
+
       setIsSubmitting(true);
       try {
         const orderPayload = {
           restaurant_id: restaurant.id,
-          table_number: directOrderType === 'takeaway' ? 'Counter' : (directTableNum || 'Counter'),
-          order_type: directOrderType,
-          status: 'completed',
+          table_number: finalTableNo,
+          order_type: directOrderType === 'takeaway' ? 'takeaway' : 'dine_in',
+          status: 'pending', // Always notify kitchen of new paid order
           payment_status: 'paid',
           payment_method: selectedTender,
+          waiter_name: staff?.name ? `Cashier (${staff.name})` : 'Direct Cashier',
           cashier_name: staff?.name || 'Cashier',
           shift_id: activeShift?.id || null,
           subtotal: directBilling.subtotal,
@@ -574,19 +675,86 @@ export default function CashierDesktopView({
                   </h2>
                 </div>
                 <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
-                  tableGroups.length > 0 ? 'bg-orange-600 text-white' : 'bg-slate-100 text-slate-400'
+                  filteredTableGroups.length > 0 ? 'bg-orange-600 text-white' : 'bg-slate-100 text-slate-400'
                 }`}>
-                  {tableGroups.length}
+                  {filteredTableGroups.length}
                 </span>
               </div>
 
-              {tableGroups.length === 0 ? (
-                <div className="py-12 text-center text-slate-400 text-xs font-medium my-auto">
-                  {lang === 'am' ? 'ምንም ክፍት ሂሳብ የለም' : 'No active unpaid tables'}
+              {/* Quick Table Search & Jump Input */}
+              <div className="flex flex-col gap-1.5 shrink-0">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                  <input
+                    type="text"
+                    placeholder={lang === 'am' ? 'ጠረጴዛ ፈልግ ወይም ዝለል...' : 'Filter or Jump to Table #...'}
+                    value={tableSearchQuery}
+                    onChange={(e) => setTableSearchQuery(e.target.value)}
+                    className="w-full pl-8 pr-7 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-brand-primary placeholder:text-slate-400"
+                  />
+                  {tableSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setTableSearchQuery('')}
+                      className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                      title="Clear table filter"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Quick Open Table Action Pill when cashier types a table number */}
+                {tableSearchQuery.trim() && (
+                  <div className="flex items-center justify-between bg-orange-50 border border-orange-200 rounded-lg px-2.5 py-1.5">
+                    <span className="text-[11px] font-bold text-orange-950">
+                      Table #{tableSearchQuery.trim()}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cleanT = tableSearchQuery.trim();
+                        setDirectOrderType('dine_in');
+                        setDirectTableNum(cleanT);
+                        setSelectedTable(cleanT);
+                        setActiveCheckMode('direct');
+                      }}
+                      className="px-2 py-0.5 bg-orange-600 hover:bg-orange-700 text-white text-[10px] font-black rounded-md transition shadow-2xs cursor-pointer flex items-center gap-1 active:scale-95"
+                    >
+                      <Plus className="w-3 h-3 stroke-[3]" />
+                      <span>Open Table #{tableSearchQuery.trim()}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {filteredTableGroups.length === 0 ? (
+                <div className="py-8 text-center text-slate-400 text-xs font-medium my-auto flex flex-col items-center gap-2.5">
+                  <p>
+                    {tableSearchQuery.trim()
+                      ? `No active check for Table "${tableSearchQuery.trim()}"`
+                      : (lang === 'am' ? 'ምንም ክፍት ሂሳብ የለም' : 'No active unpaid tables')}
+                  </p>
+                  {tableSearchQuery.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cleanT = tableSearchQuery.trim();
+                        setDirectOrderType('dine_in');
+                        setDirectTableNum(cleanT);
+                        setSelectedTable(cleanT);
+                        setActiveCheckMode('direct');
+                      }}
+                      className="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white text-xs font-black rounded-xl transition shadow-2xs cursor-pointer flex items-center gap-1.5 active:scale-95"
+                    >
+                      <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                      <span>Start Order for Table #{tableSearchQuery.trim()}</span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-2.5 overflow-y-auto pr-0.5 flex-1 content-start">
-                  {tableGroups.map(group => {
+                  {filteredTableGroups.map(group => {
                     const isSelected = activeCheckMode === 'table' && String(selectedTable) === String(group.tableNo);
                     return (
                       <button
@@ -595,6 +763,9 @@ export default function CashierDesktopView({
                         onClick={() => {
                           setSelectedTable(group.tableNo);
                           setActiveCheckMode('table');
+                          if (directOrderType === 'dine_in') {
+                            setDirectTableNum(String(group.tableNo));
+                          }
                         }}
                         className={`p-3 rounded-xl border text-left transition flex flex-col justify-between gap-1.5 cursor-pointer ${
                           isSelected
@@ -758,7 +929,7 @@ export default function CashierDesktopView({
                   <ShoppingCart className="w-3 h-3" />
                   <span>Direct Cart</span>
                   {directCartList.length > 0 && (
-                    <span className="bg-white/20 text-white text-[10px] px-1 rounded-full font-black">
+                    <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.2 rounded-full font-black">
                       {directCartList.length}
                     </span>
                   )}
@@ -779,11 +950,99 @@ export default function CashierDesktopView({
                   <span className="text-slate-400 text-xs">No Selection</span>
                 )
               ) : (
-                <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-black px-2 py-0.5 rounded-full uppercase">
-                  Counter Order
+                <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-tight flex items-center gap-1 font-mono">
+                  <span>➔</span>
+                  <span>{directOrderType === 'dine_in' ? `Table #${directTableNum || '?'}` : 'Counter / Walk-in'}</span>
                 </span>
               )}
             </div>
+
+            {/* Prominent Control Bar when in Direct Cart mode */}
+            {activeCheckMode === 'direct' && (
+              <div className="bg-slate-50 border-b border-slate-200 p-3 flex flex-col gap-2 shrink-0">
+                {/* Order Type Toggle */}
+                <div className="grid grid-cols-2 gap-1.5 bg-slate-200/70 p-1 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDirectOrderType('dine_in');
+                      if (!directTableNum || directTableNum === 'Counter' || directTableNum === 'Takeaway' || directTableNum === '0') {
+                        setDirectTableNum(selectedTable ? String(selectedTable) : '1');
+                      }
+                    }}
+                    className={`py-1.5 px-2 text-xs font-black rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                      directOrderType === 'dine_in'
+                        ? 'bg-white shadow-2xs text-orange-600'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <span>🍽️ Dine-In Table</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDirectOrderType('takeaway');
+                      setDirectTableNum('Takeaway');
+                    }}
+                    className={`py-1.5 px-2 text-xs font-black rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                      directOrderType === 'takeaway'
+                        ? 'bg-white shadow-2xs text-orange-600'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <span>🛍️ Counter / Takeaway</span>
+                  </button>
+                </div>
+
+                {/* When Dine-In is selected: Table Number numeric input & quick pills */}
+                {directOrderType === 'dine_in' && (
+                  <div className="flex flex-col gap-1.5 pt-0.5">
+                    <div className="flex items-center gap-2">
+                      <label className="text-[11px] font-black uppercase tracking-wider text-slate-500 whitespace-nowrap">
+                        Table #:
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="Enter Table # (e.g. 5)"
+                        value={directTableNum === 'Takeaway' || directTableNum === 'Counter' || directTableNum === '0' ? '' : directTableNum}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDirectTableNum(val);
+                          if (val) setSelectedTable(val);
+                        }}
+                        className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-black text-slate-900 outline-none focus:ring-2 focus:ring-brand-primary placeholder:font-normal placeholder:text-slate-400"
+                      />
+                    </div>
+
+                    {/* Quick Table Selection Pills 1 to 12 */}
+                    <div className="flex items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+                      <span className="text-[10px] font-bold text-slate-400 whitespace-nowrap mr-0.5">Quick:</span>
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((num) => {
+                        const isSelected = String(directTableNum) === String(num);
+                        return (
+                          <button
+                            key={num}
+                            type="button"
+                            onClick={() => {
+                              setDirectTableNum(String(num));
+                              setSelectedTable(String(num));
+                            }}
+                            className={`w-7 h-6 text-[11px] font-black rounded-md shrink-0 transition cursor-pointer flex items-center justify-center ${
+                              isSelected
+                                ? 'bg-orange-600 text-white shadow-2xs'
+                                : 'bg-white border border-slate-200 text-slate-700 hover:bg-orange-50 hover:border-orange-300'
+                            }`}
+                          >
+                            {num}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Bill Overview: Scrollable Itemized List */}
             <div className="flex-1 min-h-[140px] overflow-y-auto p-4 flex flex-col gap-3">
@@ -822,37 +1081,29 @@ export default function CashierDesktopView({
               ) : (
                 /* Direct POS Cart */
                 directCartList.length === 0 ? (
-                  <div className="my-auto text-center text-slate-400 text-xs py-12">
-                    Direct cart is empty. Click items in the menu to add.
+                  <div className="my-auto text-center text-slate-400 text-xs py-10 flex flex-col items-center gap-2">
+                    <ShoppingCart className="w-8 h-8 text-slate-300" />
+                    <p className="font-bold text-slate-600">Direct cart is empty</p>
+                    <p className="text-[11px] text-slate-400">
+                      {directOrderType === 'dine_in'
+                        ? `Click menu items in Center to add to Table #${directTableNum || '?'}`
+                        : 'Click menu items in Center to add to Counter order'}
+                    </p>
                   </div>
                 ) : (
                   <div className="flex flex-col gap-2">
-                    {/* Order Type Toggle */}
-                    <div className="flex bg-slate-100 p-1 rounded-xl mb-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDirectOrderType('takeaway');
-                          setDirectTableNum('Counter');
-                        }}
-                        className={`flex-1 py-1 text-xs font-bold rounded-lg transition ${
-                          directOrderType === 'takeaway' ? 'bg-white shadow-2xs text-orange-600' : 'text-slate-500'
-                        }`}
-                      >
-                        Takeaway
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDirectOrderType('dine_in');
-                          setDirectTableNum('1');
-                        }}
-                        className={`flex-1 py-1 text-xs font-bold rounded-lg transition ${
-                          directOrderType === 'dine_in' ? 'bg-white shadow-2xs text-orange-600' : 'text-slate-500'
-                        }`}
-                      >
-                        Dine In
-                      </button>
+                    {/* Destination Banner */}
+                    <div className="flex items-center justify-between text-xs text-slate-500 pb-2 border-b border-slate-100 shrink-0">
+                      <span className="font-extrabold text-slate-800 flex items-center gap-1.5">
+                        <span>Direct Cart</span>
+                        <span className="text-slate-400 font-normal">➔</span>
+                        <span className="text-orange-600 font-black">
+                          {directOrderType === 'dine_in' ? `Table #${directTableNum || '?'}` : 'Counter / Walk-in'}
+                        </span>
+                      </span>
+                      <span className="text-[11px] font-bold text-slate-400">
+                        {directCartList.reduce((sum, it) => sum + it.quantity, 0)} item(s)
+                      </span>
                     </div>
 
                     {directCartList.map(item => (
@@ -1059,22 +1310,52 @@ export default function CashierDesktopView({
                     })}
                   </div>
 
-                  {/* Settlement Primary Button */}
-                  <button
-                    type="button"
-                    onClick={handleSettleActiveCheck}
-                    disabled={(isTable ? (!activeGroup || currentBilling.grandTotal <= 0) : (directCartList.length === 0)) || isSubmitting}
-                    className="w-full mt-1 py-3 bg-brand-primary hover:bg-orange-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-sm rounded-xl transition shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
-                  >
-                    {isSubmitting ? (
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <>
-                        <Check className="w-4 h-4 stroke-[3]" />
-                        <span>Settle Bill ({Number(currentBilling.grandTotal).toFixed(2)} Br)</span>
-                      </>
-                    )}
-                  </button>
+                  {/* Settlement Action Buttons */}
+                  {activeCheckMode === 'direct' ? (
+                    <div className="grid grid-cols-2 gap-2 mt-1">
+                      <button
+                        type="button"
+                        onClick={handleSendToKitchen}
+                        disabled={directCartList.length === 0 || isSubmitting}
+                        className="py-3 px-3 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed text-slate-800 font-extrabold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 border border-slate-300"
+                        title="Send order to kitchen without immediate payment (Open Tab)"
+                      >
+                        <Utensils className="w-3.5 h-3.5 text-orange-600" />
+                        <span>Send to Kitchen</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSettleActiveCheck}
+                        disabled={directCartList.length === 0 || isSubmitting}
+                        className="py-3 px-3 bg-brand-primary hover:bg-orange-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-xs rounded-xl transition shadow-md flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
+                      >
+                        {isSubmitting ? (
+                          <RefreshCw className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <>
+                            <Check className="w-4 h-4 stroke-[3]" />
+                            <span>Settle & Pay</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleSettleActiveCheck}
+                      disabled={(!activeGroup || currentBilling.grandTotal <= 0) || isSubmitting}
+                      className="w-full mt-1 py-3 bg-brand-primary hover:bg-orange-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-sm rounded-xl transition shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                    >
+                      {isSubmitting ? (
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <>
+                          <Check className="w-4 h-4 stroke-[3]" />
+                          <span>Settle Bill ({Number(currentBilling.grandTotal).toFixed(2)} Br)</span>
+                        </>
+                      )}
+                    </button>
+                  )}
                 </>
               )}
             </div>
