@@ -92,6 +92,7 @@ export default function CashierDesktopView({
   const setDirectTableNum = setDirectTableNumber || setLocalDirectTableNum;
   const [tableSearchQuery, setTableSearchQuery] = useState('');
   const [selectedTender, setSelectedTender] = useState('cash'); // 'cash' | 'telebirr' | 'cbe'
+  const paymentMethod = selectedTender;
   const [desktopTip, setDesktopTip] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [expandedImage, setExpandedImage] = useState(null);
@@ -1524,6 +1525,23 @@ export default function CashierDesktopView({
                         );
                       })}
                     </div>
+
+                    {paymentMethod !== 'Cash' && paymentMethod !== 'cash' && (
+                      <div className="flex flex-col gap-2 mt-4 p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                        <label className="text-xs font-bold text-slate-700">Digital Payment Proof Mode:</label>
+                        <div className="flex gap-2">
+                          <button type="button" onClick={() => setRequireCashierProof(false)} className={`flex-1 py-2 px-2 text-xs font-bold border rounded-lg ${!requireCashierProof ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>📱 SMS at Register</button>
+                          <button type="button" onClick={() => setRequireCashierProof(true)} className={`flex-1 py-2 px-2 text-xs font-bold border rounded-lg ${requireCashierProof ? 'bg-orange-500 text-white border-orange-500' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>📸 Upload Proof</button>
+                        </div>
+                        
+                        {requireCashierProof && (
+                          <div className="flex flex-col gap-2 mt-2 pt-2 border-t border-slate-200">
+                            <input type="file" accept="image/*" capture="environment" onChange={(e) => setCashierProofFile(e.target.files[0])} className="text-xs file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-slate-200 file:text-slate-700 hover:file:bg-slate-300" />
+                            <input type="text" placeholder="Ref # (Optional)" value={cashierProofRef} onChange={(e) => setCashierProofRef(e.target.value)} className="w-full px-2 py-1.5 text-xs border rounded-lg" />
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </>
                 )}
               </div>
@@ -1531,99 +1549,6 @@ export default function CashierDesktopView({
 
             {/* Pinned Sticky Bottom Footer of Right Column */}
             <div className="shrink-0 pt-2 p-3 border-t border-slate-100 bg-white">
-              {/* Merchant Phone Presence Toggle & Proof Upload (When !isPendingVerification and selectedTender is NOT 'cash') */}
-              {!isPendingVerification && selectedTender !== 'cash' && (
-                <div className="mb-2.5 p-2 bg-slate-50 border border-slate-200 rounded-xl flex flex-col gap-2">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
-                    <span>Merchant Verification Mode</span>
-                    {requireCashierProof && cashierProofFile && (
-                      <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
-                        <Check className="w-3 h-3" /> Photo Attached
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Toggle Options */}
-                  <div className="grid grid-cols-2 gap-1 bg-slate-200/80 p-0.5 rounded-lg">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (setRequireCashierProof) setRequireCashierProof(false);
-                        if (setCashierProofFile) setCashierProofFile(null);
-                      }}
-                      className={`py-1.5 px-2 text-[11px] font-bold rounded-md transition cursor-pointer flex items-center justify-center gap-1 text-center leading-tight ${
-                        !requireCashierProof
-                          ? 'bg-white text-slate-900 shadow-2xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <span>📱 SMS Phone at Register (Direct)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (setRequireCashierProof) setRequireCashierProof(true);
-                      }}
-                      className={`py-1.5 px-2 text-[11px] font-bold rounded-md transition cursor-pointer flex items-center justify-center gap-1 text-center leading-tight ${
-                        requireCashierProof
-                          ? 'bg-white text-orange-600 shadow-2xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <span>📸 Capture Customer Screen</span>
-                    </button>
-                  </div>
-
-                  {/* Inline Upload Zone if requireCashierProof === true */}
-                  {requireCashierProof && (
-                    <div className="flex flex-col gap-1.5 pt-0.5">
-                      <div className="flex items-center gap-2">
-                        <label className="flex-1 py-2 px-3 bg-white border border-dashed border-orange-300 hover:border-orange-500 rounded-lg text-xs font-bold text-orange-700 flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition active:scale-95 truncate">
-                          <span>📷</span>
-                          <span className="truncate">
-                            {cashierProofFile ? cashierProofFile.name : 'Click to snap photo'}
-                          </span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            capture="environment"
-                            className="hidden"
-                            onChange={(e) => {
-                              if (setCashierProofFile) {
-                                setCashierProofFile(e.target.files?.[0] || null);
-                              }
-                            }}
-                          />
-                        </label>
-                        {cashierProofFile && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (setCashierProofFile) setCashierProofFile(null);
-                            }}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition cursor-pointer"
-                            title="Remove attached photo"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-
-                      <input
-                        type="text"
-                        placeholder="Ref # (Optional)"
-                        value={cashierProofRef || ''}
-                        onChange={(e) => {
-                          if (setCashierProofRef) {
-                            setCashierProofRef(e.target.value);
-                          }
-                        }}
-                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-primary"
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
 
               {isPendingVerification ? (
                 <div className="grid grid-cols-2 gap-2">
