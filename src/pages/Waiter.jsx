@@ -746,42 +746,48 @@ export default function Waiter() {
 
   return (
     <div className="min-h-screen bg-[#FFF5EC] flex flex-col font-sans pb-20">
-      <header className="bg-white border-b border-border-tint sticky top-0 z-30 shadow-sm">
-        <div className="p-4 flex items-center justify-between w-full md:max-w-5xl lg:max-w-7xl mx-auto">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-brand-primary rounded-full flex items-center justify-center text-white shadow-sm">
-              <Utensils className="w-5 h-5" />
+      <header className="h-12 px-3 border-b border-slate-200 bg-white flex justify-between items-center shrink-0 sticky top-0 z-30 shadow-xs">
+        <div className="flex items-center justify-between w-full md:max-w-5xl lg:max-w-7xl mx-auto">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 bg-brand-primary rounded-lg flex items-center justify-center text-white shrink-0 shadow-2xs">
+              <Utensils className="w-3.5 h-3.5" />
             </div>
-            <div>
-              <h1 className="text-lg font-extrabold text-text-dark leading-tight">{lang === 'am' ? 'አስተናጋጅ ፖስ' : 'Waiter POS'}</h1>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <div className="w-1.5 h-1.5 rounded-full bg-[#10B981]"></div>
-                <span className="text-xs font-bold text-text-muted">{lang === 'am' ? 'ሰራተኛ' : 'Staff'}: {staff?.name || ''}</span>
-              </div>
-            </div>
+            <span className="text-xs font-bold truncate text-slate-800">
+              {staff?.name || 'Waiter'}
+            </span>
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button 
               type="button"
               onClick={toggleSound}
               title={soundEnabled ? "Mute notification sounds" : "Enable notification sounds"}
-              className="p-2 rounded-xl border border-gray-200 hover:bg-gray-100 dark:border-neutral-700 dark:hover:bg-neutral-800 transition-colors flex items-center justify-center w-10 h-10"
+              className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition flex items-center justify-center text-slate-700 shadow-2xs cursor-pointer active:scale-95"
             >
               {soundEnabled ? (
-                <Volume2 className="w-5 h-5 text-emerald-600"/>
+                <Volume2 className="w-4 h-4 text-emerald-600"/>
               ) : (
-                <VolumeX className="w-5 h-5 text-gray-400"/>
+                <VolumeX className="w-4 h-4 text-slate-400"/>
               )}
             </button>
-            <button onClick={() => setLang(lang === 'en' ? 'am' : 'en')} className="px-3 h-10 bg-white border border-border-tint text-text-dark hover:bg-gray-50 rounded-xl font-bold text-sm shadow-sm flex items-center justify-center">
+            <button 
+              type="button"
+              onClick={() => setLang(lang === 'en' ? 'am' : 'en')} 
+              className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition flex items-center justify-center text-xs font-bold text-slate-700 shadow-2xs cursor-pointer active:scale-95"
+              title="Toggle Language"
+            >
               {lang === 'en' ? 'አማ' : 'EN'}
             </button>
-            <button onClick={() => {
-              sessionStorage.removeItem('current_waiter_staff');
-              setStaff(null);
-            }} className="w-10 h-10 bg-white border border-border-tint text-text-dark hover:bg-red-50 hover:text-red-600 hover:border-red-200 rounded-xl transition shadow-sm flex items-center justify-center">
-              <Lock className="w-4 h-4" />
+            <button 
+              type="button"
+              onClick={() => {
+                sessionStorage.removeItem('current_waiter_staff');
+                setStaff(null);
+              }} 
+              className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition flex items-center justify-center text-slate-700 shadow-2xs cursor-pointer active:scale-95"
+              title="Lock Terminal"
+            >
+              <Lock className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -1317,29 +1323,29 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
 
   return (
     <div className="flex flex-col pb-24 w-full md:max-w-5xl lg:max-w-7xl mx-auto">
-      <div className="px-4 pt-3 pb-2 flex items-center gap-2">
-        <input type="number" min="1" max={tableCount} placeholder="T#" value={tableNo} onChange={e => { const v = e.target.value; handleTableChange(v === '' ? '' : (!isNaN(parseInt(v)) && v >= 1 && v <= tableCount) ? String(parseInt(v)) : tableNo); }} className="w-16 h-12 text-center border border-border-tint rounded-xl font-bold text-sm focus:ring-2 focus:ring-brand-primary outline-none bg-white text-text-dark" />
-        <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide flex-1">
-          {tables.map(t => <button key={t} onClick={() => handleTableChange(t.toString())} className={`shrink-0 w-12 h-12 rounded-[14px] font-extrabold text-sm transition shadow-sm border ${tableNo === t.toString() ? 'bg-brand-primary text-white border-brand-primary' : 'bg-white text-text-dark border-border-tint hover:bg-gray-50'}`}>T{t}</button>)}
+      <div className="px-4 py-2 flex items-center gap-2">
+        <input type="number" min="1" max={tableCount} placeholder="T#" value={tableNo} onChange={e => { const v = e.target.value; handleTableChange(v === '' ? '' : (!isNaN(parseInt(v)) && v >= 1 && v <= tableCount) ? String(parseInt(v)) : tableNo); }} className="w-14 h-10 text-center border border-border-tint rounded-xl font-bold text-xs focus:ring-2 focus:ring-brand-primary outline-none bg-white text-text-dark shrink-0" />
+        <div className="flex gap-1.5 overflow-x-auto pb-1 flex-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+          {tables.map(t => <button key={t} onClick={() => handleTableChange(t.toString())} className={`shrink-0 w-10 h-10 rounded-xl font-extrabold text-xs transition shadow-2xs border ${tableNo === t.toString() ? 'bg-brand-primary text-white border-brand-primary' : 'bg-white text-text-dark border-border-tint hover:bg-gray-50'}`}>T{t}</button>)}
         </div>
       </div>
 
-      <div className="px-4 space-y-3 mb-4">
+      <div className="px-4 space-y-2 mb-2">
         <div className="relative flex items-center">
-          <Search className="w-5 h-5 absolute left-4 text-gray-400" />
+          <Search className="w-4 h-4 absolute left-3.5 text-gray-400" />
           <input
             type="text"
             placeholder={lang === 'am' ? 'ፈልግ...' : 'Search...'}
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            className="w-full pl-11 pr-4 py-3 bg-white border border-border-tint rounded-2xl focus:outline-none focus:ring-2 focus:ring-brand-primary shadow-sm text-text-dark text-sm font-bold"
+            className="w-full pl-9 pr-3 py-1.5 bg-white border border-border-tint rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-primary shadow-2xs text-text-dark text-sm font-bold"
           />
         </div>
 
-        <div className="flex gap-2 overflow-x-auto pb-2 pt-1 scrollbar-hide">
+        <div className="flex gap-1.5 overflow-x-auto pb-1 pt-0.5 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           <button
             onClick={() => setActiveCategory('all')}
-            className={`shrink-0 px-5 py-3 min-h-[44px] rounded-full font-bold text-sm transition ${activeCategory === 'all' ? 'bg-brand-primary text-white shadow-md' : 'bg-white text-text-muted border border-border-tint'}`}
+            className={`shrink-0 px-3.5 py-1.5 rounded-full font-bold text-xs transition cursor-pointer ${activeCategory === 'all' ? 'bg-brand-primary text-white shadow-2xs' : 'bg-white text-text-muted border border-border-tint'}`}
           >
             {lang === 'am' ? 'ሁሉም' : 'All'}
           </button>
@@ -1347,7 +1353,7 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
             <button
               key={cat.id}
               onClick={() => setActiveCategory(cat.id)}
-              className={`shrink-0 px-5 py-3 min-h-[44px] rounded-full font-bold text-sm transition ${activeCategory === cat.id ? 'bg-brand-primary text-white shadow-md' : 'bg-white text-text-muted border border-border-tint'}`}
+              className={`shrink-0 px-3.5 py-1.5 rounded-full font-bold text-xs transition cursor-pointer ${activeCategory === cat.id ? 'bg-brand-primary text-white shadow-2xs' : 'bg-white text-text-muted border border-border-tint'}`}
             >
               {lang === 'am' && cat.name_am ? cat.name_am : cat.name_en}
             </button>
