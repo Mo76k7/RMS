@@ -418,7 +418,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     return true;
   };
 
-  const handleSettleTable = async (tableNo, method, overrideStaff = null) => {
+  const handleSettleTable = async (tableNo, method, overrideStaff = null, overrideTip = null) => {
     if (isSettling) return;
     setIsSettling(true);
     try {
@@ -436,8 +436,11 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     const currentStaff = overrideStaff || staff;
 
     const targetOrders = unpaidOrders.filter(o => String(o.table_number) === String(tableNo));
-    const effectiveTip = selectedTableTip !== '' && selectedTableTip !== null && selectedTableTip !== undefined
-      ? Number(selectedTableTip)
+    const tipSource = (overrideTip !== null && overrideTip !== undefined && overrideTip !== '')
+      ? overrideTip
+      : selectedTableTip;
+    const effectiveTip = tipSource !== '' && tipSource !== null && tipSource !== undefined
+      ? Number(tipSource)
       : undefined;
 
     const billing = calculateBatchTotals({
@@ -476,6 +479,17 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
 
     if (data.fully_settled) {
       alert(`Table ${tableNo} fully paid and settled!`);
+      // Update tip on the primary order for waiter tip tracking and reports
+      if (finalTip > 0 && targetOrders.length > 0) {
+        await supabase
+          .from('orders')
+          .update({
+            tip: finalTip,
+            tip_amount: finalTip
+          })
+          .eq('id', targetOrders[0].id)
+          .eq('restaurant_id', restaurant.id);
+      }
       // Resolve any pending table calls for this table
       await supabase
         .from('table_calls')

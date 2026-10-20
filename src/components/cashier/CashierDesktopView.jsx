@@ -85,11 +85,17 @@ export default function CashierDesktopView({
   const setDirectTableNum = setDirectTableNumber || setLocalDirectTableNum;
   const [tableSearchQuery, setTableSearchQuery] = useState('');
   const [selectedTender, setSelectedTender] = useState('cash'); // 'cash' | 'telebirr' | 'cbe'
+  const [desktopTip, setDesktopTip] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [expandedImage, setExpandedImage] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
   const menuButtonRef = useRef(null);
+
+  // Reset desktop tip whenever selectedTable changes or check mode changes
+  useEffect(() => {
+    setDesktopTip('');
+  }, [selectedTable, activeCheckMode]);
 
   // Close dropdown on outside click or Escape key
   useEffect(() => {
@@ -201,36 +207,42 @@ export default function CashierDesktopView({
   const activeTableBilling = useMemo(() => {
     if (!activeGroup) return null;
     const ordersList = activeGroup.rows || activeGroup.orders || (activeGroup.syntheticOrder ? [activeGroup.syntheticOrder] : null);
+    const resolvedTipAmount = !isPendingVerification ? (Number(desktopTip) || 0) : undefined;
     if (ordersList && ordersList.length > 0) {
       return calculateBatchTotals({
         orders: ordersList,
-        restaurant
+        restaurant,
+        tipAmount: resolvedTipAmount
       });
     }
     if (activeGroup.items && activeGroup.items.length > 0) {
       return calculateOrderTotals({
         items: activeGroup.items,
-        restaurant
+        restaurant,
+        tipAmount: resolvedTipAmount !== undefined ? resolvedTipAmount : Number(activeGroup.tip_amount || 0)
       });
     }
+    const tipVal = resolvedTipAmount !== undefined ? resolvedTipAmount : Number(activeGroup.tip_amount || 0);
+    const base = Number(activeGroup.base_payable || activeGroup.total_amount || 0);
     return {
       subtotal: Number(activeGroup.subtotal || 0),
       serviceCharge: Number(activeGroup.service_charge || 0),
       vat: Number(activeGroup.tax_amount || 0),
-      tip: Number(activeGroup.tip_amount || 0),
-      grandTotal: Number(activeGroup.total_amount || 0),
-      basePayable: Number(activeGroup.base_payable || activeGroup.total_amount || 0)
+      tip: tipVal,
+      grandTotal: base + tipVal,
+      basePayable: base
     };
-  }, [activeGroup, restaurant]);
+  }, [activeGroup, restaurant, desktopTip, isPendingVerification]);
 
   // Calculate Direct Cart totals via billing.js
   const directCartList = useMemo(() => Object.values(directCart), [directCart]);
   const directBilling = useMemo(() => {
     return calculateOrderTotals({
       items: directCartList,
-      restaurant
+      restaurant,
+      tipAmount: Number(desktopTip) || 0
     });
-  }, [directCartList, restaurant]);
+  }, [directCartList, restaurant, desktopTip]);
 
   const currentBilling = useMemo(() => {
     if (isTable) {
@@ -318,6 +330,7 @@ export default function CashierDesktopView({
       }
 
       setDirectCart({});
+      setDesktopTip('');
       setSelectedTable(finalTableNo);
       setActiveCheckMode('table');
       alert(lang === 'am' ? `ትዕዛዝ ወደ ማእድ ቤት ተልኳል (ጠረጴዛ #${finalTableNo})!` : `Order sent to kitchen (Table #${finalTableNo} - Open Tab)!`);
@@ -343,7 +356,9 @@ export default function CashierDesktopView({
         if (selectedVerifyGroup) {
           await onVerifyTable(selectedTable, true, selectedVerifyGroup.syntheticOrder);
         } else {
-          await onSettleTable(selectedTable, selectedTender);
+          const tipNum = Number(desktopTip) || 0;
+          await onSettleTable(selectedTable, selectedTender, null, tipNum);
+          setDesktopTip('');
         }
       } finally {
         setIsSubmitting(false);
@@ -367,6 +382,8 @@ export default function CashierDesktopView({
         ? 'Takeaway'
         : (String(directTableNum || '').trim() || '1');
 
+      const tipNum = Number(desktopTip) || 0;
+
       setIsSubmitting(true);
       try {
         const orderPayload = {
@@ -379,6 +396,8 @@ export default function CashierDesktopView({
           waiter_name: staff?.name ? `Cashier (${staff.name})` : 'Direct Cashier',
           cashier_name: staff?.name || 'Cashier',
           shift_id: activeShift?.id || null,
+          tip: tipNum,
+          tip_amount: tipNum,
           subtotal: directBilling.subtotal,
           tax_amount: directBilling.vat,
           service_charge: directBilling.serviceCharge,
@@ -410,6 +429,7 @@ export default function CashierDesktopView({
         }
 
         setDirectCart({});
+        setDesktopTip('');
         alert(lang === 'am' ? 'ትዕዛዝ ተከፍሎ ተመዝግቧል!' : 'Direct order settled successfully!');
       } catch (err) {
         console.error('Error settling direct order:', err);
@@ -1310,7 +1330,55 @@ export default function CashierDesktopView({
                 {Number(currentBilling.tip) > 0 && (
                   <div className="flex justify-between text-xs text-slate-500">
                     <span>Tip:</span>
-                    <span className="font-semibold text-slate-700">{Number(currentBilling.tip).toFixed(2)} Br</span>
+                    <span className="font-semibold text-slate-700">+{Number(currentBilling.tip).toFixed(2)} Br</span>
+                  </div>
+                )}
+
+                {/* Compact Tip Selector Row (Only when !isPendingVerification) */}
+                {!isPendingVerification && (
+                  <div className="flex items-center justify-between gap-1.5 py-1">
+                    <span className="text-xs font-bold text-slate-600 shrink-0">Add Tip:</span>
+                    <div className="flex items-center gap-1 min-w-0">
+                      {[0, 20, 50, 100].map((amt) => {
+                        const activeVal = Number(desktopTip) || 0;
+                        const isSelected = amt === 0
+                          ? activeVal === 0
+                          : activeVal === amt;
+                        return (
+                          <button
+                            key={amt}
+                            type="button"
+                            onClick={() => setDesktopTip(amt === 0 ? '' : String(amt))}
+                            className={`px-2 py-1 text-xs font-bold rounded-lg transition cursor-pointer border ${
+                              isSelected
+                                ? 'bg-brand-primary text-white border-brand-primary shadow-2xs'
+                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            {amt === 0 ? '0' : `+${amt}`}
+                          </button>
+                        );
+                      })}
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        placeholder="Custom Br"
+                        value={Number(desktopTip) || 0 ? desktopTip : ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '') {
+                            setDesktopTip('');
+                          } else {
+                            const num = parseFloat(val);
+                            if (!isNaN(num) && num >= 0) {
+                              setDesktopTip(val);
+                            }
+                          }
+                        }}
+                        className="w-20 px-2 py-1 text-xs font-bold text-right border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-brand-primary"
+                      />
+                    </div>
                   </div>
                 )}
 
@@ -1492,7 +1560,7 @@ export default function CashierDesktopView({
                     ) : (
                       <>
                         <Check className="w-4 h-4 stroke-[3]" />
-                        <span>Settle & Pay</span>
+                        <span>Settle & Pay ({Number(currentBilling.grandTotal).toFixed(2)} Br)</span>
                       </>
                     )}
                   </button>
