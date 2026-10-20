@@ -131,6 +131,11 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   const [proofUrlInput, setProofUrlInput] = useState('');
   const [selectedTableTip, setSelectedTableTip] = useState('');
 
+  // Digital Proof Upload (Merchant Phone Modes)
+  const [cashierProofFile, setCashierProofFile] = useState(null);
+  const [cashierProofRef, setCashierProofRef] = useState('');
+  const [requireCashierProof, setRequireCashierProof] = useState(false);
+
   // Receipt printing
   const [receiptOrder, setReceiptOrder] = useState(null);
   const [isReprint, setIsReprint] = useState(false);
@@ -438,6 +443,26 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     setIsSettling(true);
     try {
       const finalPaymentMethod = (method || 'cash').trim().toLowerCase();
+
+      let uploadedUrl = null;
+      if (cashierProofFile) {
+        try {
+          const fileExt = cashierProofFile.name.split('.').pop();
+          const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
+          const { data: uploadData, error: uploadError } = await supabase.storage
+            .from('receipts')
+            .upload(`cashier-proofs/${fileName}`, cashierProofFile);
+          if (!uploadError && uploadData) {
+            const { data: publicUrlData } = supabase.storage.from('receipts').getPublicUrl(uploadData.path);
+            uploadedUrl = publicUrlData.publicUrl;
+          } else if (uploadError) {
+            console.warn('Cashier proof upload error:', uploadError);
+          }
+        } catch (uploadErr) {
+          console.error('Failed to upload cashier proof:', uploadErr);
+        }
+      }
+
       const updatePayload = {
         status: 'completed',
         payment_status: 'paid',
@@ -467,14 +492,17 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     const effectiveAmount = paymentAmountInput ? Number(paymentAmountInput) : billing.grandTotal;
     const finalTip = effectiveTip !== undefined ? effectiveTip : billing.tip;
 
+    const effectiveTxRef = (cashierProofRef && cashierProofRef.trim()) || transactionReferenceInput || null;
+    const effectiveProofUrl = uploadedUrl || proofUrlInput || null;
+
     const { data, error } = await supabase.rpc('record_table_payment', {
       p_restaurant_id: restaurant.id,
       p_table_number: String(tableNo),
       p_amount: effectiveAmount,
       p_tip_amount: finalTip,
       p_payment_method: finalPaymentMethod,
-      p_transaction_reference: transactionReferenceInput || null,
-      p_proof_url: proofUrlInput || null,
+      p_transaction_reference: effectiveTxRef,
+      p_proof_url: effectiveProofUrl,
       p_settled_by_name: currentStaff?.name || 'Cashier',
       p_staff_pin: null,
       p_shift_id: activeShift?.id || null
@@ -505,6 +533,24 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           .eq('id', targetOrders[0].id)
           .eq('restaurant_id', restaurant.id);
       }
+
+      // Attach receipt_url and transaction_ref to settled orders if provided
+      const proofUpdates = {};
+      if (effectiveProofUrl) {
+        proofUpdates.receipt_url = effectiveProofUrl;
+      }
+      if (effectiveTxRef) {
+        proofUpdates.transaction_ref = effectiveTxRef;
+        proofUpdates.payment_reference = effectiveTxRef;
+      }
+      if (Object.keys(proofUpdates).length > 0 && targetOrders.length > 0) {
+        await supabase
+          .from('orders')
+          .update(proofUpdates)
+          .in('id', targetOrders.map(o => o.id))
+          .eq('restaurant_id', restaurant.id);
+      }
+
       // Resolve any pending table calls for this table
       await supabase
         .from('table_calls')
@@ -526,6 +572,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           tip_amount: finalTip,
           total_amount: billing.grandTotal,
           payment_method: method,
+          payment_reference: effectiveTxRef,
+          receipt_url: effectiveProofUrl,
           cashier_name: staff.name,
           shift_id: activeShift?.id || null,
           created_at: targetOrders[0].created_at
@@ -544,6 +592,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       setTransactionReferenceInput('');
       setProofUrlInput('');
       setSelectedTableTip('');
+      setCashierProofFile(null);
+      setCashierProofRef('');
     }
   };
 
@@ -1099,6 +1149,12 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           onVoidOrder={handleVoidOrderClick}
           onClearHistory={() => setShowClearConfirmModal(true)}
           lastClosedShift={lastClosedShift}
+          requireCashierProof={requireCashierProof}
+          setRequireCashierProof={setRequireCashierProof}
+          cashierProofFile={cashierProofFile}
+          setCashierProofFile={setCashierProofFile}
+          cashierProofRef={cashierProofRef}
+          setCashierProofRef={setCashierProofRef}
         />
       ) : (
         <>
