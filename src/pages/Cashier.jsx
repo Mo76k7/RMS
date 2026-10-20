@@ -8,7 +8,7 @@ import {
   Landmark, Lock, Receipt, Smartphone, Check, 
   Plus, Minus, MessageSquare, PlusCircle, ZoomIn, Copy,
   Upload, Utensils, CheckCircle, Volume2, VolumeX,
-  AlertTriangle, DollarSign, Key, RefreshCw, Trash2, Monitor
+  AlertTriangle, DollarSign, Key, RefreshCw, Trash2, Monitor, Menu
 } from 'lucide-react';
 import StaffPinAuth from '../components/StaffPinAuth';
 import CashierDesktopView from '../components/cashier/CashierDesktopView';
@@ -145,9 +145,24 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   const [autoPrint, setAutoPrint] = useState(() => localStorage.getItem('cashier_auto_print') === 'true');
   const [showShiftModal, setShowShiftModal] = useState(false);
 
+  // Mobile single-row header menu state
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const mobileMenuRef = useRef(null);
 
-
-  // Session Inactivity Auto-Lock removed
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleClickOutside = (e) => {
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(e.target)) {
+        setMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+    };
+  }, [mobileMenuOpen]);
 
   // ── Formal Shift Session Management ──
   const [activeShift, setActiveShift] = useState(null);
@@ -1088,93 +1103,109 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
       ) : (
         <>
       {!embedded && (
-        <header className="bg-white border-b border-border-tint sticky top-0 z-30 shadow-sm w-full max-w-full overflow-x-hidden">
-          <div className="w-full max-w-full overflow-x-hidden flex-wrap gap-2 px-3 py-2.5 flex items-center justify-between md:max-w-5xl lg:max-w-7xl mx-auto">
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 bg-brand-primary rounded-full flex items-center justify-center text-white shadow-sm shrink-0">
-              <Calculator className="w-4 h-4 sm:w-5 sm:h-5" />
+        <header className="h-12 px-3 border-b border-slate-200 bg-white flex justify-between items-center shrink-0 sticky top-0 z-30 shadow-xs">
+          {/* Left: Compact orange icon + Staff: {activeStaff?.name} */}
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 bg-brand-primary rounded-lg flex items-center justify-center text-white shrink-0 shadow-2xs">
+              <Calculator className="w-3.5 h-3.5" />
             </div>
-            <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-extrabold text-text-dark leading-tight truncate">{lang === 'am' ? 'ገንዘብ ተቀባይ' : 'Cashier Terminal'}</h1>
-              <div className="flex items-center gap-1.5 mt-0.5 truncate">
-                <div className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0"></div>
-                <span className="text-[11px] sm:text-xs font-bold text-text-muted truncate">{lang === 'am' ? 'ሰራተኛ' : 'Staff'}: {staff.name}</span>
-              </div>
-            </div>
+            <span className="text-xs font-bold truncate text-slate-800">
+              Staff: {staff?.name || 'Cashier'}
+            </span>
           </div>
-          <div className="flex gap-1.5 sm:gap-2 items-center flex-wrap shrink-0">
-            {/* High-visibility Desktop/Mobile Layout Switcher */}
+
+          {/* Right: Flex gap-1.5 */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* 1. Desktop Switcher: Compact icon button (🖥️) */}
             <button
               type="button"
-              onClick={() => toggleLayoutMode(layoutMode === 'desktop' ? 'mobile' : 'desktop')}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-all shrink-0 cursor-pointer shadow-sm"
-              title="Switch between Desktop and Mobile POS View"
+              onClick={() => toggleLayoutMode('desktop')}
+              className="p-1.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-2xs cursor-pointer active:scale-95"
+              title="Switch to Desktop View"
             >
-              <span>{layoutMode === 'desktop' ? '📱 Mobile View' : '🖥️ Desktop View'}</span>
+              <span>🖥️</span>
             </button>
 
-            {/* Shift Session Quick Toggle */}
-            {activeShift ? (
-              <button
-                type="button"
-                onClick={() => setShowEndShiftModal(true)}
-                className="p-2 sm:px-3 sm:py-2.5 h-9 sm:h-10 bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100 rounded-xl font-bold text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer"
-                title={lang === 'am' ? 'የፈረቃ ክፍለ ጊዜ ጨርስ' : 'Active shift · Click to end shift'}
-              >
-                <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
-                <span className="hidden sm:inline">{lang === 'am' ? 'ፈረቃ' : 'Shift'}:</span>
-                <span className="font-extrabold text-amber-800">{activeShift.starting_cash || 0} Br</span>
-                <span className="text-[11px] text-amber-700 font-bold ml-0.5">· {lang === 'am' ? 'ዝጋ' : 'End'}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowOpenShiftModal(true)}
-                className="p-2 sm:px-3 sm:py-2.5 h-9 sm:h-10 bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 rounded-xl font-bold text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer"
-                title={lang === 'am' ? 'ፈረቃ ክፈት' : 'Open new cashier shift'}
-              >
-                <div className="w-2 h-2 rounded-full bg-rose-500"></div>
-                <span>{lang === 'am' ? 'ፈረቃ ክፈት' : 'Open Shift'}</span>
-              </button>
-            )}
-
-            {/* Auto-print Quick Toggle */}
+            {/* 2. Shift Pill: 🟢 {shiftFloat} Br */}
             <button
               type="button"
-              onClick={toggleAutoPrint}
-              className={`p-2 sm:px-3 sm:py-2.5 h-9 sm:h-10 border rounded-xl font-bold text-xs transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer ${
-                autoPrint 
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100' 
-                  : 'bg-gray-50 text-gray-500 border-border-tint hover:bg-gray-100'
-              }`}
-              title={lang === 'am' ? 'ከክፍያ በኋላ ደረሰኝ በራሱ ይትመተም' : 'Auto-Print receipt after settlement'}
+              onClick={() => activeShift ? setShowEndShiftModal(true) : setShowOpenShiftModal(true)}
+              className="text-xs px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg font-bold text-slate-800 transition flex items-center gap-1 shadow-2xs cursor-pointer active:scale-95"
+              title={activeShift ? (lang === 'am' ? 'ፈረቃ ዝጋ' : 'Active shift · Click to end') : (lang === 'am' ? 'ፈረቃ ክፈት' : 'Open Shift')}
             >
-              <Printer className="w-4 h-4" />
-              <span className="hidden sm:inline">
-                {autoPrint 
-                  ? (lang === 'am' ? 'ራስ-ሰር ደረሰኝ: በርቷል' : 'Auto-Print: ON') 
-                  : (lang === 'am' ? 'ራስ-ሰር ደረሰኝ: ጠፍቷል' : 'Auto-Print: OFF')}
-              </span>
+              <span>{activeShift ? '🟢' : '🔴'}</span>
+              <span>{activeShift?.starting_cash || 0} Br</span>
             </button>
-            <button 
-              type="button"
-              onClick={toggleSound}
-              title={soundEnabled ? "Mute notification sounds" : "Enable notification sounds"}
-              className="p-2 sm:p-2.5 rounded-xl border border-gray-200 hover:bg-gray-100 dark:border-neutral-700 dark:hover:bg-neutral-800 transition-colors flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 shrink-0"
-            >
-              {soundEnabled ? (
-                <Volume2 className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600"/>
-              ) : (
-                <VolumeX className="w-4 h-4 sm:w-5 sm:h-5 text-gray-400"/>
+
+            {/* 3. Dropdown Menu (☰) */}
+            <div className="relative" ref={mobileMenuRef}>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(prev => !prev)}
+                className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-bold transition flex items-center justify-center shadow-2xs cursor-pointer active:scale-95"
+                title="Options Menu"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
+              {mobileMenuOpen && (
+                <div className="absolute right-0 top-full mt-1.5 w-48 bg-white border border-slate-200 rounded-2xl shadow-xl py-1.5 z-50 flex flex-col gap-0.5 animate-in fade-in zoom-in-95 duration-100">
+                  {/* Auto-Print */}
+                  <button
+                    type="button"
+                    onClick={() => { toggleAutoPrint(); setMobileMenuOpen(false); }}
+                    className="w-full px-3 py-2 text-left text-xs font-bold flex items-center gap-2 hover:bg-slate-50 transition text-slate-700 cursor-pointer"
+                  >
+                    <Printer className="w-4 h-4 text-slate-500" />
+                    <span className="flex-1">{lang === 'am' ? 'ራስ-ሰር ደረሰኝ' : 'Auto-Print'}</span>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-black uppercase ${autoPrint ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>
+                      {autoPrint ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+
+                  {/* Sound */}
+                  <button
+                    type="button"
+                    onClick={() => { toggleSound(); setMobileMenuOpen(false); }}
+                    className="w-full px-3 py-2 text-left text-xs font-bold flex items-center gap-2 hover:bg-slate-50 transition text-slate-700 cursor-pointer"
+                  >
+                    {soundEnabled ? <Volume2 className="w-4 h-4 text-emerald-600" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
+                    <span className="flex-1">{lang === 'am' ? 'ድምጽ' : 'Sound'}</span>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-black uppercase ${soundEnabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>
+                      {soundEnabled ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+
+                  {/* Language */}
+                  <button
+                    type="button"
+                    onClick={() => { setLang(lang === 'en' ? 'am' : 'en'); setMobileMenuOpen(false); }}
+                    className="w-full px-3 py-2 text-left text-xs font-bold flex items-center gap-2 hover:bg-slate-50 transition text-slate-700 cursor-pointer"
+                  >
+                    <span className="w-4 text-center text-xs font-black">🌐</span>
+                    <span className="flex-1">{lang === 'am' ? 'ቋንቋ (Language)' : 'Language'}</span>
+                    <span className="text-[11px] font-black px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded-md">
+                      {lang === 'en' ? 'አማ' : 'EN'}
+                    </span>
+                  </button>
+
+                  <div className="my-1 border-t border-slate-100" />
+
+                  {/* Lock */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      sessionStorage.removeItem('current_cashier_staff');
+                      setStaff(null);
+                    }}
+                    className="w-full px-3 py-2 text-left text-xs font-bold flex items-center gap-2 hover:bg-rose-50 transition text-rose-600 cursor-pointer"
+                  >
+                    <Lock className="w-4 h-4 text-rose-500" />
+                    <span>{lang === 'am' ? 'ቆልፍ' : 'Lock Terminal'}</span>
+                  </button>
+                </div>
               )}
-            </button>
-            <button onClick={() => setLang(lang === 'en' ? 'am' : 'en')} className="p-2 sm:px-3 sm:py-2.5 h-9 sm:h-10 bg-white border border-border-tint text-text-dark hover:bg-gray-50 rounded-xl font-bold text-xs sm:text-sm transition shadow-sm flex items-center justify-center shrink-0">
-              {lang === 'en' ? 'አማ' : 'EN'}
-            </button>
-            <button onClick={() => { sessionStorage.removeItem('current_cashier_staff'); setStaff(null); }} className="w-9 h-9 sm:w-10 sm:h-10 p-2 sm:p-2.5 bg-white border border-border-tint text-text-dark hover:bg-red-50 hover:text-red-600 hover:border-red-200 rounded-xl transition shadow-sm flex items-center justify-center shrink-0">
-              <Lock className="w-4 h-4" />
-            </button>
-          </div>
+            </div>
           </div>
         </header>
       )}
@@ -2659,6 +2690,7 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [lastSettledOrder, setLastSettledOrder] = useState(null);
+  const [isCartModalOpen, setIsCartModalOpen] = useState(false);
 
   // Auto-clear / restore table number when order type changes
   useEffect(() => {
@@ -2693,7 +2725,17 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
     });
   };
 
+  const removeItem = (itemId) => {
+    setCart(prev => {
+      const updated = { ...prev };
+      delete updated[itemId];
+      return updated;
+    });
+  };
+
   const cartList = Object.values(cart);
+  const totalItemCount = cartList.reduce((sum, item) => sum + item.quantity, 0);
+
   const directBilling = calculateOrderTotals({
     items: cartList,
     restaurant
@@ -2711,16 +2753,16 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
   const handleRecordOrder = async () => {
     if (!restaurant?.id) {
       alert(lang === 'am' ? 'የሬስቶራንት መረጃ አልተገኘም' : 'Restaurant information missing');
-      return;
+      return false;
     }
     if (cartList.length === 0) {
       alert(lang === 'am' ? 'ቢያንስ አንድ ምግብ ይምረጡ' : 'Please add at least one menu item.');
-      return;
+      return false;
     }
 
     if (orderType === 'dine_in' && !tableNumber.trim()) {
       alert(lang === 'am' ? 'እባክዎ የጠረጴዛ ቁጥር ያስገቡ' : 'Please enter a Table Number for Dine-In.');
-      return;
+      return false;
     }
 
     setSubmitting(true);
@@ -2774,6 +2816,7 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
 
       if (error) {
         alert(`Failed to save order: ${error.message}`);
+        return false;
       } else {
         if (paymentStatus === 'paid') {
           setLastSettledOrder(insertedOrder);
@@ -2793,10 +2836,12 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
         setReceiptFile(null);
         setReceiptPreview(null);
         setTableNumber(orderType === 'dine_in' ? '' : 'Counter');
+        return true;
       }
     } catch (err) {
       console.error('Direct order submission error:', err);
       alert('Error submitting order: ' + err.message);
+      return false;
     } finally {
       setSubmitting(false);
     }
@@ -2810,107 +2855,66 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
   });
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 max-w-7xl mx-auto p-4 font-sans pb-24">
-      <div className="lg:col-span-2 space-y-4">
-        <div className="bg-white p-4 rounded-2xl border border-border-tint shadow-sm flex flex-col sm:flex-row gap-3 items-center justify-between">
-          <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-gray-400" />
-            <input
-              type="text"
-              placeholder={lang === 'am' ? 'ፈልግ...' : 'Search food & drinks...'}
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-brand-primary"
-            />
-          </div>
-          <div className="flex gap-2 overflow-x-auto w-full sm:w-auto scrollbar-hide [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+    <div className="flex flex-col min-h-[calc(100vh-120px)] relative font-sans">
+      {/* ── Search & Categories Filter Bar ── */}
+      <div className="bg-white p-3 border-b border-border-tint space-y-2.5 shrink-0">
+        <div className="relative w-full">
+          <Search className="w-4 h-4 absolute left-3.5 top-3 text-gray-400" />
+          <input
+            type="text"
+            placeholder={lang === 'am' ? 'ፈልግ...' : 'Search food & drinks...'}
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-brand-primary"
+          />
+        </div>
+        <div className="flex gap-1.5 overflow-x-auto w-full scrollbar-hide [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+          <button
+            type="button"
+            onClick={() => setSelectedCat('all')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+              selectedCat === 'all' ? 'bg-brand-primary text-white shadow-xs' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+            }`}
+          >
+            {lang === 'am' ? 'ሁሉም' : 'All'}
+          </button>
+          {categories.map(cat => (
             <button
+              key={cat.id}
               type="button"
-              onClick={() => setSelectedCat('all')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition ${
-                selectedCat === 'all' ? 'bg-brand-primary text-white shadow-sm' : 'bg-gray-50 text-gray-600 border border-gray-200'
+              onClick={() => setSelectedCat(cat.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                selectedCat === cat.id ? 'bg-brand-primary text-white shadow-xs' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
               }`}
             >
-              {lang === 'am' ? 'ሁሉም' : 'All'}
+              {lang === 'am' && cat.name_am ? cat.name_am : cat.name_en}
             </button>
-            {categories.map(cat => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setSelectedCat(cat.id)}
-                className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition ${
-                  selectedCat === cat.id ? 'bg-brand-primary text-white shadow-sm' : 'bg-gray-50 text-gray-600 border border-gray-200'
-                }`}
-              >
-                {lang === 'am' && cat.name_am ? cat.name_am : cat.name_en}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {filteredItems.map(item => {
-            const qty = cart[item.id]?.quantity || 0;
-            const itemName = lang === 'am' && item.name_am ? item.name_am : item.name_en;
-            return (
-              <div key={item.id} className="bg-white p-3.5 rounded-2xl border border-border-tint shadow-sm flex flex-col justify-between hover:border-orange-200 transition">
-                <div>
-                  <h4 className="font-bold text-xs text-gray-900 line-clamp-1">{itemName}</h4>
-                  <p className="font-extrabold text-xs text-brand-primary mt-1">{Number(item.price).toLocaleString()} Br</p>
-                </div>
-                <div className="mt-4 flex justify-between items-center">
-                  <span className="text-[10px] font-bold text-gray-400">{qty > 0 ? `${qty} in cart` : ''}</span>
-                  {qty === 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => updateQuantity(item, 1)}
-                      className="w-7 h-7 bg-gray-100 hover:bg-brand-primary hover:text-white text-gray-700 rounded-lg flex items-center justify-center transition"
-                    >
-                      <Plus className="w-4 h-4" />
-                    </button>
-                  ) : (
-                    <div className="flex items-center gap-1.5 bg-orange-50 px-1.5 py-0.5 rounded-lg border border-orange-200">
-                      <button type="button" onClick={() => updateQuantity(item, -1)} className="text-brand-primary"><Minus className="w-3 h-3" /></button>
-                      <span className="text-xs font-black w-4 text-center">{qty}</span>
-                      <button type="button" onClick={() => updateQuantity(item, 1)} className="text-brand-primary"><Plus className="w-3 h-3" /></button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+          ))}
         </div>
       </div>
 
-      <div className="bg-white p-5 rounded-3xl border border-border-tint shadow-sm space-y-4 h-fit sticky top-4">
-        <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-          <h3 className="font-extrabold text-sm text-gray-900">{lang === 'am' ? 'ቀጥታ ካሽየር ግቤት' : 'Direct Cashier POS'}</h3>
-          <span className="text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-lg font-bold">{lang === 'am' ? 'ፈጣን ትዕዛዝ' : 'Quick Order'}</span>
-        </div>
-
-        {/* Last Settled Order On-Demand Print Action */}
+      {/* ── Menu Grid: Full scrollable area ── */}
+      <div className="flex-1 overflow-y-auto p-3 pb-28">
+        {/* Last Settled Order On-Demand Print Banner */}
         {lastSettledOrder && (
-          <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-2xl flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs text-emerald-900 font-bold">
+          <div className="mb-3 bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl flex items-center justify-between gap-2 shadow-2xs">
+            <div className="flex items-center gap-2 text-xs text-emerald-900 font-bold truncate">
               <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
-              <div>
-                <span>{lang === 'am' ? 'የመጨረሻ ትዕዛዝ' : 'Order Saved'}</span>
-                <span className="text-emerald-700 font-semibold ml-1">({Number(lastSettledOrder.total_amount || 0).toFixed(2)} Br)</span>
-              </div>
+              <span className="truncate">{lang === 'am' ? 'የመጨረሻ ትዕዛዝ' : 'Order Saved'} ({Number(lastSettledOrder.total_amount || 0).toFixed(2)} Br)</span>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => onPrintReceipt ? onPrintReceipt(lastSettledOrder) : (onSettle && onSettle(lastSettledOrder))}
-                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition active:scale-95"
+                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-2xs transition cursor-pointer active:scale-95"
               >
                 <Printer className="w-3.5 h-3.5" />
-                <span>{lang === 'am' ? 'ደረሰኝ አትም' : 'Print Receipt'}</span>
+                <span>{lang === 'am' ? 'ደረሰኝ አትም' : 'Print'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setLastSettledOrder(null)}
-                className="w-6 h-6 rounded-full hover:bg-emerald-200/50 flex items-center justify-center text-emerald-700 text-xs font-bold"
+                className="w-5 h-5 rounded-full hover:bg-emerald-200/50 flex items-center justify-center text-emerald-700 text-xs font-bold cursor-pointer"
               >
                 ×
               </button>
@@ -2918,272 +2922,268 @@ function CashierDirectOrder({ restaurant, cashierStaff, lang, onSettle, autoPrin
           </div>
         )}
 
-        {/* 1. Order Type Toggles */}
-        <div>
-          <label className="text-[10px] font-bold uppercase text-gray-500 block mb-1.5">
-            {lang === 'am' ? 'የትዕዛዝ ዓይነት' : 'Order Type'}
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setOrderType('takeaway');
-                setTableNumber('Counter');
-              }}
-              className={`py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 border transition active:scale-98 ${
-                orderType === 'takeaway'
-                  ? 'bg-orange-600 text-white border-orange-600 shadow-xs'
-                  : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
-              }`}
-            >
-              <span>🛍️</span>
-              <span>{lang === 'am' ? 'ለመውሰድ / ቆጣሪ' : 'Takeaway / Counter'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setOrderType('dine_in');
-                setTableNumber('');
-              }}
-              className={`py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 border transition active:scale-98 ${
-                orderType === 'dine_in'
-                  ? 'bg-orange-600 text-white border-orange-600 shadow-xs'
-                  : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
-              }`}
-            >
-              <span>🍽️</span>
-              <span>{lang === 'am' ? 'እዚሁ መመገብ' : 'Dine-In'}</span>
-            </button>
-          </div>
-          {orderType === 'dine_in' && (
-            <div className="mt-2.5">
-              <label className="text-[10px] font-bold uppercase text-gray-500 block mb-1">
-                {lang === 'am' ? 'የጠረጴዛ ቁጥር' : 'Table Number'}
-              </label>
-              <input
-                type="text"
-                value={tableNumber}
-                onChange={e => setTableNumber(e.target.value)}
-                placeholder={lang === 'am' ? 'ምሳሌ: 4 ወይም T-4' : 'e.g. 4 or Table 1'}
-                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-900 outline-none focus:ring-2 focus:ring-brand-primary"
-              />
-            </div>
-          )}
-        </div>
-
-        {/* 2. Big Payment Status Segmented Buttons */}
-        <div>
-          <label className="text-[10px] font-bold uppercase text-gray-500 block mb-1.5">
-            {lang === 'am' ? 'የክፍያ ሁኔታ' : 'Payment Status'}
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setPaymentStatus('paid')}
-              className={`py-3 px-2 rounded-2xl font-black text-xs border-2 transition active:scale-98 flex flex-col items-center justify-center gap-0.5 ${
-                paymentStatus === 'paid'
-                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm ring-2 ring-emerald-600/30'
-                  : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
-              }`}
-            >
-              <div className="flex items-center gap-1.5">
-                <Check className="w-4 h-4 stroke-[3]" />
-                <span>{lang === 'am' ? 'ተከፍሏል' : 'PAID'}</span>
-              </div>
-              <span className={`text-[9px] font-semibold ${paymentStatus === 'paid' ? 'text-emerald-100' : 'text-gray-400'}`}>
-                {lang === 'am' ? 'ቀጥታ ክፍያ' : 'Immediate Settlement'}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPaymentStatus('unpaid')}
-              className={`py-3 px-2 rounded-2xl font-black text-xs border-2 transition active:scale-98 flex flex-col items-center justify-center gap-0.5 ${
-                paymentStatus === 'unpaid'
-                  ? 'bg-amber-500 text-white border-amber-500 shadow-sm ring-2 ring-amber-500/30'
-                  : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
-              }`}
-            >
-              <div className="flex items-center gap-1.5">
-                <Clock className="w-4 h-4 stroke-[3]" />
-                <span>{lang === 'am' ? 'ያልተከፈለ' : 'UNPAID'}</span>
-              </div>
-              <span className={`text-[9px] font-semibold ${paymentStatus === 'unpaid' ? 'text-amber-100' : 'text-gray-400'}`}>
-                {lang === 'am' ? 'ክፍት ሂሳብ' : 'Open Tab'}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {/* 3. Dynamic Payment Tender Section (Only when PAID) */}
-        {paymentStatus === 'paid' ? (
-          <div className="p-3.5 bg-emerald-50/60 rounded-2xl border border-emerald-200/70 space-y-3">
-            <div>
-              <label className="text-[10px] font-bold uppercase text-emerald-800 block mb-1.5">
-                {lang === 'am' ? 'የክፍያ ዘዴ' : 'Tender / Payment Method'}
-              </label>
-              <div className="grid grid-cols-4 gap-1.5">
-                {[
-                  { id: 'cash', label: lang === 'am' ? 'ጥሬ' : 'Cash', icon: '💵' },
-                  { id: 'telebirr', label: 'Telebirr', icon: '📱' },
-                  { id: 'cbe', label: 'CBE Birr', icon: '🏦' },
-                  { id: 'other', label: lang === 'am' ? 'ሌላ' : 'Other', icon: '💳' },
-                ].map(m => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setPaymentMethod(m.id)}
-                    className={`py-2 px-1 rounded-xl text-[11px] font-extrabold border transition flex flex-col items-center justify-center gap-0.5 ${
-                      paymentMethod === m.id
-                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                        : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
-                    }`}
-                  >
-                    <span>{m.icon}</span>
-                    <span className="truncate w-full text-center">{m.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {(paymentMethod === 'telebirr' || paymentMethod === 'cbe' || paymentMethod === 'other') && (
-              <div className="space-y-2.5 pt-2 border-t border-emerald-200/60">
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-emerald-800 block mb-1">
-                    {lang === 'am' ? 'የግብይት ማጣቀሻ / FT ቁጥር (አስፈላጊ አይደለም)' : 'Transaction Ref / FT # (Optional)'}
-                  </label>
-                  <input
-                    type="text"
-                    value={paymentReference}
-                    onChange={e => setPaymentReference(e.target.value)}
-                    placeholder="e.g. FT260908849302"
-                    className="w-full px-3 py-2 bg-white border border-emerald-300 rounded-xl text-xs font-bold text-gray-900 outline-none focus:ring-2 focus:ring-emerald-500 uppercase placeholder:normal-case placeholder:font-normal"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-emerald-800 block mb-1">
-                    {lang === 'am' ? 'የደረሰኝ ፎቶ (አስፈላጊ ከሆነ)' : 'Receipt Screenshot (Optional)'}
-                  </label>
-                  {receiptPreview ? (
-                    <div className="relative inline-block mt-1">
-                      <img src={receiptPreview} alt="Receipt preview" className="w-16 h-16 object-cover rounded-xl border border-emerald-300 shadow-xs" />
-                      <button
-                        type="button"
-                        onClick={() => { setReceiptFile(null); setReceiptPreview(null); }}
-                        className="absolute -top-2 -right-2 w-5 h-5 bg-red-500 text-white rounded-full flex items-center justify-center text-xs shadow-sm hover:bg-red-600"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  ) : (
-                    <label className="flex items-center justify-center gap-2 py-2 px-3 bg-white border border-dashed border-emerald-300 rounded-xl text-xs font-bold text-emerald-700 cursor-pointer hover:bg-emerald-50/50 transition">
-                      <Upload className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>{lang === 'am' ? 'ፎቶ ምረጥ...' : 'Attach Receipt Image...'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={e => {
-                          const f = e.target.files?.[0];
-                          if (f) {
-                            setReceiptFile(f);
-                            setReceiptPreview(URL.createObjectURL(f));
-                          }
-                        }}
-                      />
-                    </label>
-                  )}
-                </div>
-              </div>
-            )}
+        {filteredItems.length === 0 ? (
+          <div className="py-12 text-center text-gray-400 text-xs font-semibold">
+            {lang === 'am' ? 'ምንም ምግብ አልተገኘም' : 'No menu items found'}
           </div>
         ) : (
-          <div className="p-3 bg-amber-50/70 rounded-2xl border border-amber-200 text-amber-800 text-xs font-medium flex items-center gap-2">
-            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>{lang === 'am' ? 'ይህ ትዕዛዝ ሳይከፈል ወደ ማእድ ቤት ይላካል፤ ክፍያው በኋላ ይፈጸማል።' : 'This order will be sent to the kitchen as an open tab and settled later.'}</span>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {filteredItems.map(item => {
+              const qty = cart[item.id]?.quantity || 0;
+              const itemName = lang === 'am' && item.name_am ? item.name_am : item.name_en;
+              return (
+                <div key={item.id} className="bg-white p-3 rounded-2xl border border-border-tint shadow-2xs flex flex-col justify-between hover:border-orange-200 transition">
+                  <div>
+                    <h4 className="font-bold text-xs text-gray-900 line-clamp-1">{itemName}</h4>
+                    <p className="font-extrabold text-xs text-brand-primary mt-1">{Number(item.price).toLocaleString()} Br</p>
+                  </div>
+                  <div className="mt-3 flex justify-between items-center">
+                    <span className="text-[10px] font-bold text-gray-400">{qty > 0 ? `${qty} in cart` : ''}</span>
+                    {qty === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => updateQuantity(item, 1)}
+                        className="w-7 h-7 bg-gray-100 hover:bg-brand-primary hover:text-white text-gray-700 rounded-lg flex items-center justify-center transition cursor-pointer active:scale-95"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-1.5 bg-orange-50 px-1.5 py-0.5 rounded-lg border border-orange-200">
+                        <button type="button" onClick={() => updateQuantity(item, -1)} className="text-brand-primary cursor-pointer active:scale-90"><Minus className="w-3 h-3" /></button>
+                        <span className="text-xs font-black w-4 text-center">{qty}</span>
+                        <button type="button" onClick={() => updateQuantity(item, 1)} className="text-brand-primary cursor-pointer active:scale-90"><Plus className="w-3 h-3" /></button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
-
-        {/* Cart Item Summary */}
-        <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
-          {cartList.length === 0 ? (
-            <div className="py-6 text-center text-xs text-gray-400 font-medium">{lang === 'am' ? 'ባዶ ነው' : 'Cart is empty.'}</div>
-          ) : (
-            cartList.map(it => (
-              <div key={it.id} className="flex justify-between items-center text-xs">
-                <span className="font-medium text-gray-700">
-                  <strong className="text-gray-900 mr-1">{it.quantity}x</strong> {it.name_en || it.name_am}
-                </span>
-                <span className="font-bold text-gray-900">{(it.price * it.quantity).toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
-              </div>
-            ))
-          )}
-        </div>
-
-        {/* Kitchen Notes */}
-        <div>
-          <label className="text-[10px] font-bold uppercase text-gray-500 block mb-1 flex items-center gap-1">
-            <MessageSquare className="w-3 h-3 text-brand-primary" />
-            {lang === 'am' ? 'ለማእድ ቤት ማስታወሻ' : 'Kitchen Note / Instruction'}
-          </label>
-          <textarea
-            value={notes}
-            onChange={e => setNotes(e.target.value)}
-            placeholder={lang === 'am' ? 'ምሳሌ: በጣም ጥብስ, ለመውሰድ ሳጥን...' : 'e.g. Extra spicy, takeaway box...'}
-            rows={2}
-            className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold outline-none resize-none"
-          />
-        </div>
-
-        {/* Pricing Breakdown */}
-        <div className="bg-gray-50 p-3 rounded-2xl border border-gray-100 space-y-1.5 text-xs">
-          <div className="flex justify-between text-gray-500">
-            <span>{lang === 'am' ? 'ንዑስ ድምር' : 'Subtotal'}</span>
-            <span className="font-bold">{subtotal.toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
-          </div>
-          {isServiceEnabled && serviceAmount > 0 && (
-            <div className="flex justify-between text-gray-500">
-              <span>{lang === 'am' ? 'የአገልግሎት ክፍያ' : 'Service Charge'} ({rawServiceRate}%)</span>
-              <span className="font-bold">+{serviceAmount.toFixed(2)}</span>
-            </div>
-          )}
-          {isTaxEnabled && taxAmount > 0 && (
-            <div className="flex justify-between text-gray-500">
-              <span>{lang === 'am' ? 'ታክስ' : 'Tax / VAT'} ({rawTaxRate}%{isInclusive ? ' Incl.' : ''})</span>
-              <span className="font-bold">{isInclusive ? '' : '+'}{taxAmount.toFixed(2)}</span>
-            </div>
-          )}
-          <div className="flex justify-between text-sm font-black text-gray-900 pt-2 border-t border-gray-200">
-            <span>{lang === 'am' ? 'ጠቅላላ' : 'Total'}</span>
-            <span className="text-brand-primary">{grandTotal.toFixed(2)} {restaurant?.currency || (lang === 'am' ? 'ብር' : 'Br')}</span>
-          </div>
-        </div>
-
-        {/* 4. Single Dynamic Action Button */}
-        <div className="pt-1">
-          {paymentStatus === 'unpaid' ? (
-            <button
-              type="button"
-              disabled={submitting || cartList.length === 0}
-              onClick={handleRecordOrder}
-              className="w-full py-4 bg-orange-600 hover:bg-orange-700 text-white font-black text-sm rounded-2xl shadow-md transition active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-            >
-              <Utensils className="w-4 h-4" />
-              <span>{submitting ? (lang === 'am' ? 'በመላክ ላይ...' : 'Sending to Kitchen...') : (lang === 'am' ? 'ወደ ማእድ ቤት ላክ (ያልተከፈለ)' : 'Send to Kitchen (Open Tab)')}</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={submitting || cartList.length === 0}
-              onClick={handleRecordOrder}
-              className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm rounded-2xl shadow-md transition active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-            >
-              <CheckCircle className="w-4 h-4" />
-              <span>{submitting ? (lang === 'am' ? 'በመመዝገብ ላይ...' : 'Recording Payment...') : (lang === 'am' ? 'ክፍያ መዝግብ እና ወደ ማእድ ቤት ላክ' : 'Record Payment & Send to Kitchen')}</span>
-            </button>
-          )}
-        </div>
       </div>
+
+      {/* ── Sticky Floating Checkout Bar (when cart has items) ── */}
+      {cartList.length > 0 && (
+        <div
+          onClick={() => setIsCartModalOpen(true)}
+          className="fixed bottom-20 left-4 right-4 z-40 bg-slate-900 text-white rounded-xl p-3 flex justify-between items-center shadow-lg cursor-pointer active:scale-[0.99] transition"
+        >
+          <span>🛒 {totalItemCount} {lang === 'am' ? 'ምግቦች' : 'Items'} • {grandTotal.toFixed(2)} Br</span>
+          <span className="font-bold text-orange-400">{lang === 'am' ? 'ክፈል' : 'Checkout'} ➔</span>
+        </div>
+      )}
+
+      {/* ── Slide-up Cart Modal (isCartModalOpen) ── */}
+      {isCartModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4">
+          <div className="bg-white w-full rounded-t-[32px] sm:max-w-md sm:rounded-[32px] shadow-2xl overflow-hidden max-h-[90vh] flex flex-col animate-in slide-in-from-bottom duration-200">
+            {/* 1. Modal Header */}
+            <div className="p-4 border-b border-border-tint flex justify-between items-center bg-slate-50 shrink-0">
+              <div className="flex items-center gap-2">
+                <span className="text-base">🛒</span>
+                <h3 className="font-extrabold text-base text-gray-900">{lang === 'am' ? 'ክፍያና ማጠቃለያ' : 'Checkout'}</h3>
+                <span className="text-xs bg-orange-100 text-brand-primary px-2 py-0.5 rounded-full font-black">
+                  {totalItemCount} {lang === 'am' ? 'ምግቦች' : 'Items'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCartModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-500 hover:text-gray-800 transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Scrollable Modal Content */}
+            <div className="flex-1 overflow-y-auto space-y-3.5 pb-2">
+              {/* 2. Cart Item List (with + / - / trash) */}
+              <div className="p-4 pb-0 space-y-2 max-h-48 overflow-y-auto">
+                {cartList.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-gray-400 font-medium">
+                    {lang === 'am' ? 'ቅርጫቱ ባዶ ነው' : 'Cart is empty.'}
+                  </div>
+                ) : (
+                  cartList.map(it => (
+                    <div key={it.id} className="flex items-center justify-between py-1.5 border-b border-slate-50 last:border-none">
+                      <div className="min-w-0 flex-1 pr-2">
+                        <p className="font-bold text-xs text-gray-900 truncate">{it.name_en || it.name_am}</p>
+                        <p className="text-[11px] font-semibold text-brand-primary">{(it.price * it.quantity).toFixed(2)} Br</p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0 bg-slate-50 px-2 py-1 rounded-xl border border-slate-200">
+                        <button
+                          type="button"
+                          onClick={() => removeItem(it.id)}
+                          className="text-slate-400 hover:text-red-600 transition p-0.5 cursor-pointer"
+                          title="Remove item"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(it, -1)}
+                          className="text-slate-600 hover:text-slate-900 transition p-0.5 cursor-pointer"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="text-xs font-black w-5 text-center text-slate-800">{it.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(it, 1)}
+                          className="text-slate-600 hover:text-slate-900 transition p-0.5 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* 3. Compact Order Type selector */}
+              <div className="px-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-600">{lang === 'am' ? 'የትዕዛዝ ዓይነት' : 'Order Type'}</span>
+                  <div className="flex bg-slate-100 p-0.5 rounded-xl">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOrderType('dine_in');
+                        setTableNumber(prev => prev === 'Counter' ? '' : prev);
+                      }}
+                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition cursor-pointer flex items-center gap-1 ${
+                        orderType === 'dine_in'
+                          ? 'bg-white shadow-xs text-brand-primary'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <span>🍽️</span>
+                      <span>{lang === 'am' ? 'እዚሁ' : 'Dine-In'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOrderType('takeaway');
+                        setTableNumber('Counter');
+                      }}
+                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition cursor-pointer flex items-center gap-1 ${
+                        orderType === 'takeaway'
+                          ? 'bg-white shadow-xs text-brand-primary'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <span>🛍️</span>
+                      <span>{lang === 'am' ? 'ለመውሰድ' : 'Takeaway'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {orderType === 'dine_in' && (
+                  <div className="flex items-center gap-2 bg-orange-50/70 p-2 rounded-xl border border-orange-200">
+                    <span className="text-xs font-black text-slate-700 whitespace-nowrap">{lang === 'am' ? 'ጠረጴዛ #:' : 'Table #:'}</span>
+                    <input
+                      type="text"
+                      value={tableNumber}
+                      onChange={e => setTableNumber(e.target.value)}
+                      placeholder={lang === 'am' ? 'ምሳሌ: 4' : 'e.g. 4'}
+                      className="flex-1 px-2.5 py-1 bg-white border border-orange-300 rounded-lg text-xs font-bold text-slate-900 outline-none focus:ring-1 focus:ring-brand-primary"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* 4. Subtotal / VAT / Total breakdown */}
+              <div className="px-4">
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 space-y-1.5 text-xs">
+                  <div className="flex justify-between text-slate-500">
+                    <span>{lang === 'am' ? 'ንዑስ ድምር' : 'Subtotal'}</span>
+                    <span className="font-bold text-slate-700">{subtotal.toFixed(2)} Br</span>
+                  </div>
+                  {isServiceEnabled && serviceAmount > 0 && (
+                    <div className="flex justify-between text-slate-500">
+                      <span>{lang === 'am' ? 'አገልግሎት' : 'Service'} ({rawServiceRate}%)</span>
+                      <span className="font-bold text-slate-700">+{serviceAmount.toFixed(2)} Br</span>
+                    </div>
+                  )}
+                  {isTaxEnabled && taxAmount > 0 && (
+                    <div className="flex justify-between text-slate-500">
+                      <span>{lang === 'am' ? 'ታክስ / VAT' : 'VAT / Tax'} ({rawTaxRate}%{isInclusive ? ' Incl.' : ''})</span>
+                      <span className="font-bold text-slate-700">{isInclusive ? '' : '+'}{taxAmount.toFixed(2)} Br</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-sm font-black text-slate-900 pt-1.5 border-t border-slate-200">
+                    <span>{lang === 'am' ? 'ጠቅላላ' : 'Total Due'}</span>
+                    <span className="text-brand-primary text-base">{grandTotal.toFixed(2)} Br</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 5. Compact Payment Method pills */}
+              <div className="px-4 space-y-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                  {lang === 'am' ? 'የክፍያ ዘዴ' : 'Payment Method'}
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'cash', label: 'Cash', icon: '💵' },
+                    { id: 'telebirr', label: 'Telebirr', icon: '📱' },
+                    { id: 'cbe', label: 'CBE', icon: '🏦' }
+                  ].map(m => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setPaymentMethod(m.id)}
+                      className={`py-2 px-2 rounded-xl text-xs font-bold border transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                        paymentMethod === m.id
+                          ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span>{m.icon}</span>
+                      <span>{m.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Optional Kitchen Notes */}
+              <div className="px-4">
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={e => setNotes(e.target.value)}
+                  placeholder={lang === 'am' ? 'ለማእድ ቤት ማስታወሻ (አማራጭ)...' : 'Kitchen note / instruction (optional)...'}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-1 focus:ring-brand-primary"
+                />
+              </div>
+            </div>
+
+            {/* 6. Big orange Settle & Send to Kitchen button */}
+            <div className="p-4 pt-2 border-t border-slate-100 bg-white shrink-0">
+              <button
+                type="button"
+                disabled={submitting || cartList.length === 0}
+                onClick={async () => {
+                  const success = await handleRecordOrder();
+                  if (success) {
+                    setIsCartModalOpen(false);
+                  }
+                }}
+                className="w-full py-3.5 bg-brand-primary hover:bg-orange-700 text-white font-black text-sm rounded-2xl shadow-md transition active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {submitting ? (
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                ) : (
+                  <>
+                    <Utensils className="w-4 h-4" />
+                    <span>{lang === 'am' ? `ክፈልና ላክ (${grandTotal.toFixed(2)} Br)` : `Settle & Send to Kitchen (${grandTotal.toFixed(2)} Br)`}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
