@@ -37,9 +37,8 @@ export default function CashierDesktopView({
   onSwitchLayout,
   directTableNumber,
   setDirectTableNumber,
-  // Proof Props
+  // Proof Props (Controlled strictly by Restaurant Security Policy)
   requireCashierProof = false,
-  setRequireCashierProof,
   cashierProofFile = null,
   setCashierProofFile,
   cashierProofRef = '',
@@ -267,6 +266,13 @@ export default function CashierDesktopView({
     return directBilling;
   }, [isTable, activeTableBilling, directBilling]);
 
+  const isProofRequiredAndMissing = Boolean(
+    !isPendingVerification &&
+    requireCashierProof &&
+    (paymentMethod !== 'Cash' && paymentMethod !== 'cash') &&
+    (!cashierProofFile || !cashierProofRef?.trim())
+  );
+
   // Filtered menu items
   const filteredMenuItems = useMemo(() => {
     return menuItems.filter(item => {
@@ -361,6 +367,16 @@ export default function CashierDesktopView({
         alert('Please select a table to settle.');
         return;
       }
+      if (!selectedVerifyGroup && requireCashierProof && (selectedTender !== 'Cash' && selectedTender !== 'cash')) {
+        if (!cashierProofFile) {
+          alert(lang === 'am' ? 'እባክዎ የክፍያ ማረጋገጫ ፎቶ ያያይዙ!' : 'Strict Audit Policy: Please upload digital proof photo before settling.');
+          return;
+        }
+        if (!cashierProofRef || !cashierProofRef.trim()) {
+          alert(lang === 'am' ? 'እባክዎ የክፍያ ማጣቀሻ ቁጥር (Ref #) ያስገቡ!' : 'Strict Audit Policy: Please enter transaction Ref # before settling.');
+          return;
+        }
+      }
       setIsSubmitting(true);
       try {
         if (selectedVerifyGroup) {
@@ -384,6 +400,17 @@ export default function CashierDesktopView({
         const cleanTable = String(directTableNum || '').trim();
         if (!cleanTable || cleanTable === '0' || cleanTable.toLowerCase() === 'counter' || cleanTable.toLowerCase() === 'takeaway') {
           alert(lang === 'am' ? 'እባክዎ ትክክለኛ የጠረጴዛ ቁጥር ያስገቡ' : 'Please enter a valid Table Number for Dine-In.');
+          return;
+        }
+      }
+
+      if (requireCashierProof && (selectedTender !== 'Cash' && selectedTender !== 'cash')) {
+        if (!cashierProofFile) {
+          alert(lang === 'am' ? 'እባክዎ የክፍያ ማረጋገጫ ፎቶ ያያይዙ!' : 'Strict Audit Policy: Please upload digital proof photo before settling.');
+          return;
+        }
+        if (!cashierProofRef || !cashierProofRef.trim()) {
+          alert(lang === 'am' ? 'እባክዎ የክፍያ ማጣቀሻ ቁጥር (Ref #) ያስገቡ!' : 'Strict Audit Policy: Please enter transaction Ref # before settling.');
           return;
         }
       }
@@ -1526,20 +1553,25 @@ export default function CashierDesktopView({
                       })}
                     </div>
 
-                    {paymentMethod !== 'Cash' && paymentMethod !== 'cash' && (
+                    {requireCashierProof && (paymentMethod !== 'Cash' && paymentMethod !== 'cash') && (
                       <div className="flex flex-col gap-2 mt-4 p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                        <label className="text-xs font-bold text-slate-700">Digital Payment Proof Mode:</label>
-                        <div className="flex gap-2">
-                          <button type="button" onClick={() => setRequireCashierProof(false)} className={`flex-1 py-2 px-2 text-xs font-bold border rounded-lg ${!requireCashierProof ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>📱 SMS at Register</button>
-                          <button type="button" onClick={() => setRequireCashierProof(true)} className={`flex-1 py-2 px-2 text-xs font-bold border rounded-lg ${requireCashierProof ? 'bg-orange-500 text-white border-orange-500' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>📸 Upload Proof</button>
+                        <label className="text-xs font-bold text-slate-700">Digital Payment Proof (Required):</label>
+                        <div className="flex flex-col gap-2 mt-1">
+                          <input
+                            type="file"
+                            accept="image/*"
+                            capture="environment"
+                            onChange={(e) => setCashierProofFile(e.target.files[0] || null)}
+                            className="text-xs file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-slate-200 file:text-slate-700 hover:file:bg-slate-300"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Ref # (Required)"
+                            value={cashierProofRef}
+                            onChange={(e) => setCashierProofRef(e.target.value)}
+                            className="w-full px-2 py-1.5 text-xs border rounded-lg"
+                          />
                         </div>
-                        
-                        {requireCashierProof && (
-                          <div className="flex flex-col gap-2 mt-2 pt-2 border-t border-slate-200">
-                            <input type="file" accept="image/*" capture="environment" onChange={(e) => setCashierProofFile(e.target.files[0])} className="text-xs file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-slate-200 file:text-slate-700 hover:file:bg-slate-300" />
-                            <input type="text" placeholder="Ref # (Optional)" value={cashierProofRef} onChange={(e) => setCashierProofRef(e.target.value)} className="w-full px-2 py-1.5 text-xs border rounded-lg" />
-                          </div>
-                        )}
                       </div>
                     )}
                   </>
@@ -1606,11 +1638,13 @@ export default function CashierDesktopView({
                   <button
                     type="button"
                     onClick={handleSettleActiveCheck}
-                    disabled={directCartList.length === 0 || isSubmitting}
+                    disabled={directCartList.length === 0 || isSubmitting || isProofRequiredAndMissing}
                     className="py-3 px-3 bg-brand-primary hover:bg-orange-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-xs rounded-xl transition shadow-md flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
                   >
                     {isSubmitting ? (
                       <RefreshCw className="w-4 h-4 animate-spin" />
+                    ) : isProofRequiredAndMissing ? (
+                      <span>Upload Proof & Ref</span>
                     ) : (
                       <>
                         <Check className="w-4 h-4 stroke-[3]" />
@@ -1623,11 +1657,13 @@ export default function CashierDesktopView({
                 <button
                   type="button"
                   onClick={handleSettleActiveCheck}
-                  disabled={(!activeGroup || currentBilling.grandTotal <= 0) || isSubmitting}
+                  disabled={(!activeGroup || currentBilling.grandTotal <= 0) || isSubmitting || isProofRequiredAndMissing}
                   className="w-full py-3 bg-brand-primary hover:bg-orange-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-sm rounded-xl transition shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
                 >
                   {isSubmitting ? (
                     <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : isProofRequiredAndMissing ? (
+                    <span>Upload Proof & Ref to Settle ({Number(currentBilling.grandTotal).toFixed(2)} Br)</span>
                   ) : (
                     <>
                       <Check className="w-4 h-4 stroke-[3]" />

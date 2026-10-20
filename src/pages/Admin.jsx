@@ -4663,6 +4663,7 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
   const [newMethodName, setNewMethodName] = useState('');
   const [newMethodAccNo, setNewMethodAccNo] = useState('');
   const [newMethodAccName, setNewMethodAccName] = useState('');
+  const [requireDigitalProof, setRequireDigitalProof] = useState(Boolean(restaurant?.require_digital_proof));
 
   // Load from restaurant context
   useEffect(() => {
@@ -4709,7 +4710,31 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
       }));
     }
     if (Array.isArray(restaurant.custom_payment_methods)) setCustomMethods(restaurant.custom_payment_methods);
+    setRequireDigitalProof(Boolean(restaurant.require_digital_proof));
   }, [restaurant]);
+
+  const toggleDigitalProof = async (currentValue) => {
+    const newValue = !currentValue;
+    setRequireDigitalProof(newValue);
+    const { error } = await supabase
+      .from('restaurants')
+      .update({ require_digital_proof: newValue })
+      .eq('id', restaurant.id);
+    if (!error) {
+      if (refreshRestaurant) await refreshRestaurant();
+      if (showToast) {
+        showToast(
+          lang === 'am'
+            ? `የዲጂታል ደረሰኝ ማረጋገጫ ${newValue ? 'ነቅቷል' : 'ተዘግቷል'}`
+            : `Strict Audit: Digital Proof Upload ${newValue ? 'Enabled' : 'Disabled'}`
+        );
+      }
+    } else {
+      setRequireDigitalProof(currentValue);
+      console.error('Error updating require_digital_proof:', error);
+      alert('Failed to update digital proof setting: ' + error.message);
+    }
+  };
 
   const settings = {
     ...(restaurant?.dna_config || {}),
@@ -5059,7 +5084,8 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
       currency: currency.trim() || 'Br',
       business_day_start_time: businessDayStart,
       customer_payment_verification: customerPaymentVerification,
-      waiter_payment_verification: waiterPaymentVerification
+      waiter_payment_verification: waiterPaymentVerification,
+      require_digital_proof: Boolean(requireDigitalProof)
     };
 
     // Calculate diff for audit log
@@ -5094,6 +5120,7 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
       payment_methods: paymentMethods || {},
       payment_credentials: credentials || {},
       custom_payment_methods: customMethods || [],
+      require_digital_proof: Boolean(requireDigitalProof),
       dna_config: {
         ...(restaurant.dna_config || {}),
         business_day_start_time: businessDayStart,
@@ -5680,6 +5707,45 @@ function SettingsSection({ restaurant, lang, showToast, refreshRestaurant, admin
 
       {/* PAYMENT & CHECKOUT VERIFICATION */}
       <PaymentVerificationSettings settings={settings} updateSetting={updateSetting} />
+
+      {/* SECURITY & PAYMENT */}
+      <div className="bg-white border border-gray-100 rounded-3xl p-5 shadow-sm space-y-4">
+        <div>
+          <h3 className="text-sm font-black text-gray-900">
+            {lang === 'am' ? 'ደህንነት እና ክፍያ (Security & Payment)' : 'Security & Payment'}
+          </h3>
+          <p className="text-xs text-gray-500 mt-0.5">
+            {lang === 'am'
+              ? 'የገንዘብ ተቀባይ የክፍያ ማረጋገጫ ጥብቅ መመሪያ'
+              : 'Enforce strict restaurant-level security policy for cashier digital settlements.'}
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between p-4 bg-orange-50/50 border border-orange-100 rounded-2xl gap-3">
+          <div className="pr-2 flex-1">
+            <span className="text-xs font-bold text-gray-900 block">
+              {lang === 'am'
+                ? 'ጥብቅ ቁጥጥር፡ ካሳሪዎች ዲጂታል ደረሰኝ እንዲሰቅሉ አስገድድ'
+                : 'Strict Audit: Force Cashiers to Upload Digital Proof'}
+            </span>
+            <p className="text-[11px] text-gray-500 mt-0.5">
+              {lang === 'am'
+                ? 'ሲነቃ ካሳሪዎች ለቴሌብር እና ሲቢኢ ክፍያዎች ደረሰኝ ሳይሰቅሉ ሂሳብ መዝጋት አይችሉም።'
+                : 'When enabled, cashiers must upload customer screen or receipt before settling digital bills.'}
+            </p>
+          </div>
+
+          <label className="relative inline-flex items-center cursor-pointer shrink-0">
+            <input 
+              type="checkbox" 
+              checked={requireDigitalProof} 
+              onChange={() => toggleDigitalProof(requireDigitalProof)} 
+              className="sr-only peer"
+            />
+            <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#ea580c]" />
+          </label>
+        </div>
+      </div>
 
       {/* 4. MAINTENANCE & TEST DATA */}
       <div className="flex items-center justify-between p-4 bg-red-50/50 border border-red-100 rounded-3xl">

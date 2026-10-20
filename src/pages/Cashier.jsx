@@ -131,10 +131,10 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   const [proofUrlInput, setProofUrlInput] = useState('');
   const [selectedTableTip, setSelectedTableTip] = useState('');
 
-  // Digital Proof Upload (Merchant Phone Modes)
+  // Digital Proof Upload (Merchant Phone Modes - Derived from Restaurant Strict Audit Policy)
   const [cashierProofFile, setCashierProofFile] = useState(null);
   const [cashierProofRef, setCashierProofRef] = useState('');
-  const [requireCashierProof, setRequireCashierProof] = useState(false);
+  const requireCashierProof = Boolean(restaurant?.require_digital_proof);
 
   // Receipt printing
   const [receiptOrder, setReceiptOrder] = useState(null);
@@ -443,6 +443,19 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     setIsSettling(true);
     try {
       const finalPaymentMethod = (method || 'cash').trim().toLowerCase();
+
+      if (requireCashierProof && finalPaymentMethod !== 'cash') {
+        if (!cashierProofFile) {
+          alert(lang === 'am' ? 'እባክዎ ከመክፈልዎ በፊት የክፍያ ማረጋገጫ ፎቶ ያያይዙ!' : 'Strict Audit Policy: Please upload digital proof photo before settling.');
+          setIsSettling(false);
+          return;
+        }
+        if (!cashierProofRef || !cashierProofRef.trim()) {
+          alert(lang === 'am' ? 'እባክዎ የክፍያ ማጣቀሻ ቁጥር (Ref #) ያስገቡ!' : 'Strict Audit Policy: Please enter transaction Ref # before settling.');
+          setIsSettling(false);
+          return;
+        }
+      }
 
       let uploadedUrl = null;
       if (cashierProofFile) {
@@ -1150,7 +1163,6 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
           onClearHistory={() => setShowClearConfirmModal(true)}
           lastClosedShift={lastClosedShift}
           requireCashierProof={requireCashierProof}
-          setRequireCashierProof={setRequireCashierProof}
           cashierProofFile={cashierProofFile}
           setCashierProofFile={setCashierProofFile}
           cashierProofRef={cashierProofRef}
