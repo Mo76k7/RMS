@@ -60,6 +60,44 @@ export default function Admin() {
     return () => clearInterval(interval);
   }, [restaurant, adminStaff]);
 
+  // Real-time listener for orders: strictly updates raw orders without touching timeframe/filter state
+  useEffect(() => {
+    if (!restaurant?.id || !adminStaff) return;
+
+    const channel = supabase
+      .channel(`admin-orders-live-${restaurant.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'orders',
+          filter: `restaurant_id=eq.${restaurant.id}`
+        },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const newOrder = payload.new;
+            if (newOrder && Array.isArray(newOrder.items) && newOrder.items.length > 0 && Number(newOrder.total_amount) > 0) {
+              setOrders(prev => [newOrder, ...prev.filter(o => o.id !== newOrder.id)]);
+            }
+          } else if (payload.eventType === 'UPDATE') {
+            const updated = payload.new;
+            setOrders(prev => prev.map(o => o.id === updated.id ? { ...o, ...updated } : o));
+          } else if (payload.eventType === 'DELETE') {
+            const deletedId = payload.old?.id;
+            if (deletedId) {
+              setOrders(prev => prev.filter(o => o.id !== deletedId));
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [restaurant?.id, adminStaff]);
+
   const fetchData = async () => {
     if (!restaurant?.id) return;
     setLoadingData(true);
@@ -80,8 +118,8 @@ export default function Admin() {
           .from('orders')
           .select('*')
           .eq('restaurant_id', restaurant.id)
-          .gte('created_at', startIso)
-          .order('created_at', { ascending: false }),
+          .order('created_at', { ascending: false })
+          .limit(1000),
         supabase.from('categories').select('*').eq('restaurant_id', restaurant.id).order('display_order', { ascending: true }),
         supabase.from('menu_items').select('*').eq('restaurant_id', restaurant.id),
         supabase.from('staff').select('*').eq('restaurant_id', restaurant.id),
@@ -568,151 +606,155 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
   const tenantContext = useTenant();
   const currentRestaurant = restaurant || tenantContext?.restaurant;
 
-  const [timeframe, setTimeframe] = useState('today'); // 'today' | 'week' | 'month' | 'custom'
+  const [timeFilter, setTimeFilter] = useState('today'); // 'today' | 'week' | 'month' | 'all' | 'custom'
+  const timeframe = timeFilter;
+  const setTimeframe = setTimeFilter;
   const [customRange, setCustomRange] = useState({ start: '', end: '' });
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [dishSortOrder, setDishSortOrder] = useState('top'); // 'top' | 'least'
   const [loading, setLoading] = useState(false);
-  const [todayRevenue, setTodayRevenue] = useState(null);
-  const [activeOrdersCount, setActiveOrdersCount] = useState(null);
-  const [completedOrdersCountState, setCompletedOrdersCount] = useState(null);
-  const [avgOrderValue, setAvgOrderValue] = useState(null);
-  const [tipPool, setTipPool] = useState(null);
 
-  const [metrics, setMetrics] = useState({
-    totalRevenue: 0,
-    paidCount: 0,
-    tenders: { telebirr: 0, cbe: 0, cash: 0 }
-  });
+  // 1. Robust Derived filteredOrders Array based on timeFilter
+  const filteredOrders = useMemo(() => {
+    if (!Array.isArray(orders)) return [];
 
-  const fetchDashboardData = useCallback(async () => {
-    if (!currentRestaurant?.id) return;
+    const valid = orders.filter(o => 
+      o && Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0
+    );
 
-    let startDate = null;
-    let endDate = null;
+    if (timeFilter === 'all') return valid;
+
     const now = new Date();
 
-    if (timeframe === 'all') {
-      startDate = null;
-      endDate = null;
-    } else if (timeframe === 'today') {
+    if (timeFilter === 'today') {
       const cutoff = currentRestaurant?.settings?.business_day_start_time || currentRestaurant?.dna_config?.business_day_start_time || "04:00";
       const { startIso, endIso } = getBusinessDayRange(cutoff);
-      startDate = startIso;
-      endDate = endIso;
-    } else if (timeframe === 'week') {
-      const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      startDate = weekAgo.toISOString();
-    } else if (timeframe === 'month') {
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-      startDate = monthStart.toISOString();
-    } else if (timeframe === 'custom' && customRange.start && customRange.end) {
-      startDate = new Date(customRange.start).toISOString();
+      const bStart = new Date(startIso);
+      const bEnd = new Date(endIso);
+      const calStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+      const calEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+
+      return valid.filter(o => {
+        if (!o.created_at) return true;
+        const d = new Date(o.created_at);
+        return (d >= bStart && d <= bEnd) || (d >= calStart && d <= calEnd);
+      });
+    }
+
+    if (timeFilter === 'week') {
+      const day = now.getDay();
+      const diffToMonday = day === 0 ? -6 : 1 - day;
+      const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday, 0, 0, 0, 0);
+
+      return valid.filter(o => {
+        if (!o.created_at) return false;
+        const d = new Date(o.created_at);
+        return d >= startOfWeek && d <= now;
+      });
+    }
+
+    if (timeFilter === 'month') {
+      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+
+      return valid.filter(o => {
+        if (!o.created_at) return false;
+        const d = new Date(o.created_at);
+        return d >= startOfMonth && d <= now;
+      });
+    }
+
+    if (timeFilter === 'custom') {
+      if (!customRange.start) return valid;
+      const start = new Date(customRange.start);
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(customRange.end || customRange.start);
+      end.setHours(23, 59, 59, 999);
+
+      return valid.filter(o => {
+        if (!o.created_at) return false;
+        const d = new Date(o.created_at);
+        return d >= start && d <= end;
+      });
+    }
+
+    return valid;
+  }, [orders, timeFilter, customRange, currentRestaurant]);
+
+  // Non-destructive historical fetch for custom date ranges if needed
+  useEffect(() => {
+    if (!currentRestaurant?.id) return;
+    if (timeFilter === 'custom' && customRange.start && customRange.end) {
+      const start = new Date(customRange.start).toISOString();
       const end = new Date(customRange.end);
       end.setHours(23, 59, 59, 999);
-      endDate = end.toISOString();
-    }
 
-    // 1. Dynamically scope order queries to selected timeframe
-    let ordersQuery = supabase
-      .from('orders')
-      .select('*')
-      .eq('restaurant_id', currentRestaurant.id);
-
-    if (startDate) ordersQuery = ordersQuery.gte('created_at', startDate);
-    if (endDate) ordersQuery = ordersQuery.lte('created_at', endDate);
-
-    const { data: scopedOrders, error: ordersErr } = await ordersQuery.order('created_at', { ascending: false });
-
-    if (!ordersErr && scopedOrders) {
-      const validOrders = scopedOrders.filter(o => 
-        Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0
-      );
-      if (typeof setOrders === 'function') {
-        setOrders(validOrders);
-      }
-      if (timeframe === 'month') {
-        console.log('Orders included in revenue:', validOrders.map(o => ({ id: o.id, table: o.table_number, total: o.total_amount, created_at: o.created_at })));
-      }
-    } else if (timeframe === 'month') {
-      const validOrders = (orders || []).filter(o => 
-        Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0
-      );
-      console.log('Orders included in revenue:', validOrders.map(o => ({ id: o.id, table: o.table_number, total: o.total_amount, created_at: o.created_at })));
-    }
-
-    // 2. Fetch tender breakdowns & aggregate metrics
-    try {
-      const { data, error } = await supabase.rpc('get_tenant_dashboard_metrics', {
-        p_restaurant_id: currentRestaurant.id,
-        p_start_date: startDate,
-        p_end_date: endDate
-      });
-
-      if (!error && data && data.length > 0) {
-        const row = data[0];
-        setMetrics({
-          totalRevenue: Number(row.total_revenue) || 0,
-          paidCount: Number(row.paid_orders_count) || 0,
-          tenders: {
-            telebirr: Number(row.telebirr_amount) || 0,
-            cbe: Number(row.cbe_amount) || 0,
-            cash: Number(row.cash_amount) || 0
+      supabase
+        .from('orders')
+        .select('*')
+        .eq('restaurant_id', currentRestaurant.id)
+        .gte('created_at', start)
+        .lte('created_at', end.toISOString())
+        .order('created_at', { ascending: false })
+        .then(({ data }) => {
+          if (data && data.length > 0 && typeof setOrders === 'function') {
+            setOrders(prev => {
+              const existingIds = new Set(prev.map(o => o.id));
+              const newOrders = data.filter(d => !existingIds.has(d.id) && Array.isArray(d.items) && d.items.length > 0 && Number(d.total_amount) > 0);
+              return newOrders.length > 0 ? [...prev, ...newOrders] : prev;
+            });
           }
         });
-      }
-    } catch (_) {
-      // Ignore RPC permissions if not granted
     }
+  }, [currentRestaurant?.id, timeFilter, customRange.start, customRange.end, setOrders]);
 
-    if (typeof onUpdate === 'function') {
-      await onUpdate();
-    }
-  }, [currentRestaurant, timeframe, customRange, orders, setOrders, onUpdate]);
-
-  useEffect(() => {
-    fetchDashboardData();
-  }, [currentRestaurant?.id, timeframe, customRange]);
-
+  // Paid orders calculated strictly from filteredOrders
   const paidOrders = useMemo(() => {
-    return orders.filter(o => 
+    return filteredOrders.filter(o => 
       Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0 &&
       (o.payment_status === 'paid' || o.status === 'completed' || o.status === 'paid')
     );
-  }, [orders]);
+  }, [filteredOrders]);
 
-  // Strictly compute revenue with Number(order.total_amount) || 0 without double counting
-  const totalCalculatedRevenue = useMemo(() => {
+  // 1. KPI: Total Revenue calculated purely from filteredOrders
+  const totalRevenue = useMemo(() => {
     return paidOrders.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
   }, [paidOrders]);
+  const displayRevenue = totalRevenue;
 
-  // 1. Display Revenue
-  const displayRevenue = useMemo(() => {
-    if (todayRevenue !== null && todayRevenue !== undefined && timeframe === 'today') {
-      return Number(todayRevenue) || 0;
-    }
-    return totalCalculatedRevenue;
-  }, [todayRevenue, timeframe, totalCalculatedRevenue]);
+  // 2. KPI: Active Orders calculated purely from filteredOrders
+  const activeOpenOrders = useMemo(() => {
+    return filteredOrders.filter(o => ['pending', 'preparing', 'in_prep', 'cooking', 'confirmed', 'ready'].includes(o.status)).length;
+  }, [filteredOrders]);
 
-  const totalRevenue = displayRevenue;
-  const paidOrdersCount = paidOrders.length;
+  // 3. KPI: Completed Orders count calculated purely from filteredOrders
+  const completedOrdersCount = useMemo(() => {
+    return paidOrders.length;
+  }, [paidOrders]);
 
+  // 4. KPI: Average Order Value (AOV = Revenue / Completed Orders) calculated purely from filteredOrders
+  const displayAov = useMemo(() => {
+    return completedOrdersCount > 0 ? (displayRevenue / completedOrdersCount) : 0;
+  }, [displayRevenue, completedOrdersCount]);
+
+  // Expenses filtered to the matching timeframe
   const filteredExpenses = useMemo(() => {
-    if (timeframe === 'all') return expenses;
+    if (timeFilter === 'all') return expenses;
     const now = new Date();
     let startDate = null;
     let endDate = null;
 
-    if (timeframe === 'today') {
+    if (timeFilter === 'today') {
       const cutoff = currentRestaurant?.settings?.business_day_start_time || currentRestaurant?.dna_config?.business_day_start_time || "04:00";
       const { startIso, endIso } = getBusinessDayRange(cutoff);
       startDate = new Date(startIso);
       endDate = new Date(endIso);
-    } else if (timeframe === 'week') {
-      startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    } else if (timeframe === 'month') {
+    } else if (timeFilter === 'week') {
+      const day = now.getDay();
+      const diffToMonday = day === 0 ? -6 : 1 - day;
+      startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday, 0, 0, 0, 0);
+    } else if (timeFilter === 'month') {
       startDate = new Date(now.getFullYear(), now.getMonth(), 1);
-    } else if (timeframe === 'custom' && customRange.start && customRange.end) {
+    } else if (timeFilter === 'custom' && customRange.start && customRange.end) {
       startDate = new Date(customRange.start);
       endDate = new Date(customRange.end);
       endDate.setHours(23, 59, 59, 999);
@@ -727,7 +769,7 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
       if (endDate && d > endDate) return false;
       return true;
     });
-  }, [expenses, timeframe, customRange, currentRestaurant]);
+  }, [expenses, timeFilter, customRange, currentRestaurant]);
 
   const totalExpensesAmount = useMemo(() => {
     return filteredExpenses.reduce((sum, exp) => sum + (Number(exp?.amount) || 0), 0);
@@ -736,53 +778,28 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
   const netProfit = totalRevenue - totalExpensesAmount;
   const isLoss = netProfit < 0;
   const profitMargin = totalRevenue > 0 ? ((netProfit / totalRevenue) * 100).toFixed(1) : '0.0';
-  const orderCount = orders.length;
-  const avgTicketFormatted = orderCount > 0 ? (totalRevenue / orderCount).toFixed(2) : '0.00';
 
-  // Live KPI calculations based on 24-hr business day range
-  const { businessDayStart, businessDayEnd } = useMemo(() => {
-    const cutoff = currentRestaurant?.settings?.business_day_start_time || currentRestaurant?.dna_config?.business_day_start_time || "04:00";
-    const { startIso, endIso } = getBusinessDayRange(cutoff);
-    return {
-      businessDayStart: new Date(startIso),
-      businessDayEnd: new Date(endIso)
-    };
-  }, [currentRestaurant]);
+  // Payment Tender Breakdown calculated purely from filteredOrders
+  const tenders = useMemo(() => {
+    let telebirr = 0;
+    let cbe = 0;
+    let cash = 0;
 
-  const todayOrders = useMemo(() => {
-    return orders.filter(o => {
-      if (!o.created_at) return true;
-      const d = new Date(o.created_at);
-      return d >= businessDayStart && d <= businessDayEnd;
+    paidOrders.forEach(o => {
+      const amt = Number(o.total_amount) || 0;
+      const meth = (o.payment_method || '').toLowerCase().trim();
+      if (meth.includes('telebirr')) {
+        telebirr += amt;
+      } else if (meth.includes('cbe') || meth.includes('bank')) {
+        cbe += amt;
+      } else {
+        cash += amt;
+      }
     });
-  }, [orders, businessDayStart, businessDayEnd]);
 
-  // 2. Active Orders (Count currently preparing/pending)
-  const activeOpenOrders = useMemo(() => {
-    if (activeOrdersCount !== null && activeOrdersCount !== undefined) {
-      return activeOrdersCount;
-    }
-    return orders.filter(o => ['pending', 'preparing', 'in_prep', 'cooking', 'confirmed', 'ready'].includes(o.status)).length;
-  }, [activeOrdersCount, orders]);
+    return { telebirr, cbe, cash };
+  }, [paidOrders]);
 
-  // 3. Completed Orders (Count)
-  const completedOrdersCount = useMemo(() => {
-    if (completedOrdersCountState !== null && completedOrdersCountState !== undefined) {
-      return completedOrdersCountState;
-    }
-    return paidOrders.length;
-  }, [completedOrdersCountState, paidOrders]);
-
-  // 4. Average Order Value (AOV = Revenue / Completed Orders)
-  const displayAov = useMemo(() => {
-    if (avgOrderValue !== null && avgOrderValue !== undefined) {
-      return avgOrderValue;
-    }
-    return completedOrdersCount > 0 ? (displayRevenue / completedOrdersCount) : 0;
-  }, [avgOrderValue, displayRevenue, completedOrdersCount]);
-
-  // Tender breakdowns
-  const tenders = metrics.tenders;
   const totalTender = (tenders.telebirr + tenders.cbe + tenders.cash) || 1;
   const telebirrPct = Math.round((tenders.telebirr / totalTender) * 100);
   const cbePct = Math.round((tenders.cbe / totalTender) * 100);
@@ -790,10 +807,10 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
 
   const [showAllDishes, setShowAllDishes] = useState(false);
 
-  // Top and Least Selling Dishes computed from live order items
+  // Top and Least Selling Dishes computed purely from filteredOrders
   const sortedDishes = useMemo(() => {
     const map = {};
-    orders.forEach(o => {
+    filteredOrders.forEach(o => {
       o?.items?.forEach(it => {
         const key = it.name_en || it.title || it.name || 'Dish';
         if (!map[key]) {
@@ -811,7 +828,7 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
     } else {
       return list.sort((a, b) => a.count - b.count);
     }
-  }, [orders, dishSortOrder]);
+  }, [filteredOrders, dishSortOrder]);
 
   const visibleDishes = showAllDishes ? sortedDishes : sortedDishes.slice(0, 5);
 
@@ -820,72 +837,173 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
     return inventory.filter(i => Number(i.current_stock) <= Number(i.min_threshold));
   }, [inventory]);
 
-  // Calculate Hourly Data and Peak Window dynamically
+  // Sales & Revenue Flow Chart: Hourly for 'today', Daily for 'week'/'month'
   const { chartData, peakWindow } = useMemo(() => {
-    // Define 2-hour time buckets
-    const buckets = [
-      { label: '9 AM', start: 8, end: 10, revenue: 0, count: 0, name: 'Morning' },
-      { label: '11 AM', start: 10, end: 12, revenue: 0, count: 0, name: 'Late Morning' },
-      { label: '1 PM', start: 12, end: 14, revenue: 0, count: 0, name: 'Lunch' },
-      { label: '3 PM', start: 14, end: 16, revenue: 0, count: 0, name: 'Afternoon' },
-      { label: '5 PM', start: 16, end: 18, revenue: 0, count: 0, name: 'Late Afternoon' },
-      { label: '7 PM', start: 18, end: 20, revenue: 0, count: 0, name: 'Dinner' },
-      { label: '9 PM', start: 20, end: 24, revenue: 0, count: 0, name: 'Night' }
-    ];
+    if (timeFilter === 'week') {
+      const days = [
+        { label: 'Mon', dayIdx: 1, revenue: 0, count: 0, name: 'Monday' },
+        { label: 'Tue', dayIdx: 2, revenue: 0, count: 0, name: 'Tuesday' },
+        { label: 'Wed', dayIdx: 3, revenue: 0, count: 0, name: 'Wednesday' },
+        { label: 'Thu', dayIdx: 4, revenue: 0, count: 0, name: 'Thursday' },
+        { label: 'Fri', dayIdx: 5, revenue: 0, count: 0, name: 'Friday' },
+        { label: 'Sat', dayIdx: 6, revenue: 0, count: 0, name: 'Saturday' },
+        { label: 'Sun', dayIdx: 0, revenue: 0, count: 0, name: 'Sunday' }
+      ];
 
-    let totalCount = 0;
-
-    paidOrders.forEach(o => {
-      if (!o.created_at) return;
-      const hour = new Date(o.created_at).getHours();
-      // Safely calculate order total
-      const amount = Number(o.total_amount) || o?.items?.reduce((s, i) => s + (Number(i?.price) * Number(i?.quantity) || 0), 0) || 0;
-      
-      for (let b of buckets) {
-        if (hour >= b.start && hour < b.end) {
-          b.revenue += amount;
-          b.count += 1;
+      let totalCount = 0;
+      paidOrders.forEach(o => {
+        if (!o.created_at) return;
+        const d = new Date(o.created_at);
+        const dayIdx = d.getDay();
+        const amt = Number(o.total_amount) || 0;
+        const target = days.find(b => b.dayIdx === dayIdx);
+        if (target) {
+          target.revenue += amt;
+          target.count += 1;
           totalCount += 1;
-          break;
         }
+      });
+
+      const maxRev = Math.max(...days.map(b => b.revenue), 1);
+      const mappedChartData = days.map(b => ({
+        label: b.label,
+        val: Math.round((b.revenue / maxRev) * 100) || 0,
+        rawRevenue: b.revenue
+      }));
+
+      let peak = days[0];
+      for (let b of days) {
+        if (b.count > peak.count) peak = b;
       }
-    });
+      const peakPct = totalCount > 0 ? Math.round((peak.count / totalCount) * 100) : 0;
+      const peakWindowText = totalCount > 0 ? `${peak.name} (Peak Day)` : 'Not enough data';
 
-    // Find max revenue to scale the bar heights proportionally (percentage out of 100)
-    const maxRev = Math.max(...buckets.map(b => b.revenue), 1); 
+      return {
+        chartData: mappedChartData,
+        peakWindow: { text: peakWindowText, percentage: peakPct }
+      };
+    } else if (timeFilter === 'month') {
+      const intervals = [
+        { label: '1-4', start: 1, end: 4, revenue: 0, count: 0, name: 'Days 1-4' },
+        { label: '5-8', start: 5, end: 8, revenue: 0, count: 0, name: 'Days 5-8' },
+        { label: '9-13', start: 9, end: 13, revenue: 0, count: 0, name: 'Days 9-13' },
+        { label: '14-18', start: 14, end: 18, revenue: 0, count: 0, name: 'Days 14-18' },
+        { label: '19-22', start: 19, end: 22, revenue: 0, count: 0, name: 'Days 19-22' },
+        { label: '23-26', start: 23, end: 26, revenue: 0, count: 0, name: 'Days 23-26' },
+        { label: '27-31', start: 27, end: 31, revenue: 0, count: 0, name: 'Days 27-31' }
+      ];
 
-    const mappedChartData = buckets.map(b => ({
-      label: b.label,
-      val: Math.round((b.revenue / maxRev) * 100) || 0, // Bar height %
-      rawRevenue: b.revenue
-    }));
+      let totalCount = 0;
+      paidOrders.forEach(o => {
+        if (!o.created_at) return;
+        const dateNum = new Date(o.created_at).getDate();
+        const amt = Number(o.total_amount) || 0;
+        for (const itv of intervals) {
+          if (dateNum >= itv.start && dateNum <= itv.end) {
+            itv.revenue += amt;
+            itv.count += 1;
+            totalCount += 1;
+            break;
+          }
+        }
+      });
 
-    // Find peak traffic window (by order volume)
-    let peak = buckets[0];
-    for (let b of buckets) {
-      if (b.count > peak.count) peak = b;
+      const maxRev = Math.max(...intervals.map(b => b.revenue), 1);
+      const mappedChartData = intervals.map(b => ({
+        label: b.label,
+        val: Math.round((b.revenue / maxRev) * 100) || 0,
+        rawRevenue: b.revenue
+      }));
+
+      let peak = intervals[0];
+      for (let b of intervals) {
+        if (b.count > peak.count) peak = b;
+      }
+      const peakPct = totalCount > 0 ? Math.round((peak.count / totalCount) * 100) : 0;
+      const peakWindowText = totalCount > 0 ? `${peak.name} (Peak Period)` : 'Not enough data';
+
+      return {
+        chartData: mappedChartData,
+        peakWindow: { text: peakWindowText, percentage: peakPct }
+      };
+    } else {
+      // Today (or All / Custom): 2-hour time buckets
+      const buckets = [
+        { label: '9 AM', start: 8, end: 10, revenue: 0, count: 0, name: 'Morning' },
+        { label: '11 AM', start: 10, end: 12, revenue: 0, count: 0, name: 'Late Morning' },
+        { label: '1 PM', start: 12, end: 14, revenue: 0, count: 0, name: 'Lunch' },
+        { label: '3 PM', start: 14, end: 16, revenue: 0, count: 0, name: 'Afternoon' },
+        { label: '5 PM', start: 16, end: 18, revenue: 0, count: 0, name: 'Late Afternoon' },
+        { label: '7 PM', start: 18, end: 20, revenue: 0, count: 0, name: 'Dinner' },
+        { label: '9 PM', start: 20, end: 24, revenue: 0, count: 0, name: 'Night' }
+      ];
+
+      let totalCount = 0;
+      paidOrders.forEach(o => {
+        if (!o.created_at) return;
+        const hour = new Date(o.created_at).getHours();
+        const amount = Number(o.total_amount) || 0;
+        for (let b of buckets) {
+          if (hour >= b.start && hour < b.end) {
+            b.revenue += amount;
+            b.count += 1;
+            totalCount += 1;
+            break;
+          }
+        }
+      });
+
+      const maxRev = Math.max(...buckets.map(b => b.revenue), 1);
+      const mappedChartData = buckets.map(b => ({
+        label: b.label,
+        val: Math.round((b.revenue / maxRev) * 100) || 0,
+        rawRevenue: b.revenue
+      }));
+
+      let peak = buckets[0];
+      for (let b of buckets) {
+        if (b.count > peak.count) peak = b;
+      }
+
+      const peakPct = totalCount > 0 ? Math.round((peak.count / totalCount) * 100) : 0;
+      const formatTime = (h) => {
+        if (h === 24) return '12:00 AM';
+        if (h === 12) return '12:00 PM';
+        return h > 12 ? `${h - 12}:00 PM` : `${h}:00 AM`;
+      };
+
+      const peakWindowText = totalCount > 0 
+        ? `${formatTime(peak.start)} – ${formatTime(peak.end)} (${peak.name})`
+        : 'Not enough data';
+
+      return {
+        chartData: mappedChartData,
+        peakWindow: {
+          text: peakWindowText,
+          percentage: peakPct
+        }
+      };
     }
+  }, [paidOrders, timeFilter]);
 
-    const peakPct = totalCount > 0 ? Math.round((peak.count / totalCount) * 100) : 0;
-    
-    const formatTime = (h) => {
-      if (h === 24) return '12:00 AM';
-      if (h === 12) return '12:00 PM';
-      return h > 12 ? `${h - 12}:00 PM` : `${h}:00 AM`;
-    };
+  // Executive Health Summary dynamic labels & text referencing timeFilter
+  const timeframeLabel = useMemo(() => {
+    if (timeFilter === 'week') return { en: 'this week', am: 'የዚህ ሳምንት' };
+    if (timeFilter === 'month') return { en: 'this month', am: 'የዚህ ወር' };
+    if (timeFilter === 'all') return { en: 'overall', am: 'አጠቃላይ' };
+    if (timeFilter === 'custom') return { en: 'for the selected period', am: 'የተመረጠው ጊዜ' };
+    return { en: 'today', am: 'የዛሬ' };
+  }, [timeFilter]);
 
-    const peakWindowText = totalCount > 0 
-      ? `${formatTime(peak.start)} – ${formatTime(peak.end)} (${peak.name})`
-      : 'Not enough data';
+  const executiveSummaryText = useMemo(() => {
+    const leader = tenders.telebirr >= tenders.cbe ? 'Telebirr' : 'CBE Birr';
+    const leaderAm = tenders.telebirr >= tenders.cbe ? 'ቴሌብር' : 'ሲቢኢ ብር';
 
-    return {
-      chartData: mappedChartData,
-      peakWindow: {
-        text: peakWindowText,
-        percentage: peakPct
-      }
-    };
-  }, [paidOrders]);
+    if (lang === 'am') {
+      return `${timeframeLabel.am} የስራ እንቅስቃሴ በጥሩ ሁኔታ ላይ ነው። የተጣራ ትርፍ መጠን ${profitMargin}% ሲሆን ${leaderAm} እና ዲጂታል ክፍያዎች ከፍተኛውን ድርሻ ይዘዋል።`;
+    }
+    return `Operations ${timeframeLabel.en} are running strong. Profit margin is steady at ${profitMargin}% with ${leader} and digital collections leading settlements.`;
+  }, [lang, timeframeLabel, profitMargin, tenders]);
 
   const handleResetTestData = async () => {
     if (!window.confirm("Are you sure you want to reset all test data? All orders, revenue, and metrics for this branch will be permanently reset to zero.")) {
@@ -930,16 +1048,6 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
       if (typeof setOrders === 'function') setOrders([]);
       if (typeof setExpenses === 'function') setExpenses([]);
       if (typeof setWaiterCalls === 'function') setWaiterCalls([]);
-      setMetrics({
-        totalRevenue: 0,
-        paidCount: 0,
-        tenders: { telebirr: 0, cbe: 0, cash: 0 }
-      });
-      setTodayRevenue(0);
-      setActiveOrdersCount(0);
-      setCompletedOrdersCount(0);
-      setAvgOrderValue(0);
-      setTipPool(0);
 
       // Clear cashier local storage cache for this restaurant if reset
       if (typeof window !== 'undefined' && targetId) {
@@ -951,9 +1059,8 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
         } catch (_) {}
       }
 
-      // 4. Re-fetch fresh dashboard metrics for the active timeframe
-      if (typeof fetchDashboardData === 'function') {
-        await fetchDashboardData();
+      if (typeof onUpdate === 'function') {
+        await onUpdate();
       }
 
       alert("Restaurant test data has been successfully reset to zero.");
@@ -1037,8 +1144,12 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
         <div className="bg-white border border-gray-100 rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-gray-400 truncate pr-1">
-              {timeframe === 'today'
+              {timeFilter === 'today'
                 ? (lang === 'am' ? 'የዛሬ ገቢ' : "Today's Revenue")
+                : timeFilter === 'week'
+                ? (lang === 'am' ? 'የሳምንቱ ገቢ' : "This Week's Revenue")
+                : timeFilter === 'month'
+                ? (lang === 'am' ? 'የወሩ ገቢ' : "This Month's Revenue")
                 : (lang === 'am' ? 'ጠቅላላ ገቢ' : 'Total Revenue')}
             </span>
             <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
@@ -1079,8 +1190,12 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
         <div className="bg-white border border-gray-100 rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-gray-400 truncate pr-1">
-              {timeframe === 'today'
+              {timeFilter === 'today'
                 ? (lang === 'am' ? 'የተጠናቀቁ (ዛሬ)' : 'Completed Orders')
+                : timeFilter === 'week'
+                ? (lang === 'am' ? 'የተጠናቀቁ (ሳምንት)' : 'Completed Orders (Week)')
+                : timeFilter === 'month'
+                ? (lang === 'am' ? 'የተጠናቀቁ (ወር)' : 'Completed Orders (Month)')
                 : (lang === 'am' ? 'የተጠናቀቁ ትዕዛዞች' : 'Completed Orders')}
             </span>
             <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
@@ -1126,7 +1241,9 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
               {lang === 'am' ? 'የሽያጭ እና ገቢ ፍሰት' : 'Sales & Revenue Flow'}
             </h2>
             <p className="text-[11px] text-gray-400 font-semibold">
-              {lang === 'am' ? 'የዕለቱ የሰዓታት የገቢ ሁኔታ' : 'Hourly breakdown of current inflow'}
+              {timeFilter === 'today'
+                ? (lang === 'am' ? 'የዕለቱ የሰዓታት የገቢ ሁኔታ' : 'Hourly breakdown of current inflow')
+                : (lang === 'am' ? 'የተመረጠው ጊዜ የቀናት የገቢ ሁኔታ' : 'Daily breakdown of revenue inflow')}
             </p>
           </div>
           <span className="px-2 py-1 bg-gray-100 text-gray-700 rounded-lg text-[10px] font-black uppercase">
@@ -1337,10 +1454,7 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
             {lang === 'am' ? 'አጠቃላይ የአሰራር ማጠቃለያ' : 'Executive Health Summary'}
           </h3>
           <p className="text-[11px] text-gray-500 font-medium leading-relaxed mt-0.5">
-            {lang === 'am' 
-              ? `የስራ እንቅስቃሴ በጥሩ ሁኔታ ላይ ነው። የተጣራ ትርፍ መጠን ${profitMargin}% ሲሆን ቴሌብር ከፍተኛውን የክፍያ ድርሻ ይዟል።`
-              : `Operations are running strong. Today's profit margin is steady at ${profitMargin}% with Telebirr and digital collections leading settlements.`
-            }
+            {executiveSummaryText}
           </p>
         </div>
       </div>
