@@ -18,7 +18,7 @@ import {
   Globe, ArrowUpRight, ArrowDownLeft, Eye, EyeOff, Sliders, Calendar, 
   Printer, Wand2, RefreshCw, TrendingUp, Receipt, Clock, Sparkles, 
   Filter, ChevronDown, CheckSquare, Square, FolderPlus, ShoppingCart, ShoppingBag,
-  Layers, UserPlus, FileText, ArrowRightLeft, Flame, Coffee, Percent
+  Layers, UserPlus, FileText, ArrowRightLeft, Flame, Coffee, Percent, Search
 } from 'lucide-react';
 
 // =============================================================================
@@ -30,6 +30,7 @@ export default function Admin() {
   
   const [adminStaff, setAdminStaff] = useState(null);
   const [activeTab, setActiveTab] = useState('tabDashboard');
+  const [adminView, setAdminView] = useState('dashboard'); // 'dashboard' | 'ledger'
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   
@@ -271,12 +272,19 @@ export default function Admin() {
           >
             <Menu className="w-5 h-5" />
           </button>
-          <div>
-            <h1 className="text-base font-extrabold text-gray-900 leading-tight">{pageTitle}</h1>
-            <p className="text-[11px] font-semibold text-gray-400 hidden sm:block">
-              {restaurant?.name} • 📅 {toEthiopianDate().formatted(lang)}
-            </p>
-          </div>
+          {activeTab === 'tabDashboard' ? (
+            <div className="flex bg-slate-100 p-1 rounded-lg">
+              <button onClick={() => setAdminView('dashboard')} className={`px-3 py-1 text-sm font-bold rounded-md ${adminView === 'dashboard' ? 'bg-white shadow text-slate-800' : 'text-slate-500'}`}>Dashboard</button>
+              <button onClick={() => setAdminView('ledger')} className={`px-3 py-1 text-sm font-bold rounded-md ${adminView === 'ledger' ? 'bg-white shadow text-slate-800' : 'text-slate-500'}`}>Ledger</button>
+            </div>
+          ) : (
+            <div>
+              <h1 className="text-base font-extrabold text-gray-900 leading-tight">{pageTitle}</h1>
+              <p className="text-[11px] font-semibold text-gray-400 hidden sm:block">
+                {restaurant?.name} • 📅 {toEthiopianDate().formatted(lang)}
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -311,7 +319,7 @@ export default function Admin() {
 
       {/* MAIN CONTENT CONTAINER */}
       <main className={`flex-1 w-full mx-auto p-4 pb-20 sm:pb-12 animate-in fade-in duration-200 ${
-        activeTab === 'orders' ? 'max-w-7xl' : 'max-w-[580px]'
+        activeTab === 'orders' || (activeTab === 'tabDashboard' && adminView === 'ledger') ? 'max-w-7xl' : 'max-w-[580px]'
       }`}>
         {activeTab === 'tabDashboard' && (
           <DashboardView 
@@ -326,6 +334,8 @@ export default function Admin() {
             onUpdate={fetchData}
             lang={lang} 
             showToast={showToast} 
+            adminView={adminView}
+            setAdminView={setAdminView}
           />
         )}
 
@@ -600,9 +610,144 @@ function AdminLogin({ restaurant, onLogin, lang, setLang }) {
 }
 
 // =============================================================================
+// SECTION 1.5: TRANSACTION LEDGER
+// =============================================================================
+function TransactionLedger({ orders = [] }) {
+  const [searchTerm, setSearchTerm] = useState('');
+
+  const filteredOrders = useMemo(() => {
+    if (!searchTerm.trim()) return orders;
+    const term = searchTerm.toLowerCase().trim();
+    return orders.filter(o => {
+      const orderId = String(o.id || '').toLowerCase();
+      const tableNum = String(o.table_number || '').toLowerCase();
+      const method = String(o.payment_method || '').toLowerCase();
+      const status = String(o.status || '').toLowerCase();
+      return orderId.includes(term) || tableNum.includes(term) || method.includes(term) || status.includes(term);
+    });
+  }, [orders, searchTerm]);
+
+  return (
+    <div className="w-full bg-white border border-gray-200/80 rounded-3xl p-5 shadow-2xs space-y-4">
+      {/* Header & Search */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
+        <div>
+          <h2 className="text-base font-extrabold text-gray-900 leading-tight">Transaction Ledger</h2>
+          <p className="text-xs text-gray-400 font-semibold mt-0.5">
+            Complete transaction record of all restaurant orders
+          </p>
+        </div>
+        <div className="relative w-full sm:w-72">
+          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search Order ID..."
+            className="w-full pl-9 pr-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold focus:bg-white focus:outline-none focus:border-orange-500 transition-all text-gray-900 placeholder:text-gray-400"
+          />
+        </div>
+      </div>
+
+      {/* Overflow container for mobile/tablet horizontal scroll safety */}
+      <div className="w-full overflow-x-auto rounded-2xl border border-gray-100">
+        <table className="w-full text-left text-xs whitespace-nowrap">
+          <thead className="bg-gray-50 text-gray-400 font-bold uppercase tracking-wider text-[10px] border-b border-gray-100">
+            <tr>
+              <th className="py-3 px-4">Order ID</th>
+              <th className="py-3 px-4">Time</th>
+              <th className="py-3 px-4">Table/Type</th>
+              <th className="py-3 px-4">Payment</th>
+              <th className="py-3 px-4 text-right">Total</th>
+              <th className="py-3 px-4 text-center">Status</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100 font-semibold text-gray-700">
+            {filteredOrders.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-12 text-center text-gray-400 font-semibold text-xs">
+                  {searchTerm ? 'No orders match your search' : 'No orders recorded yet'}
+                </td>
+              </tr>
+            ) : (
+              filteredOrders.map((order) => {
+                const orderIdStr = String(order.id || '');
+                const displayId = orderIdStr.length > 8 ? `#${orderIdStr.slice(-6).toUpperCase()}` : `#${orderIdStr}`;
+                const createdDate = order.created_at ? new Date(order.created_at) : null;
+                const formattedTime = createdDate 
+                  ? createdDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                  : '—';
+                const formattedDate = createdDate
+                  ? createdDate.toLocaleDateString([], { month: 'short', day: 'numeric' })
+                  : '';
+
+                const orderTypeLabel = order.table_number 
+                  ? `Table ${order.table_number}` 
+                  : (order.order_type === 'takeaway' || order.order_type === 'pickup' ? 'Takeaway' : 'Dine-In');
+
+                const paymentMethod = order.payment_method || 'Cash';
+                const totalAmount = Number(order.total_amount) || 0;
+
+                const isPaid = order.payment_status === 'paid' || order.status === 'completed' || order.status === 'paid';
+                const isPending = ['pending', 'preparing', 'cooking', 'in_prep', 'ready'].includes(order.status);
+                const isCancelled = order.status === 'cancelled' || order.status === 'void';
+
+                return (
+                  <tr key={order.id} className="hover:bg-gray-50/60 transition-colors">
+                    <td className="py-3 px-4 font-mono font-bold text-gray-900" title={orderIdStr}>
+                      {displayId}
+                    </td>
+                    <td className="py-3 px-4 text-gray-600">
+                      <span>{formattedTime}</span>
+                      {formattedDate && <span className="text-[10px] text-gray-400 ml-1.5 font-normal">({formattedDate})</span>}
+                    </td>
+                    <td className="py-3 px-4 text-gray-800">
+                      <span className="px-2 py-0.5 rounded-lg bg-gray-100 text-gray-700 text-[11px] font-bold">
+                        {orderTypeLabel}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className="capitalize text-gray-700 text-xs">
+                        {paymentMethod}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono font-bold text-gray-950">
+                      {totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Br
+                    </td>
+                    <td className="py-3 px-4 text-center">
+                      {isPaid ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          Paid
+                        </span>
+                      ) : isPending ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                          {order.status || 'Active'}
+                        </span>
+                      ) : isCancelled ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                          Cancelled
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-700 border border-gray-200">
+                          {order.status || 'Pending'}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// =============================================================================
 // SECTION 1: DASHBOARD VIEW
 // =============================================================================
-function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setExpenses, inventory = [], waiterCalls = [], setWaiterCalls, onUpdate, lang, showToast }) {
+function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setExpenses, inventory = [], waiterCalls = [], setWaiterCalls, onUpdate, lang, showToast, adminView = 'dashboard' }) {
   const tenantContext = useTenant();
   const currentRestaurant = restaurant || tenantContext?.restaurant;
 
@@ -1074,7 +1219,11 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
 
   return (
     <div className="space-y-4">
-      {/* Top Timeframe Bar with Reset Button */}
+      {adminView === 'ledger' ? (
+        <TransactionLedger orders={orders} />
+      ) : (
+        <>
+          {/* Top Timeframe Bar with Reset Button */}
       <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
         <div className="flex items-center space-x-1.5 bg-gray-100 p-1 rounded-xl text-xs font-bold overflow-x-auto no-scrollbar">
           <button 
@@ -1519,6 +1668,8 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );
