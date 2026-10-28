@@ -172,7 +172,7 @@ export default function Admin() {
   const pageTitle = lang === 'am' ? currentNav.amh : currentNav.en;
 
   return (
-    <div className="min-h-screen bg-[#F9FAFB] text-[#111827] font-sans antialiased flex flex-col selection:bg-orange-500 selection:text-white">
+    <div className="w-full max-w-full overflow-x-hidden min-h-screen bg-[#F9FAFB] text-[#111827] font-sans antialiased flex flex-col selection:bg-orange-500 selection:text-white">
       
       {/* SIDEBAR OVERLAY (Mobile Backdrop) */}
       <div 
@@ -263,31 +263,31 @@ export default function Admin() {
       </aside>
 
       {/* TOP BAR */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-gray-200/80 px-4 py-3 flex items-center justify-between shadow-2xs">
-        <div className="flex items-center gap-3">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-gray-200/80 px-4 py-3 flex flex-wrap items-center justify-between gap-2 shadow-2xs max-w-full overflow-hidden">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button 
             onClick={() => setSidebarOpen(true)}
-            className="w-10 h-10 rounded-xl border border-gray-200 bg-white flex items-center justify-center text-gray-700 hover:bg-gray-50 active:scale-95 transition shadow-2xs"
+            className="w-10 h-10 rounded-xl border border-gray-200 bg-white flex items-center justify-center text-gray-700 hover:bg-gray-50 active:scale-95 transition shadow-2xs shrink-0"
             aria-label="Open Menu"
           >
             <Menu className="w-5 h-5" />
           </button>
           {activeTab === 'tabDashboard' ? (
-            <div className="flex bg-slate-100 p-1 rounded-lg">
-              <button onClick={() => setAdminView('dashboard')} className={`px-3 py-1 text-sm font-bold rounded-md ${adminView === 'dashboard' ? 'bg-white shadow text-slate-800' : 'text-slate-500'}`}>Dashboard</button>
-              <button onClick={() => setAdminView('ledger')} className={`px-3 py-1 text-sm font-bold rounded-md ${adminView === 'ledger' ? 'bg-white shadow text-slate-800' : 'text-slate-500'}`}>Ledger</button>
+            <div className="flex bg-slate-100 p-1 rounded-lg shrink-0 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none]">
+              <button onClick={() => setAdminView('dashboard')} className={`px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-bold rounded-md whitespace-nowrap transition-all ${adminView === 'dashboard' ? 'bg-white shadow text-slate-800' : 'text-slate-500'}`}>Dashboard</button>
+              <button onClick={() => setAdminView('ledger')} className={`px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-bold rounded-md whitespace-nowrap transition-all ${adminView === 'ledger' ? 'bg-white shadow text-slate-800' : 'text-slate-500'}`}>Ledger</button>
             </div>
           ) : (
-            <div>
-              <h1 className="text-base font-extrabold text-gray-900 leading-tight">{pageTitle}</h1>
-              <p className="text-[11px] font-semibold text-gray-400 hidden sm:block">
+            <div className="truncate">
+              <h1 className="text-base font-extrabold text-gray-900 leading-tight truncate">{pageTitle}</h1>
+              <p className="text-[11px] font-semibold text-gray-400 hidden sm:block truncate">
                 {restaurant?.name} • 📅 {toEthiopianDate().formatted(lang)}
               </p>
             </div>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {/* Active Staff Pill */}
           <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-orange-50 border border-orange-200 text-orange-700 text-xs font-bold">
             <Shield className="w-3.5 h-3.5 text-orange-600" />
@@ -318,7 +318,7 @@ export default function Admin() {
       </header>
 
       {/* MAIN CONTENT CONTAINER */}
-      <main className={`flex-1 w-full mx-auto p-4 pb-20 sm:pb-12 animate-in fade-in duration-200 ${
+      <main className={`flex-1 w-full max-w-full min-w-0 mx-auto p-4 pb-20 sm:pb-12 animate-in fade-in duration-200 ${
         activeTab === 'orders' || (activeTab === 'tabDashboard' && adminView === 'ledger') ? 'max-w-7xl' : 'max-w-[580px]'
       }`}>
         {activeTab === 'tabDashboard' && (
@@ -628,7 +628,7 @@ function TransactionLedger({ orders = [] }) {
   }, [orders, searchTerm]);
 
   return (
-    <div className="w-full bg-white border border-gray-200/80 rounded-3xl p-5 shadow-2xs space-y-4">
+    <div className="w-full max-w-full min-w-0 bg-white border border-gray-200/80 rounded-3xl p-4 sm:p-5 shadow-2xs space-y-4">
       {/* Header & Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
         <div>
@@ -650,7 +650,7 @@ function TransactionLedger({ orders = [] }) {
       </div>
 
       {/* Overflow container for mobile/tablet horizontal scroll safety */}
-      <div className="w-full overflow-x-auto rounded-2xl border border-gray-100">
+      <div className="w-full max-w-full overflow-x-auto rounded-2xl border border-gray-100">
         <table className="w-full text-left text-xs whitespace-nowrap">
           <thead className="bg-gray-50 text-gray-400 font-bold uppercase tracking-wider text-[10px] border-b border-gray-100">
             <tr>
