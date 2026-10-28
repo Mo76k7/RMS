@@ -1254,12 +1254,14 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
         {/* Peak Rush Window Banner */}
         <div className="mb-3 p-2.5 bg-orange-50/80 border border-orange-100 rounded-2xl flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-xl bg-orange-500 text-white flex items-center justify-center text-xs shadow-xs">
+            <div className="w-6 h-6 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center text-xs">
               <Flame className="w-3.5 h-3.5" />
             </div>
             <div>
               <span className="text-[10px] font-bold text-orange-700 uppercase tracking-wider block">
-                {lang === 'am' ? 'የስራ ጫና ሰዓት' : 'Peak Rush Window'}
+                {timeFilter === 'today'
+                  ? (lang === 'am' ? 'የስራ ጫና ሰዓት' : 'Peak Rush Window')
+                  : (lang === 'am' ? 'ከፍተኛ የሽያጭ ወቅት' : 'Peak Sales Window')}
               </span>
               <span className="text-xs font-black text-gray-900">{peakWindow.text}</span>
             </div>
@@ -1268,7 +1270,7 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
             <span className="text-[10px] font-semibold text-gray-400 block">
               {lang === 'am' ? 'ከፍተኛ ትራፊክ' : 'Peak Traffic'}
             </span>
-            <span className="text-xs font-black text-orange-600">{peakWindow.percentage}% of orders</span>
+            <span className="text-xs font-bold text-slate-800">{peakWindow.percentage}% of orders</span>
           </div>
         </div>
 
@@ -1317,7 +1319,7 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
               </p>
             </div>
           </div>
-          <span className="text-[10px] font-black uppercase px-2 py-1 rounded-lg bg-orange-50 text-orange-600 border border-orange-200">
+          <span className="text-[10px] font-bold uppercase px-2 py-1 rounded-lg bg-orange-100 text-orange-800 border border-orange-200/60">
             {dishSortOrder === 'top' ? 'TOP' : 'LEAST'} {showAllDishes ? sortedDishes.length : Math.min(5, sortedDishes.length)}
           </span>
         </div>
@@ -1331,7 +1333,7 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
             visibleDishes.map((dish, i) => (
               <div key={i} className="flex items-center justify-between p-2 rounded-xl bg-gray-50/70 border border-gray-100">
                 <div className="flex items-center gap-2.5">
-                  <span className="w-5 h-5 rounded-lg bg-orange-100 text-orange-700 text-[10px] font-extrabold flex items-center justify-center">
+                  <span className="w-5 h-5 rounded-lg bg-orange-100 text-orange-800 text-[10px] font-bold flex items-center justify-center">
                     {i + 1}
                   </span>
                   <div>
