@@ -99,6 +99,7 @@ export default function Waiter() {
   };
 
   const isWithin24Hours = (createdAt) => (Date.now() - new Date(createdAt).getTime()) <= 24 * 60 * 60 * 1000;
+  const formatOrderRef = (id) => '#ORD-' + String(id || '').slice(-4).toUpperCase();
 
   useEffect(() => {
     if (!restaurant?.id || !staff) return;
@@ -1507,7 +1508,7 @@ function WaiterPOS({ restaurant, lang, staff, tableNo, setTableNo, orders, setOr
               <h3 className="text-2xl font-extrabold text-text-dark">{lang === 'am' ? 'ትዕዛዝ ተልኳል' : 'Order Sent'}</h3>
               <div className="mt-2 space-y-1 text-sm text-text-muted">
                 <p className="font-bold text-brand-primary text-xl">T{showOrderConfirmation.table}</p>
-                <p className="text-text-muted">#{showOrderConfirmation.orderId.slice(0, 6)}</p>
+                <p className="text-text-muted font-mono font-bold">{formatOrderRef(showOrderConfirmation.orderId)}</p>
                 <p className="text-text-muted">{lang === 'am' ? 'ወደ ማእድ ቤት ተልኳል' : 'Sent to kitchen'} · {showOrderConfirmation.time}</p>
                 <p className="font-extrabold text-lg text-text-dark">{showOrderConfirmation.total.toFixed(2)} {getCurrencySymbol(restaurant?.currency, lang)}</p>
               </div>
@@ -1556,6 +1557,7 @@ function BillCard({ order, tableOrders, lang, restaurant, onAddMore, onHandleBil
         <div className="flex justify-between items-center mb-4">
           <div className="flex items-center gap-2">
             <h3 className="font-extrabold text-xl text-text-dark">{lang === 'am' ? 'ጠረጴዛ' : 'Table'} {order.table_number}</h3>
+            {order.id && <span className="text-xs font-bold text-text-muted bg-gray-100 px-2 py-0.5 rounded-md">{formatOrderRef(order.id)}</span>}
             {order._roundCount > 1 && (
               <span className="text-[10px] font-bold bg-brand-primary/10 text-brand-primary px-2 py-0.5 rounded-full">
                 {order._roundCount} {lang === 'am' ? 'ዙር' : 'rounds'}
@@ -1705,7 +1707,10 @@ function ReadyCard({ order, lang, onMarkServed, timeAgo }) {
       isServed ? 'border-emerald-200 opacity-80' : 'border-[#10B981] animate-[pulse_3s_ease-in-out_infinite]'
     }`}>
       <div className="flex justify-between items-center mb-4">
-        <h3 className="font-extrabold text-xl text-text-dark">{lang === 'am' ? 'ጠረጴዛ' : 'Table'} {order.table_number}</h3>
+        <div className="flex items-center gap-2">
+          <h3 className="font-extrabold text-xl text-text-dark">{lang === 'am' ? 'ጠረጴዛ' : 'Table'} {order.table_number}</h3>
+          {order.id && <span className="text-xs font-bold text-text-muted bg-gray-100 px-2 py-0.5 rounded-md">{formatOrderRef(order.id)}</span>}
+        </div>
         <div className="flex items-center gap-2 text-sm text-text-muted font-bold">
           <Clock className={`w-4 h-4 ${isServed ? 'text-emerald-400' : 'text-[#10B981]'}`} />
           <span className={isServed ? 'text-emerald-400' : 'text-[#10B981]'}>{timeAgo(order.created_at, lang)}</span>

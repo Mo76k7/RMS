@@ -277,8 +277,10 @@ export default function Kitchen() {
     }
   };
 
+  const formatOrderRef = (id) => '#ORD-' + String(id || '').slice(-4).toUpperCase();
+
   const getElapsedMinutes = (createdAt) => {
-    return Math.floor((now - new Date(createdAt).getTime()) / 60000);
+    return Math.max(0, Math.floor((now - new Date(createdAt).getTime()) / 60000));
   };
 
   const toggleItemDone = (orderId, idx) => {
@@ -401,7 +403,7 @@ export default function Kitchen() {
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="text-2xl font-black text-stone-900">T{order.table_number}</span>
-                      <span className="text-sm font-bold text-text-muted bg-gray-200 px-2 py-0.5 rounded-md">#ORD-{order.id.toString().slice(0,4)}</span>
+                      <span className="text-sm font-bold text-text-muted bg-gray-200 px-2 py-0.5 rounded-md">{formatOrderRef(order.id)}</span>
                     </div>
 
                   </div>

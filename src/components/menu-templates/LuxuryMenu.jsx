@@ -77,6 +77,27 @@ const LuxuryMenu = ({
     )
   );
 
+  const pendingVerificationOrder = orders?.find(o => o.payment_status === 'pending_verification' || o.paymentStatus === 'pending_verification');
+  const activePaymentMethod = (
+    pendingVerificationOrder?.payment_method || 
+    pendingVerificationOrder?.paymentMethod || 
+    payment?.method || 
+    orders?.find(o => o.payment_method || o.paymentMethod)?.payment_method || 
+    orders?.find(o => o.payment_method || o.paymentMethod)?.paymentMethod || 
+    ''
+  ).toLowerCase();
+
+  const hasReceiptUrl = Boolean(
+    receiptFile ||
+    pendingVerificationOrder?.receipt_url ||
+    pendingVerificationOrder?.receiptUrl ||
+    orders?.some(o => o.receipt_url || o.receiptUrl) ||
+    payment?.receipt_url ||
+    payment?.receiptUrl
+  );
+
+  const isCashPayment = activePaymentMethod === 'cash' || (!hasReceiptUrl && (!activePaymentMethod || activePaymentMethod === 'cash') && !isDigital);
+
   const handleDigitalReceiptSubmit = async () => {
     if ((!receiptFile && !digitalTxRef.trim()) || !payment?.method) return;
     setIsUploadingReceipt(true);
@@ -626,12 +647,18 @@ const LuxuryMenu = ({
                     <i className="fa-solid fa-check text-xl"></i>
                   </div>
                   <h3 className="font-bold text-white text-base mt-4 font-serif">
-                    Receipt Submitted! Cashier is verifying your payment...
+                    {isCashPayment
+                      ? (lang === 'am' ? 'ጥሬ ገንዘብ ለአስተናጋጅ ተሰጥቷል' : 'Cash Handed to Waiter')
+                      : (lang === 'am' ? 'ደረሰኝ ገብቷል! ካሸሩ ክፍያዎን እያረጋገጠ ነው...' : 'Receipt Submitted! Cashier is verifying your payment...')}
                   </h3>
                   <p className="text-[11px] text-white/60 mt-1 leading-relaxed">
-                    {lang === 'am'
-                      ? 'ደረሰኝዎ ገብቷል! ገንዘብ ተቀባዩ ክፍያዎን እያረጋገጠ ነው።'
-                      : 'Your receipt has been submitted. The cashier is verifying your payment.'}
+                    {isCashPayment
+                      ? (lang === 'am'
+                          ? 'አስተናጋጅዎ ክፍያዎን በካሸሩ እያጠናቀቀ ነው...'
+                          : 'Your waiter is finalizing your cash payment at the register...')
+                      : (lang === 'am'
+                          ? 'ደረሰኝዎ ገብቷል! እባክዎ ካሸሩ ክፍያውን እስኪያረጋግጥ ይጠብቁ።'
+                          : 'Your receipt has been submitted. The cashier is verifying your payment.')}
                   </p>
                 </div>
               )}

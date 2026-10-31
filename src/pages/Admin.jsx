@@ -614,6 +614,7 @@ function AdminLogin({ restaurant, onLogin, lang, setLang }) {
 // =============================================================================
 function TransactionLedger({ orders = [] }) {
   const [searchTerm, setSearchTerm] = useState('');
+  const formatOrderRef = (id) => '#ORD-' + String(id || '').slice(-4).toUpperCase();
 
   const filteredOrders = useMemo(() => {
     if (!searchTerm.trim()) return orders;
@@ -671,8 +672,7 @@ function TransactionLedger({ orders = [] }) {
               </tr>
             ) : (
               filteredOrders.map((order) => {
-                const orderIdStr = String(order.id || '');
-                const displayId = orderIdStr.length > 8 ? `#${orderIdStr.slice(-6).toUpperCase()}` : `#${orderIdStr}`;
+                const displayId = formatOrderRef(order.id);
                 const createdDate = order.created_at ? new Date(order.created_at) : null;
                 const formattedTime = createdDate 
                   ? createdDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })

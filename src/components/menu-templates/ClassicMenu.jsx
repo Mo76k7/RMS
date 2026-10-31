@@ -59,6 +59,8 @@ const getPaymentIcon = (id) => {
   return Banknote;
 };
 
+const formatOrderRef = (id) => '#ORD-' + String(id || '').slice(-4).toUpperCase();
+
 const ClassicMenu = (props) => {
   const {
     restaurant,
@@ -756,7 +758,7 @@ const ClassicMenu = (props) => {
                 <CheckCircle2 className="w-10 h-10 text-emerald-500" />
               </div>
               <h2 className="text-xl font-black text-[#1E1E1E] mb-1">{t('orderSent')} ✓</h2>
-              <p className="text-3xl font-mono font-black mb-3" style={{ color: brand.primary }}>#{selectedOrderForConfirm.orderNumber}</p>
+              <p className="text-3xl font-mono font-black mb-3" style={{ color: brand.primary }}>{formatOrderRef(selectedOrderForConfirm.id || selectedOrderForConfirm.orderNumber)}</p>
               <p className="text-xs text-gray-500 font-medium mb-4">
                 {t('estimatedTime')}: <span className="font-bold text-[#1E1E1E]">{selectedOrderForConfirm.estimatedTime} min</span>
               </p>
@@ -1578,7 +1580,7 @@ const OrderCard = ({ order, kitchenStatusMap, lang, handleCancelOrder, restauran
       <div className="flex justify-between items-start">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="font-extrabold text-base text-[#1A1A1A]">#{order.orderNumber}</span>
+            <span className="font-extrabold text-base text-[#1A1A1A]">{formatOrderRef(order.id || order.orderNumber)}</span>
             <span className="bg-blue-50 text-blue-600 px-2.5 py-0.5 rounded-full text-[11px] font-bold">
               {statusLabels[lang]?.[activeStep] || statusLabels.en[activeStep]}
             </span>
@@ -1592,7 +1594,7 @@ const OrderCard = ({ order, kitchenStatusMap, lang, handleCancelOrder, restauran
             <p className="text-[10px] text-gray-400 font-bold uppercase">Estimated Time</p>
             <p className="font-extrabold text-sm" style={{ color: primaryColor }}>{estimatedTime} min</p>
           </div>
-          {currentStatusIndex === 0 && handleCancelOrder ? (
+          {currentStatusIndex === 0 && handleCancelOrder && order.payment_status !== 'pending_verification' && order.payment_status !== 'paid' && order.paymentStatus !== 'pending_verification' && order.paymentStatus !== 'paid' ? (
             <button onClick={() => handleCancelOrder(order.id)} className="mt-2 text-[11px] font-bold text-red-600 border border-red-200 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-xl transition-all cursor-pointer">Cancel Order</button>
           ) : (
             <p className="mt-2 text-[9px] text-gray-400 max-w-[100px] leading-tight font-medium text-right">Cooking in progress — contact your waiter to modify</p>
@@ -1699,6 +1701,27 @@ const BillTab = ({
       orders?.some(o => o.payment_status === 'pending_verification' || o.paymentStatus === 'pending_verification')
     )
   );
+
+  const pendingVerificationOrder = orders?.find(o => o.payment_status === 'pending_verification' || o.paymentStatus === 'pending_verification');
+  const activePaymentMethod = (
+    pendingVerificationOrder?.payment_method || 
+    pendingVerificationOrder?.paymentMethod || 
+    payment?.method || 
+    orders?.find(o => o.payment_method || o.paymentMethod)?.payment_method || 
+    orders?.find(o => o.payment_method || o.paymentMethod)?.paymentMethod || 
+    ''
+  ).toLowerCase();
+
+  const hasReceiptUrl = Boolean(
+    receiptFile ||
+    pendingVerificationOrder?.receipt_url ||
+    pendingVerificationOrder?.receiptUrl ||
+    orders?.some(o => o.receipt_url || o.receiptUrl) ||
+    payment?.receipt_url ||
+    payment?.receiptUrl
+  );
+
+  const isCashPayment = activePaymentMethod === 'cash' || (!hasReceiptUrl && (!activePaymentMethod || activePaymentMethod === 'cash') && !isDigital);
 
   const handleDigitalReceiptSubmit = async () => {
     if ((!receiptFile && !digitalTxRef.trim()) || !payment?.method) return;
@@ -2044,19 +2067,25 @@ const BillTab = ({
           </div>
         )}
 
-        {/* Success Banner if Digital Receipt Submitted */}
+        {/* Success Banner if Cash Handed or Digital Receipt Submitted */}
         {isPendingVerification && (
           <div className="bg-white rounded-3xl p-6 shadow-sm border border-emerald-100 flex flex-col items-center text-center my-4 animate-in fade-in duration-200">
             <div className="w-12 h-12 bg-emerald-50 rounded-full flex items-center justify-center text-emerald-600 mb-3 shadow-xs">
               <CheckCircle2 className="w-6 h-6"/>
             </div>
             <h3 className="text-base font-black text-gray-900">
-              Receipt Submitted! Cashier is verifying your payment...
+              {isCashPayment
+                ? (lang === 'am' ? 'ጥሬ ገንዘብ ለአስተናጋጅ ተሰጥቷል' : 'Cash Handed to Waiter')
+                : (lang === 'am' ? 'ደረሰኝ ገብቷል! ካሸሩ ክፍያዎን እያረጋገጠ ነው...' : 'Receipt Submitted! Cashier is verifying your payment...')}
             </h3>
             <p className="text-xs text-gray-500 mt-1 max-w-[280px] leading-relaxed">
-              {lang === 'am'
-                ? 'ደረሰኝዎ ገብቷል! ገንዘብ ተቀባዩ ክፍያዎን እያረጋገጠ ነው።'
-                : 'Your receipt has been submitted. The cashier is verifying your payment.'}
+              {isCashPayment
+                ? (lang === 'am'
+                    ? 'አስተናጋጅዎ ክፍያዎን በካሸሩ እያጠናቀቀ ነው...'
+                    : 'Your waiter is finalizing your cash payment at the register...')
+                : (lang === 'am'
+                    ? 'ደረሰኝዎ ገብቷል! እባክዎ ካሸሩ ክፍያውን እስኪያረጋግጥ ይጠብቁ።'
+                    : 'Your receipt has been submitted. The cashier is verifying your payment.')}
             </p>
           </div>
         )}
@@ -2101,22 +2130,36 @@ const BillTab = ({
             ))}
           </div>
 
-          {uniqueActiveOrders.filter(o => o.status === 0).length > 0 && handleCancelOrder && (
+          {!isPendingVerification && uniqueActiveOrders.filter(o => 
+            o.status === 0 && 
+            o.payment_status !== 'pending_verification' && 
+            o.payment_status !== 'paid' && 
+            o.paymentStatus !== 'pending_verification' && 
+            o.paymentStatus !== 'paid'
+          ).length > 0 && handleCancelOrder && (
             <div className="pt-2 pb-1 space-y-1.5 border-t border-gray-100">
-              {uniqueActiveOrders.filter(o => o.status === 0).map(order => (
-                <div key={order.id} className="flex justify-between items-center">
-                  <span className="text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md">
-                    Order #{order.orderNumber} (Pending)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleCancelOrder(order.id)}
-                    className="text-[10px] text-slate-400 hover:text-red-600 underline font-semibold transition-colors cursor-pointer"
-                  >
-                    Cancel round
-                  </button>
-                </div>
-              ))}
+              {uniqueActiveOrders
+                .filter(o => 
+                  o.status === 0 && 
+                  o.payment_status !== 'pending_verification' && 
+                  o.payment_status !== 'paid' && 
+                  o.paymentStatus !== 'pending_verification' && 
+                  o.paymentStatus !== 'paid'
+                )
+                .map(order => (
+                  <div key={order.id} className="flex justify-between items-center">
+                    <span className="text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md">
+                      Order {formatOrderRef(order.id || order.orderNumber)} (Pending)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCancelOrder(order.id)}
+                      className="text-[10px] text-slate-400 hover:text-red-600 underline font-semibold transition-colors cursor-pointer"
+                    >
+                      Cancel round
+                    </button>
+                  </div>
+                ))}
             </div>
           )}
 

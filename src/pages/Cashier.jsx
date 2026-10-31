@@ -309,6 +309,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   };
 
   const isWithin24Hours = (createdAt) => (Date.now() - new Date(createdAt).getTime()) <= 24 * 60 * 60 * 1000;
+  const formatOrderRef = (id) => '#ORD-' + String(id || '').slice(-4).toUpperCase();
 
   useEffect(() => {
     if (!restaurant || !staff) return;
@@ -1432,6 +1433,9 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                     <div className="space-y-3 mb-4 max-h-48 overflow-y-auto pr-1">
                       {group.orders.map((order) => (
                         <div key={order.id} className="border-b border-gray-100 pb-2 mb-2 last:border-0 last:pb-0 last:mb-0">
+                          <div className="flex justify-between items-center mb-1">
+                            <span className="text-[10px] font-bold text-gray-500 font-mono bg-gray-100 px-1.5 py-0.5 rounded">{formatOrderRef(order.id)}</span>
+                          </div>
                           {order.items?.map((item, idx) => (
                             <div key={idx} className="flex justify-between text-sm mb-1">
                               <span className="text-text-muted"><span className="font-bold text-text-dark mr-1">{item.quantity}x</span>{item.name}</span>
@@ -1924,7 +1928,10 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
                 {(settledViewMode === 'shift' ? currentShiftOrders : settledOrders).map(order => (
                   <div key={order.id} className="bg-white p-5 rounded-[20px] shadow-sm border border-border-tint flex items-center justify-between hover:shadow-md transition">
                     <div>
-                      <h3 className="font-extrabold text-lg text-text-dark">{lang === 'am' ? 'ጠረጴዛ' : 'Table'} {order.table_number}</h3>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-extrabold text-lg text-text-dark">{lang === 'am' ? 'ጠረጴዛ' : 'Table'} {order.table_number}</h3>
+                        {order.id && <span className="text-xs font-bold text-gray-500 font-mono bg-gray-100 px-1.5 py-0.5 rounded">{formatOrderRef(order.id)}</span>}
+                      </div>
                       <div className="flex items-center gap-2 mt-1.5 text-xs text-text-muted flex-wrap">
                         <span className="font-extrabold text-text-dark">{Number(order.total_amount || 0).toFixed(2)} Br</span>
                         <span>•</span>
@@ -2100,7 +2107,7 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
             {(restaurant?.tin_number || restaurant?.tax_id) && (
               <p>TIN/TAX ID: {restaurant?.tin_number || restaurant?.tax_id}</p>
             )}
-            <p>Receipt #{receiptOrder.id.toString().slice(0, 6)}</p>
+            <p>Receipt {formatOrderRef(receiptOrder.id)}</p>
             <p>Table: T{receiptOrder.table_number} | Server: {receiptOrder.waiter_name || 'Counter'}</p>
             <p>{new Date(receiptOrder.created_at).toLocaleString()}</p>
           </div>

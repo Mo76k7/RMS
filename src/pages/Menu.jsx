@@ -318,6 +318,8 @@ const getValidatedTableNumber = (restaurantId) => {
   return storedTable || urlTable || '1';
 };
 
+const formatOrderRef = (id) => '#ORD-' + String(id || '').slice(-4).toUpperCase();
+
 // ============================================================
 // MAIN SMART CONTAINER COMPONENT
 // ============================================================
@@ -689,8 +691,9 @@ const App = () => {
         const tipVal = Number(o.tip_amount ?? o.tip ?? 0);
         const finalAmount = orderBilling.grandTotal > 0 ? orderBilling.grandTotal : (parseFloat(o.total_amount) || 0);
         return {
+          ...o,
           id: o.id,
-          orderNumber: o.order_number || (typeof o.id === 'string' ? o.id.substring(0, 5).toUpperCase() : String(o.id || '')),
+          orderNumber: o.order_number || formatOrderRef(o.id),
           items: o.items || [],
           subtotal: sub,
           tax: tx,
@@ -704,6 +707,11 @@ const App = () => {
           status: typeof o.status === 'number' ? o.status : getStepNumber(o.status),
           rawStatus: o.status,
           paymentStatus: o.payment_status,
+          payment_status: o.payment_status,
+          payment_method: o.payment_method,
+          paymentMethod: o.payment_method,
+          receipt_url: o.receipt_url,
+          receiptUrl: o.receipt_url,
           notes: o.notes,
           timestamp: o.created_at,
           estimatedTime: 15,
@@ -838,7 +846,7 @@ const App = () => {
             return {
               ...o,
               id: o.id,
-              orderNumber: o.order_number || (typeof o.id === 'string' ? o.id.substring(0, 5).toUpperCase() : String(o.id || '')),
+              orderNumber: o.order_number || formatOrderRef(o.id),
               items: o.items || [],
               subtotal: sub,
               tax: tx,
@@ -852,6 +860,11 @@ const App = () => {
               status: typeof o.status === 'number' ? o.status : getStepNumber(o.status),
               rawStatus: o.status,
               paymentStatus: o.payment_status,
+              payment_status: o.payment_status,
+              payment_method: o.payment_method,
+              paymentMethod: o.payment_method,
+              receipt_url: o.receipt_url,
+              receiptUrl: o.receipt_url,
               notes: o.notes,
               timestamp: o.created_at || new Date(),
               estimatedTime: 15,
@@ -1278,7 +1291,7 @@ const App = () => {
 
       const newOrder = {
         id: createdId,
-        orderNumber: createdOrder.order_number || (typeof createdId === 'string' ? createdId.substring(0, 5).toUpperCase() : String(createdId)),
+        orderNumber: createdOrder.order_number || formatOrderRef(createdId),
         items: orderItems,
         subtotal: dbSubtotal,
         tax: dbTax,
@@ -1290,6 +1303,8 @@ const App = () => {
         total: dbTotal,
         total_amount: dbTotal,
         status: 0,
+        payment_status: 'unpaid',
+        paymentStatus: 'unpaid',
         notes,
         timestamp: createdOrder.created_at || new Date(),
         estimatedTime: Math.max(...orderItems.map((oi) => getMenuItemById(oi.itemId)?.estimatedTime || 15)),
@@ -1332,6 +1347,16 @@ const App = () => {
   const handleCancelOrder = useCallback(
     async (orderId) => {
       const targetOrder = orders.find(o => o.id === orderId);
+      if (
+        targetOrder && 
+        (targetOrder.payment_status === 'pending_verification' || 
+         targetOrder.payment_status === 'paid' || 
+         targetOrder.paymentStatus === 'pending_verification' || 
+         targetOrder.paymentStatus === 'paid')
+      ) {
+        alert(lang === 'am' ? 'ይህ ትዕዛዝ በክፍያ ሂደት ላይ ስለሆነ ሊሰረዝ አይችልም።' : 'This order cannot be cancelled as payment is already in progress or completed.');
+        return;
+      }
       if (targetOrder && targetOrder.status !== 0 && targetOrder.rawStatus !== 'pending') {
         alert(lang === 'am' ? 'ይህ ትዕዛዝ አስቀድሞ በኩሽና ውስጥ እየተዘጋጀ ነው። እባክዎ እንዲሰረዝ አስተናጋጅዎን ይጠይቁ።' : 'This order is already being prepared in the kitchen. Please ask your waiter to cancel it.');
         return;
