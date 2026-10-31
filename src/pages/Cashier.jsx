@@ -308,6 +308,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
     setTimeout(() => setCopiedRef(null), 2000);
   };
 
+  const isWithin24Hours = (createdAt) => (Date.now() - new Date(createdAt).getTime()) <= 24 * 60 * 60 * 1000;
+
   useEffect(() => {
     if (!restaurant || !staff) return;
 
@@ -324,8 +326,8 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
         const validOrders = data.filter(o => 
           Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0
         );
-        setUnpaidOrders(validOrders.filter(o => o.payment_status === 'unpaid' || o.payment_status === 'requested' || o.payment_status === 'rejected'));
-        setVerifyOrders(validOrders.filter(o => o.payment_status === 'pending_verification' || o.payment_status === 'verifying'));
+        setUnpaidOrders(validOrders.filter(o => isWithin24Hours(o.created_at) && (o.payment_status === 'unpaid' || o.payment_status === 'requested' || o.payment_status === 'rejected')));
+        setVerifyOrders(validOrders.filter(o => isWithin24Hours(o.created_at) && (o.payment_status === 'pending_verification' || o.payment_status === 'verifying')));
         
         const paidOrders = validOrders.filter(o => o.payment_status === 'paid');
         const storageKey = restaurant?.id ? `cashier_cleared_history_before_${restaurant.id}` : null;

@@ -1225,7 +1225,7 @@ function DashboardView({ restaurant, orders = [], setOrders, expenses = [], setE
         <>
           {/* Top Timeframe Bar with Reset Button */}
       <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
-        <div className="flex items-center space-x-1.5 bg-gray-100 p-1 rounded-xl text-xs font-bold overflow-x-auto no-scrollbar">
+        <div className="flex items-center space-x-1.5 bg-gray-100 p-1 rounded-xl text-xs font-bold overflow-x-auto no-scrollbar [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           <button 
             type="button"
             onClick={() => setTimeframe('all')}
@@ -4110,7 +4110,7 @@ function FinancesSection({ restaurant, orders = [], expenses = [], onUpdate, lan
       {/* TIME RANGE FILTER SELECTOR UI */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="flex items-center space-x-1.5 bg-gray-100 p-1 rounded-2xl text-xs font-bold overflow-x-auto no-scrollbar w-full sm:w-auto">
+          <div className="flex items-center space-x-1.5 bg-gray-100 p-1 rounded-2xl text-xs font-bold overflow-x-auto no-scrollbar [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setTimeFilter('today')}

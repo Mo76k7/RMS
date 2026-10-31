@@ -98,6 +98,8 @@ export default function Waiter() {
     }
   };
 
+  const isWithin24Hours = (createdAt) => (Date.now() - new Date(createdAt).getTime()) <= 24 * 60 * 60 * 1000;
+
   useEffect(() => {
     if (!restaurant?.id || !staff) return;
     console.log('[WAITER] effect running', { rid: restaurant?.id, sid: staff?.id, ts: Date.now() });
@@ -117,6 +119,7 @@ export default function Waiter() {
 
       if (!error && data) {
         const validOrders = data.filter(o => 
+          isWithin24Hours(o.created_at) &&
           Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0
         );
         setOrders(validOrders);
@@ -168,6 +171,7 @@ export default function Waiter() {
           const isActivePayment = payload.new?.payment_status && ['unpaid', 'requested', 'rejected', 'pending_verification'].includes(payload.new.payment_status);
           
           if (isOlder && !isActivePayment) return;
+          if (payload.new?.created_at && !isWithin24Hours(payload.new.created_at)) return;
           if (payload.eventType === 'INSERT') {
             if (payload.new && payload.new.id) {
               const isValid = Array.isArray(payload.new.items) && payload.new.items.length > 0 && Number(payload.new.total_amount) > 0;
@@ -716,6 +720,7 @@ export default function Waiter() {
   const now = Date.now();
 
   const activeBills = orders.filter(o => {
+    if (!isWithin24Hours(o.created_at)) return false;
     if (billFilter === 'unpaid') {
       return o.payment_status === 'unpaid' || o.payment_status === 'requested' || o.payment_status === 'rejected' || o.payment_status === 'pending_verification';
     } else {
@@ -725,6 +730,7 @@ export default function Waiter() {
   });
 
   const filteredReady = orders.filter(o => {
+    if (!isWithin24Hours(o.created_at)) return false;
     const isOrderReady = o.status === 'ready' || (Array.isArray(o.items) && o.items.some(item => item.status === 'ready'));
     const isOrderServed = o.status === 'served' || (Array.isArray(o.items) && o.items.length > 0 && o.items.every(item => item.status === 'served'));
 
@@ -948,8 +954,8 @@ export default function Waiter() {
       <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-border-tint pb-safe z-40 shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
         <div className="flex justify-around items-center p-2 w-full md:max-w-5xl lg:max-w-7xl mx-auto">
           <DockButton id="pos" icon={MenuSquare} label={lang === 'am' ? 'ፖስ' : 'POS'} active={activeTab === 'pos'} onClick={() => setActiveTab('pos')} />
-          <DockButton id="bills" icon={Receipt} label={lang === 'am' ? 'ሂሳብ' : 'Bills'} active={activeTab === 'bills'} onClick={() => setActiveTab('bills')} badge={orders.filter(o => o.payment_status === 'unpaid' || o.payment_status === 'requested' || o.payment_status === 'rejected' || o.payment_status === 'pending_verification').length} badgeColor="bg-brand-primary" />
-          <DockButton id="ready" icon={CheckCircle} label={lang === 'am' ? 'ዝግጁ' : 'Ready'} active={activeTab === 'ready'} onClick={() => setActiveTab('ready')} badge={orders.filter(o => (o.status === 'ready' || (Array.isArray(o.items) && o.items.some(item => item.status === 'ready'))) && o.status !== 'served').length} badgeColor="bg-[#10B981]" />
+          <DockButton id="bills" icon={Receipt} label={lang === 'am' ? 'ሂሳብ' : 'Bills'} active={activeTab === 'bills'} onClick={() => setActiveTab('bills')} badge={orders.filter(o => isWithin24Hours(o.created_at) && (o.payment_status === 'unpaid' || o.payment_status === 'requested' || o.payment_status === 'rejected' || o.payment_status === 'pending_verification')).length} badgeColor="bg-brand-primary" />
+          <DockButton id="ready" icon={CheckCircle} label={lang === 'am' ? 'ዝግጁ' : 'Ready'} active={activeTab === 'ready'} onClick={() => setActiveTab('ready')} badge={orders.filter(o => isWithin24Hours(o.created_at) && (o.status === 'ready' || (Array.isArray(o.items) && o.items.some(item => item.status === 'ready'))) && o.status !== 'served').length} badgeColor="bg-[#10B981]" />
           <DockButton id="calls" icon={BellRing} label={lang === 'am' ? 'ጥሪ' : 'Calls'} active={activeTab === 'calls'} onClick={() => setActiveTab('calls')} badge={pendingCalls.length} badgeColor="bg-red-500" />
         </div>
       </nav>

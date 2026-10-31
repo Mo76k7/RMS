@@ -635,6 +635,8 @@ const App = () => {
     fetchData();
   }, [restaurant, showToast]);
 
+  const isWithin24Hours = (createdAt) => (Date.now() - new Date(createdAt).getTime()) <= 24 * 60 * 60 * 1000;
+
   // Fetch Active Orders for Table
   const fetchActiveOrders = useCallback(async () => {
     if (!restaurant?.id) return;
@@ -655,6 +657,7 @@ const App = () => {
 
     if (data) {
       const validData = data.filter(o => 
+        isWithin24Hours(o.created_at) &&
         Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount) > 0
       );
       recordSessionOrderIds(validData.map((o) => o.id));
@@ -858,7 +861,7 @@ const App = () => {
           if (payload.eventType === 'INSERT') {
             const newOrder = payload.new;
             const isValid = Array.isArray(newOrder?.items) && newOrder.items.length > 0 && Number(newOrder.total_amount) > 0;
-            if (!isValid) return;
+            if (!isValid || (newOrder?.created_at && !isWithin24Hours(newOrder.created_at))) return;
             if (newOrder?.id) {
               recordSessionOrderIds(newOrder.id);
             }

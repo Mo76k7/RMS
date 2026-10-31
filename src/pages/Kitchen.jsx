@@ -94,6 +94,8 @@ export default function Kitchen() {
     }
   };
 
+  const isWithin24Hours = (createdAt) => (Date.now() - new Date(createdAt).getTime()) <= 24 * 60 * 60 * 1000;
+
   const KITCHEN_STATUS_SET = ['pending', 'in_prep', 'preparing', 'confirmed', 'cooking'];
 
   const fetchKitchenOrders = async () => {
@@ -117,8 +119,8 @@ export default function Kitchen() {
         .limit(15)
     ]);
 
-    if (!activeErr && activeData) setOrders(activeData);
-    if (!readyErr && readyData) setRecentReadyOrders(readyData);
+    if (!activeErr && activeData) setOrders(activeData.filter(o => isWithin24Hours(o.created_at)));
+    if (!readyErr && readyData) setRecentReadyOrders(readyData.filter(o => isWithin24Hours(o.created_at || o.updated_at)));
   };
 
   useEffect(() => {
@@ -147,6 +149,7 @@ export default function Kitchen() {
           const isActive = payload.new?.status && (KITCHEN_STATUS_SET.includes(payload.new.status) || payload.new.status === 'ready');
           
           if (isOlder && !isActive) return;
+          if (payload.new?.created_at && !isWithin24Hours(payload.new.created_at)) return;
 
           if (payload.eventType === 'INSERT') {
             if (KITCHEN_STATUS_SET.includes(payload.new.status)) {
@@ -287,9 +290,12 @@ export default function Kitchen() {
     initAudio();
   };
 
+  const activeOrders = orders.filter(o => isWithin24Hours(o.created_at));
+  const readyOrders = recentReadyOrders.filter(o => isWithin24Hours(o.created_at || o.updated_at));
+
   const displayedOrders = filter === 'ready' 
-    ? recentReadyOrders 
-    : orders.filter(o => filter === 'all' || o.status === filter);
+    ? readyOrders 
+    : activeOrders.filter(o => filter === 'all' || o.status === filter);
 
   if (!activeStaff) {
     return <StaffPinAuth onAuthenticated={handleAuthSuccess} requiredRole="kitchen" />;
@@ -298,74 +304,68 @@ export default function Kitchen() {
   return (
     <div className="min-h-screen bg-[#FFF5EC] flex flex-col font-sans pb-safe">
       {/* Header */}
-      <header className="bg-white border-b border-border-tint sticky top-0 z-30 shadow-sm">
-        <div className="p-4 flex items-center justify-between w-full md:max-w-5xl lg:max-w-7xl mx-auto">
-          <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-brand-primary rounded-full flex items-center justify-center text-white shadow-sm">
-            <ChefHat className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-black text-text-dark leading-none tracking-tight">KDS</h1>
-            <div className="flex items-center gap-1.5 mt-1">
-              <div className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse"></div>
-              <span className="text-[11px] font-extrabold text-text-muted">
-                {lang === 'am' ? 'ንቁ' : 'Active'}: {orders.length}
-              </span>
+      <header className="h-12 px-3 bg-white border-b border-slate-200 flex items-center justify-between shrink-0 sticky top-0 z-30 shadow-xs">
+        <div className="flex items-center justify-between w-full md:max-w-5xl lg:max-w-7xl mx-auto">
+          {/* Left side: Compact orange KDS icon + KDS + small badge Active: {activeCount} */}
+          <div className="flex items-center gap-2 text-xs font-bold whitespace-nowrap">
+            <div className="w-7 h-7 bg-brand-primary rounded-lg flex items-center justify-center text-white shrink-0 shadow-2xs">
+              <ChefHat className="w-3.5 h-3.5" />
             </div>
+            <span className="text-sm font-black text-slate-800 tracking-tight">KDS</span>
+            <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-extrabold">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
+              {lang === 'am' ? 'ንቁ' : 'Active'}: {activeOrders.length}
+            </span>
           </div>
-        </div>
-        
-        <div className="flex gap-2">
-          {/* Quick Recall button for the most recent ready ticket */}
-          <button
-            type="button"
-            onClick={() => {
-              if (recentReadyOrders.length > 0) {
-                recallOrderToKitchen(recentReadyOrders[0].id);
-              }
-            }}
-            disabled={recentReadyOrders.length === 0}
-            title={lang === 'am' ? 'የመጨረሻውን ምለስ' : 'Recall last bumped ticket'}
-            className={`w-11 h-11 rounded-2xl border flex items-center justify-center transition shadow-xs active:scale-90 ${
-              recentReadyOrders.length > 0
-                ? 'bg-[#FFF9F5] border-[#E5601F] text-[#E5601F] cursor-pointer hover:bg-orange-50'
-                : 'bg-white border-gray-200 text-gray-300 cursor-not-allowed opacity-50'
-            }`}
-          >
-            <RotateCcw className="w-5 h-5 stroke-[2.2]" />
-          </button>
-          <button 
-            onClick={() => audioEnabled ? setAudioEnabled(false) : initAudio()} 
-            className={`px-4 min-h-[44px] border text-sm rounded-xl font-bold transition shadow-sm flex items-center justify-center gap-2 ${
-              audioEnabled ? 'bg-green-50 text-green-700 border-green-200 hover:bg-green-100' : 'bg-gray-50 text-gray-500 border-border-tint hover:bg-gray-100'
-            }`}
-          >
-            {audioEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-            <span className="hidden sm:inline">{lang === 'am' ? (audioEnabled ? 'ድምፅ በርቷል' : 'ድምፅ አብራ') : (audioEnabled ? 'Sound On' : 'Sound Off')}</span>
-          </button>
-          <button onClick={() => setLang(lang === 'en' ? 'am' : 'en')} className="px-4 min-h-[44px] bg-white border border-border-tint text-text-dark hover:bg-gray-50 rounded-xl font-bold text-sm transition shadow-sm flex items-center justify-center">
-            {lang === 'en' ? 'አማ' : 'EN'}
-          </button>
-        </div>
+
+          {/* Right side: Compact w-8 h-8 rounded-lg buttons for Refresh, Sound, and Language (አማ) */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => fetchKitchenOrders()}
+              title={lang === 'am' ? 'አድስ' : 'Refresh'}
+              className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition flex items-center justify-center text-slate-700 shadow-2xs cursor-pointer active:scale-95"
+            >
+              <RotateCcw className="w-4 h-4 text-slate-600" />
+            </button>
+            <button 
+              type="button"
+              onClick={() => audioEnabled ? setAudioEnabled(false) : initAudio()} 
+              title={lang === 'am' ? (audioEnabled ? 'ድምፅ በርቷል' : 'ድምፅ አብራ') : (audioEnabled ? 'Sound On' : 'Sound Off')}
+              className={`w-8 h-8 rounded-lg border flex items-center justify-center transition shadow-2xs cursor-pointer active:scale-95 ${
+                audioEnabled ? 'bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100' : 'bg-white text-slate-400 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {audioEnabled ? <Volume2 className="w-4 h-4 text-emerald-600" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
+            </button>
+            <button 
+              type="button"
+              onClick={() => setLang(lang === 'en' ? 'am' : 'en')} 
+              className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition flex items-center justify-center text-xs font-bold text-slate-700 shadow-2xs cursor-pointer active:scale-95"
+              title="Toggle Language"
+            >
+              {lang === 'en' ? 'አማ' : 'EN'}
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Filters */}
-      <div className="p-4 flex gap-2 overflow-x-auto scrollbar-hide shrink-0 bg-[#FFF5EC] w-full md:max-w-5xl lg:max-w-7xl mx-auto">
+      <div className="p-4 flex gap-2 overflow-x-auto scrollbar-hide [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] shrink-0 bg-[#FFF5EC] w-full md:max-w-5xl lg:max-w-7xl mx-auto">
         <button onClick={() => setFilter('all')} className={`shrink-0 px-5 py-3 min-h-[44px] rounded-full font-bold text-sm transition ${filter === 'all' ? 'bg-brand-primary text-white shadow-md' : 'bg-white text-text-muted border border-border-tint hover:bg-gray-50'}`}>
-          {lang === 'am' ? 'ሁሉም ንቁ' : 'All Active'} ({orders.length})
+          {lang === 'am' ? 'ሁሉም ንቁ' : 'All Active'} ({activeOrders.length})
         </button>
         <button onClick={() => setFilter('pending')} className={`shrink-0 px-5 py-3 min-h-[44px] rounded-full font-bold text-sm transition ${filter === 'pending' ? 'bg-amber-500 text-white shadow-md' : 'bg-white text-text-muted border border-border-tint hover:bg-gray-50'}`}>
-          {lang === 'am' ? 'በመጠባበቅ ላይ' : 'Pending'} ({orders.filter(o => o.status === 'pending').length})
+          {lang === 'am' ? 'በመጠባበቅ ላይ' : 'Pending'} ({activeOrders.filter(o => o.status === 'pending').length})
         </button>
         <button onClick={() => setFilter('preparing')} className={`shrink-0 px-5 py-3 min-h-[44px] rounded-full font-bold text-sm transition ${filter === 'preparing' ? 'bg-brand-primary text-white shadow-md' : 'bg-white text-text-muted border border-border-tint hover:bg-gray-50'}`}>
-          {lang === 'am' ? 'እየተዘጋጀ ያለ' : 'In Preparation'} ({orders.filter(o => o.status === 'preparing' || o.status === 'in_prep').length})
+          {lang === 'am' ? 'እየተዘጋጀ ያለ' : 'In Preparation'} ({activeOrders.filter(o => o.status === 'preparing' || o.status === 'in_prep').length})
         </button>
         <button onClick={() => setFilter('ready')} className={`shrink-0 px-5 py-3 min-h-[44px] rounded-full font-bold text-sm transition flex items-center gap-1.5 ${filter === 'ready' ? 'bg-emerald-600 text-white shadow-md' : 'bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-50'}`}>
           <RotateCcw className="w-4 h-4" />
           <span>{lang === 'am' ? 'ያለቁ / መልስ' : 'Recently Ready / Recall'}</span>
           <span className={`text-xs px-2 py-0.5 rounded-full font-extrabold ${filter === 'ready' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
-            {recentReadyOrders.length}
+            {readyOrders.length}
           </span>
         </button>
       </div>
