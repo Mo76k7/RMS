@@ -15,7 +15,7 @@ import { timeAgo } from '../utils/time';
 import { queueOfflineOrder, isNetworkError, syncPendingOrders } from '../utils/orderQueue';
 import { playAlertSound } from '../utils/audio';
 import { getBusinessDayRange } from '../utils/businessDay';
-import { calculateOrderTotals, calculateBatchTotals, round2, extractRestaurantRates } from '../utils/billing';
+import { calculateOrderTotals, calculateBatchTotals, round2, extractRestaurantRates, formatOrderRef } from '../utils/billing';
 
 function getCallTypeLabel(type, lang) {
   const map = { help: { en: 'Need Help', am: 'እርዳታ ያስፈልጋል' }, bill: { en: 'Request Bill', am: 'ሂሳብ ይፈልጋል' }, water: { en: 'Need Water', am: 'ውሃ ይፈልጋል' }, more: { en: 'Order More', am: 'ተጨማሪ ማዘዝ' }, other: { en: 'Other', am: 'ሌላ' } };
@@ -99,7 +99,6 @@ export default function Waiter() {
   };
 
   const isWithin24Hours = (createdAt) => (Date.now() - new Date(createdAt).getTime()) <= 24 * 60 * 60 * 1000;
-  const formatOrderRef = (id) => '#ORD-' + String(id || '').slice(-4).toUpperCase();
 
   useEffect(() => {
     if (!restaurant?.id || !staff) return;

@@ -16,7 +16,7 @@ import { copyTextToClipboard } from '../utils/clipboard';
 import { timeAgo } from '../utils/time';
 import { playAlertSound } from '../utils/audio';
 import { getBusinessDayRange } from '../utils/businessDay';
-import { calculateOrderTotals, calculateBatchTotals, round2 } from '../utils/billing';
+import { calculateOrderTotals, calculateBatchTotals, round2, formatOrderRef } from '../utils/billing';
 
 function PaymentMethodBadge({ method }) {
   const map = {
@@ -309,7 +309,6 @@ export default function Cashier({ initialStaff = null, embedded = false }) {
   };
 
   const isWithin24Hours = (createdAt) => (Date.now() - new Date(createdAt).getTime()) <= 24 * 60 * 60 * 1000;
-  const formatOrderRef = (id) => '#ORD-' + String(id || '').slice(-4).toUpperCase();
 
   useEffect(() => {
     if (!restaurant || !staff) return;

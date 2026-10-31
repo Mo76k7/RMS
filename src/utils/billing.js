@@ -21,6 +21,8 @@
  *   grandTotal = round2(basePayable + tip)
  */
 
+export const formatOrderRef = (id) => '#ORD-' + String(id || '').slice(-4).toUpperCase();
+
 /**
  * Rounds a number to two decimal places using standard half-up rounding with Number.EPSILON.
  * @param {number|string} value

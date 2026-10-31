@@ -9,6 +9,7 @@ import Cashier from './Cashier';
 import PaymentVerificationSettings, { AuditLogViewer } from './admin/Settings';
 import { toEthiopianDate } from '../utils/ethiopianDate';
 import { getBusinessDayRange } from '../utils/businessDay';
+import { formatOrderRef } from '../utils/billing';
 import { 
   BarChart3, PieChart, Menu, Utensils, Boxes, Package, Users, Coins, 
   Wallet, DollarSign, Settings, Plus, Trash2, LogOut, Edit2, Shield, 
@@ -614,7 +615,6 @@ function AdminLogin({ restaurant, onLogin, lang, setLang }) {
 // =============================================================================
 function TransactionLedger({ orders = [] }) {
   const [searchTerm, setSearchTerm] = useState('');
-  const formatOrderRef = (id) => '#ORD-' + String(id || '').slice(-4).toUpperCase();
 
   const filteredOrders = useMemo(() => {
     if (!searchTerm.trim()) return orders;

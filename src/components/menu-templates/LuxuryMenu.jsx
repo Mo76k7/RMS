@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { copyTextToClipboard } from '../../utils/clipboard';
-import { calculateOrderTotals, calculateBatchTotals } from '../../utils/billing';
+import { calculateOrderTotals, calculateBatchTotals, formatOrderRef } from '../../utils/billing';
 
 const LuxuryMenu = ({
   restaurant,

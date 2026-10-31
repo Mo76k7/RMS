@@ -7,7 +7,7 @@ import {
   Menu, ArrowLeft
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { calculateOrderTotals, calculateBatchTotals } from '../../utils/billing';
+import { calculateOrderTotals, calculateBatchTotals, formatOrderRef } from '../../utils/billing';
 import { playAlertSound } from '../../utils/audio';
 
 function formatElapsed(isoString) {

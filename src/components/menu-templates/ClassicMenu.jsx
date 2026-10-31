@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { copyTextToClipboard } from '../../utils/clipboard';
 import { CURATED_TEMPLATES } from '../../constants/templates';
-import { calculateOrderTotals, calculateBatchTotals, round2 } from '../../utils/billing';
+import { calculateOrderTotals, calculateBatchTotals, round2, formatOrderRef } from '../../utils/billing';
 import {
   LayoutGrid,
   ChefHat,
@@ -58,8 +58,6 @@ const getPaymentIcon = (id) => {
   if (id === 'abyssinia') return CreditCard;
   return Banknote;
 };
-
-const formatOrderRef = (id) => '#ORD-' + String(id || '').slice(-4).toUpperCase();
 
 const ClassicMenu = (props) => {
   const {

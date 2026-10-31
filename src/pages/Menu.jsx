@@ -7,7 +7,7 @@ import { CURATED_TEMPLATES } from '../constants/templates';
 import { Loader2, X, Camera, CheckCircle2, AlertCircle } from 'lucide-react';
 import ClassicMenu from '../components/menu-templates/ClassicMenu';
 import LuxuryMenu from '../components/menu-templates/LuxuryMenu';
-import { calculateOrderTotals, calculateBatchTotals, round2 } from '../utils/billing';
+import { calculateOrderTotals, calculateBatchTotals, round2, formatOrderRef } from '../utils/billing';
 
 // ============================================================
 // CONSTANTS & TRANSLATIONS
@@ -317,8 +317,6 @@ const getValidatedTableNumber = (restaurantId) => {
 
   return storedTable || urlTable || '1';
 };
-
-const formatOrderRef = (id) => '#ORD-' + String(id || '').slice(-4).toUpperCase();
 
 // ============================================================
 // MAIN SMART CONTAINER COMPONENT

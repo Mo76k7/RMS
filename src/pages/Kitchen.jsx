@@ -6,6 +6,7 @@ import { ChefHat, CheckCircle, Clock, Volume2, VolumeX, AlertTriangle, AlertCirc
 import StaffPinAuth from '../components/StaffPinAuth';
 import { timeAgo } from '../utils/time';
 import { getBusinessDayRange } from '../utils/businessDay';
+import { formatOrderRef } from '../utils/billing';
 
 export default function Kitchen() {
   const { restaurant } = useTenant();
@@ -276,8 +277,6 @@ export default function Kitchen() {
       });
     }
   };
-
-  const formatOrderRef = (id) => '#ORD-' + String(id || '').slice(-4).toUpperCase();
 
   const getElapsedMinutes = (createdAt) => {
     return Math.max(0, Math.floor((now - new Date(createdAt).getTime()) / 60000));
