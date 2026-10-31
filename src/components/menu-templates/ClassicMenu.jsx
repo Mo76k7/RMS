@@ -114,6 +114,7 @@ const ClassicMenu = (props) => {
     paymentVerificationType = '',
     showReceiptModal = false,
     receiptOrders = [],
+    lastSettledOrders = [],
     openReceiptModal,
     closeReceiptModal,
     setBillTip,
@@ -893,7 +894,8 @@ const ClassicMenu = (props) => {
               <div className="mb-4">
                 {(() => {
                   const aggregatedMap = {};
-                  const itemsToRender = (receiptOrders?.length > 0 ? receiptOrders : orders).filter(o => 
+                  const targetReceiptOrders = receiptOrders?.length > 0 ? receiptOrders : (lastSettledOrders?.length > 0 ? lastSettledOrders : []);
+                  const itemsToRender = targetReceiptOrders.filter(o => 
                     Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
                   );
                   itemsToRender.forEach(order => {
@@ -947,7 +949,8 @@ const ClassicMenu = (props) => {
                 })()}
 
                 {(() => {
-                  const settledOrders = (receiptOrders?.length > 0 ? receiptOrders : orders).filter(o => 
+                  const targetReceiptOrders = receiptOrders?.length > 0 ? receiptOrders : (lastSettledOrders?.length > 0 ? lastSettledOrders : []);
+                  const settledOrders = targetReceiptOrders.filter(o => 
                     Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
                   );
                   const uniqueSettled = Array.from(
@@ -996,7 +999,8 @@ const ClassicMenu = (props) => {
               <div className="bg-[#1E1E1E] rounded-2xl p-4 mt-2 text-center">
                 <span className="text-white text-[10px] font-bold uppercase tracking-wider">{t('totalPaid')}</span>
                 {(() => {
-                  const settledOrders = (receiptOrders?.length > 0 ? receiptOrders : orders).filter(o => 
+                  const targetReceiptOrders = receiptOrders?.length > 0 ? receiptOrders : (lastSettledOrders?.length > 0 ? lastSettledOrders : []);
+                  const settledOrders = targetReceiptOrders.filter(o => 
                     Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
                   );
                   const uniqueSettled = Array.from(
@@ -1010,7 +1014,8 @@ const ClassicMenu = (props) => {
                   return <p className="font-mono font-black text-2xl" style={{ color: brand.primary }}>{billing.grandTotal.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</p>;
                 })()}
                 {(() => {
-                  const settledOrders = (receiptOrders?.length > 0 ? receiptOrders : orders).filter(o => 
+                  const targetReceiptOrders = receiptOrders?.length > 0 ? receiptOrders : (lastSettledOrders?.length > 0 ? lastSettledOrders : []);
+                  const settledOrders = targetReceiptOrders.filter(o => 
                     Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
                   );
                   const method = settledOrders[0]?.payment_method || settledOrders[0]?.paymentMethod || payment?.method || 'Cash';

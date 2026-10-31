@@ -40,6 +40,7 @@ const LuxuryMenu = ({
   paymentVerificationType = '',
   showReceiptModal = false,
   receiptOrders = [],
+  lastSettledOrders = [],
   openReceiptModal,
   closeReceiptModal,
   notifyWaiter,
@@ -1387,7 +1388,8 @@ const LuxuryMenu = ({
               <div className="mb-4 max-h-[40vh] overflow-y-auto no-scrollbar">
                 {(() => {
                   const aggregatedMap = {};
-                  const itemsToRender = (receiptOrders?.length > 0 ? receiptOrders : orders).filter(o => 
+                  const targetReceiptOrders = receiptOrders?.length > 0 ? receiptOrders : (lastSettledOrders?.length > 0 ? lastSettledOrders : []);
+                  const itemsToRender = targetReceiptOrders.filter(o => 
                     Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
                   );
                   itemsToRender.forEach(order => {
@@ -1441,72 +1443,47 @@ const LuxuryMenu = ({
                 })()}
 
                 {(() => {
-                  const settledOrders = (receiptOrders?.length > 0 ? receiptOrders : orders).filter(o => 
+                  const targetReceiptOrders = receiptOrders?.length > 0 ? receiptOrders : (lastSettledOrders?.length > 0 ? lastSettledOrders : []);
+                  const settledOrders = targetReceiptOrders.filter(o => 
                     Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
                   );
-                  const allItems = settledOrders.flatMap(o => Array.isArray(o.items) ? o.items : []);
-                  const aggSubtotal = settledOrders.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0) ||
-                    allItems.reduce((sum, item) => sum + (Number(item.price || item.unitPrice || 0) * Number(item.quantity || 1)), 0);
-                  const aggTax = settledOrders.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
-                  const aggService = settledOrders.reduce((sum, o) => sum + Number(o.service_charge ?? o.serviceCharge ?? 0), 0);
-                  const aggTip = settledOrders.reduce((sum, o) => sum + Number(o.tip_amount ?? o.tip ?? 0), 0) || Number(payment?.tip || 0);
-                  const aggTotal = settledOrders.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
-                  const finalTotalPaid = aggTotal >= (aggSubtotal + aggTax + aggService + (aggTip > 0 ? (aggTip * 0.95) : 0))
-                    ? aggTotal
-                    : (aggTotal + aggTip);
+                  const uniqueSettled = Array.from(
+                    new Map((settledOrders || []).map((o) => [o.id, o])).values()
+                  );
+                  const billing = calculateBatchTotals({
+                    orders: uniqueSettled,
+                    restaurant,
+                    tipAmount: Number(payment?.tip || 0)
+                  });
 
-                  // Dynamic Tax Rate: read configured rate or deduce from stored record
-                  const rawTaxSetting = restaurant?.tax_rate ?? restaurant?.vat_percentage;
-                  let dynamicTaxRate = rawTaxSetting !== undefined && rawTaxSetting !== null && rawTaxSetting !== ''
-                    ? parseFloat(rawTaxSetting)
-                    : null;
-                  if (dynamicTaxRate !== null) {
-                    dynamicTaxRate = dynamicTaxRate > 1 ? dynamicTaxRate : dynamicTaxRate * 100;
-                  } else if (aggSubtotal > 0 && aggTax > 0) {
-                    dynamicTaxRate = Math.round((aggTax / aggSubtotal) * 100);
-                  } else {
-                    dynamicTaxRate = 15;
-                  }
-
-                  // Dynamic Service Charge Rate: read configured rate or deduce from stored record
-                  const rawServiceSetting = restaurant?.service_charge_rate ?? restaurant?.service_charge;
-                  let dynamicServiceRate = rawServiceSetting !== undefined && rawServiceSetting !== null && rawServiceSetting !== ''
-                    ? parseFloat(rawServiceSetting)
-                    : null;
-                  if (dynamicServiceRate !== null) {
-                    dynamicServiceRate = dynamicServiceRate > 1 ? dynamicServiceRate : dynamicServiceRate * 100;
-                  } else if (aggSubtotal > 0 && aggService > 0) {
-                    dynamicServiceRate = Math.round((aggService / aggSubtotal) * 100);
-                  } else {
-                    dynamicServiceRate = 0;
-                  }
-
+                  const dynamicTaxRate = Math.round(billing.taxRate * 100);
+                  const dynamicServiceRate = Math.round(billing.serviceChargeRate * 100);
                   const taxLabel = lang === 'am' ? `ተ.እ.ታ (${dynamicTaxRate}%)` : `VAT (${dynamicTaxRate}%)`;
                   const serviceLabel = lang === 'am' ? `የአገልግሎት ክፍያ (${dynamicServiceRate}%)` : `Service Charge (${dynamicServiceRate}%)`;
 
                   return (
                     <div className="mt-3 space-y-1">
                       <div className="flex justify-between text-xs font-bold text-white/50">
-                        <span>{t('subtotal')}</span><span className="font-mono">{aggSubtotal.toFixed(2)} Br</span>
+                        <span>{t('subtotal')}</span><span className="font-mono">{billing.subtotal.toFixed(2)} Br</span>
                       </div>
-                      {aggTax > 0 && (
+                      {billing.vat > 0 && (
                         <div className="flex justify-between text-xs font-bold text-white/50">
-                          <span>{taxLabel}</span><span className="font-mono">{aggTax.toFixed(2)} Br</span>
+                          <span>{taxLabel}</span><span className="font-mono">{billing.vat.toFixed(2)} Br</span>
                         </div>
                       )}
-                      {aggService > 0 && (
+                      {billing.serviceCharge > 0 && (
                         <div className="flex justify-between text-xs font-bold text-white/50">
-                          <span>{serviceLabel}</span><span className="font-mono">{aggService.toFixed(2)} Br</span>
+                          <span>{serviceLabel}</span><span className="font-mono">{billing.serviceCharge.toFixed(2)} Br</span>
                         </div>
                       )}
-                      {aggTip > 0 && (
+                      {billing.tip > 0 && (
                         <div className="flex justify-between text-xs font-bold text-white/50">
-                          <span>{lang === 'am' ? 'ጉርሻ' : 'Tip Amount'}</span><span className="font-mono">{aggTip.toFixed(2)} Br</span>
+                          <span>{lang === 'am' ? 'ጉርሻ' : 'Tip Amount'}</span><span className="font-mono">{billing.tip.toFixed(2)} Br</span>
                         </div>
                       )}
                       <div className="flex justify-between text-sm font-black pt-2 mt-2 border-t border-[#D4AF37]/30">
                         <span className="text-[#D4AF37]">{lang === 'am' ? 'የተከፈለ ጠቅላላ ድምር' : 'Total Paid'}</span>
-                        <span className="font-mono text-[#D4AF37]">{finalTotalPaid.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
+                        <span className="font-mono text-[#D4AF37]">{billing.grandTotal.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</span>
                       </div>
                     </div>
                   );
@@ -1516,23 +1493,23 @@ const LuxuryMenu = ({
               <div className="bg-[#D4AF37]/10 border border-[#D4AF37]/20 rounded-2xl p-4 mt-4 text-center">
                 <span className="text-[#D4AF37] text-[10px] font-bold uppercase tracking-wider">{t('totalPaid')}</span>
                 {(() => {
-                  const settledOrders = (receiptOrders?.length > 0 ? receiptOrders : orders).filter(o => 
+                  const targetReceiptOrders = receiptOrders?.length > 0 ? receiptOrders : (lastSettledOrders?.length > 0 ? lastSettledOrders : []);
+                  const settledOrders = targetReceiptOrders.filter(o => 
                     Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
                   );
-                  const allItems = settledOrders.flatMap(o => Array.isArray(o.items) ? o.items : []);
-                  const aggSubtotal = settledOrders.reduce((sum, o) => sum + Number(o.subtotal ?? 0), 0) ||
-                    allItems.reduce((sum, item) => sum + (Number(item.price || item.unitPrice || 0) * Number(item.quantity || 1)), 0);
-                  const aggTax = settledOrders.reduce((sum, o) => sum + Number(o.tax_amount ?? o.tax ?? 0), 0);
-                  const aggService = settledOrders.reduce((sum, o) => sum + Number(o.service_charge ?? o.serviceCharge ?? 0), 0);
-                  const aggTip = settledOrders.reduce((sum, o) => sum + Number(o.tip_amount ?? o.tip ?? 0), 0) || Number(payment?.tip || 0);
-                  const aggTotal = settledOrders.reduce((sum, o) => sum + Number(o.total_amount ?? o.total ?? 0), 0);
-                  const finalTotalPaid = aggTotal >= (aggSubtotal + aggTax + aggService + (aggTip > 0 ? (aggTip * 0.95) : 0))
-                    ? aggTotal
-                    : (aggTotal + aggTip);
-                  return <p className="font-mono font-black text-2xl text-white mt-1">{finalTotalPaid.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</p>;
+                  const uniqueSettled = Array.from(
+                    new Map((settledOrders || []).map((o) => [o.id, o])).values()
+                  );
+                  const billing = calculateBatchTotals({
+                    orders: uniqueSettled,
+                    restaurant,
+                    tipAmount: Number(payment?.tip || 0)
+                  });
+                  return <p className="font-mono font-black text-2xl text-white mt-1">{billing.grandTotal.toFixed(2)} {lang === 'am' ? 'ብር' : 'Br'}</p>;
                 })()}
                 {(() => {
-                  const settledOrders = (receiptOrders?.length > 0 ? receiptOrders : orders).filter(o => 
+                  const targetReceiptOrders = receiptOrders?.length > 0 ? receiptOrders : (lastSettledOrders?.length > 0 ? lastSettledOrders : []);
+                  const settledOrders = targetReceiptOrders.filter(o => 
                     Array.isArray(o.items) && o.items.length > 0 && Number(o.total_amount || o.total) > 0
                   );
                   const method = settledOrders[0]?.payment_method || settledOrders[0]?.paymentMethod || payment?.method || 'Cash';
